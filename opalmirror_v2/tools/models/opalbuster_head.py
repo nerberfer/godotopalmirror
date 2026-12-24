@@ -23,7 +23,7 @@ def tile(cols, seed, size=64, grain=1.2, spread=2.2):
     return Image.fromarray(c[(v * len(c)).astype(int)].astype(np.uint8))
 
 
-DARK = 0.55                     # its crystal is nearly black but for the light at the root
+DARK = 1.0                      # its crystal's violet, as bright as the Wisp's (below 1: duller and darker)
 
 
 def materials():

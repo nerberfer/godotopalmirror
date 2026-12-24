@@ -42,10 +42,10 @@ def point(mesh, mat, base, d, r, length, seed):
            texels=TEXELS)
 
 
-def soak(m, s, roots, reach, folds=(), stone=None, tones=SOAK, shines=SOAK_GLOW):
+def soak(m, s, roots, reach, folds=(), stone=None, tones=SOAK, shines=SOAK_GLOW, keep=False):
     """Light from the crystals' roots soaking into the sculpted skin `m` (from sculpt_kit.finish) round them, in steps and
     further along its cracks. `roots`: [(where, radius)]; `stone`: fn(points) -> which are on stone;
-    `tones`, `shines`: other colours for the light than SOAK's."""
+    `tones`, `shines`: other colours for the light than SOAK's. `keep`: the skin already glows in places; leave them."""
     mat = next(iter(m.groups))
     has = ~np.isnan(m.where[..., 0])
     p = m.where[has].astype(float)
@@ -58,6 +58,9 @@ def soak(m, s, roots, reach, folds=(), stone=None, tones=SOAK, shines=SOAK_GLOW)
     col = np.asarray(mat.tex.convert('RGB')).astype(float)
     glow = np.zeros_like(col)
     c, e = col[has], np.zeros((len(p), 3))
+    if keep:
+        e = np.asarray(mat.emissive_img.convert('RGB')).astype(float)[has]
+        level[e.max(1) > 60] = 0
     lum = c @ np.array([0.3, 0.59, 0.11]) / 255
     for k, (tone, shine) in enumerate(zip(tones, shines), 1):
         on = level == k

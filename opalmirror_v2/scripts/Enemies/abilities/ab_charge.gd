@@ -4,7 +4,9 @@ class_name AbCharge
 ##   WINDUP (WIND_HEAVY 1.75 s, committed, `opal_wreck`: a bellow, two stamps and scrapes, and the breakers' dissonant
 ##          crystal drone): it rears up and roars, drops low and scrapes its foot, and its crystals burn breaker
 ##          red (BREAKER_COLOR). Nothing is drawn on the floor (Drayton, Dec 21 2026: a red chevron lane was dropped).
-##   RUN:   it barrels at you at SPEED, steering (STEER rad/s) along the navmesh path, so it runs round walls and
+##   RUN:   it barrels at you, slow for a stride (FROM), then faster than you can run (SPEED), the floor shaking harder the
+##          nearer it is, its horns down and burning red (Drayton, Dec 24 2026: "the charge is not very threatening"; it ran at
+##          one 11 m/s), steering (STEER rad/s) along the navmesh path, so it runs round walls and
 ##          props between you (Drayton, Dec 21 2026: it ran into whatever stood in its way), quicker (STEER_PATH)
 ##          while the path bends, until DODGE_TIME before it reaches you, then holds its line. Crystal pillars aren't
 ##          in the navmesh, so a pillar between you still stops it. Walking can't clear it; a dash or slide out
@@ -15,25 +17,35 @@ class_name AbCharge
 ##          slower the sharper the turn, and with a wall before it and you not in between it digs in and skids (BRAKE).
 ##   CRASH: only a CrystalPillar stuns it (Drayton, the same day; its own thrown crystals grow them; the pillar shatters):
 ##          stunned and Exposed for STUN s (a hold stops that clock, up to STUN_MAX): bait it into one.
-##   SKID:  missing, or pulling up short of a wall, it skids to a halt and turns round, no opening.
+##   SKID:  missing, or pulling up short of a wall, it skids to a halt and turns round, no opening. If it hasn't hit you it
+##          wheels about, drives its fists into the floor and comes again (Drayton, Dec 24 2026): RUNS in all, WHEEL s of
+##          wind-up on top of the skid.
 
-const SPEED := 11.0
+const SPEED := 16.0
+const FROM := 7.0                # m/s it sets off at
+const SPEED_UP := 0.55           # s from that to SPEED
+const RUNS := 2                  # it comes again after a miss
+const WHEEL := 0.95              # s, that wind-up (after the skid: 1.65 s from the miss)
+const AGAIN_FROM := 1.05         # s into its wind-up clip that one starts at: fists in the floor
+const LAUNCH_AT := 2.0           # s into the clip it launches (opalbuster_rig WRECK_AT)
+const AGAIN_MIN := 3.5           # m away you must be for that
+const PAST := 2.5                # m past you it pulls up
 const RUN_MAX := 1.3             # s at most
-const STEER := 1.8               # rad/s it turns toward you while running
+const STEER := 2.2               # rad/s it turns toward you while running
 const HIT_R := 0.9               # contact: its body radius plus this
 const STEER_PATH := 4.0          # rad/s while the path to you bends round something
-const LOOK := 4.5                # m ahead it looks for walls and props
-const BRAKE := 1.3               # m short of a wall it digs in (its skid takes ~0.9)
+const LOOK := 6.0                # m ahead it looks for walls and props
+const BRAKE := 1.9               # m short of a wall it digs in (its skid takes ~0.9)
 const PROBE_R := 0.45            # just inside its body, so a wall it brushes along doesn't count
 const ROOM_R := 0.62             # the room it wants on its way round something (its shoulders)
-const TURN_ROUND := 7.0          # rad/s it turns to keep clear
+const TURN_ROUND := 8.0          # rad/s it turns to keep clear
 const SLOW := 4.5                # m/s at the sharpest of those turns
 const ROUND_MORE := 1.2          # s more it may run while it is going round something
 const LANE_HALF := 1.2           # judged lane (an exit counter needs your old spot inside it)
 const STUN := 2.4
 const STUN_MAX := 4.0
 const SKID := 0.7
-const KNOCK := 10.0
+const KNOCK := 14.0
 const CRYSTAL := Color(0.95, 0.5, 0.85)
 const STONE := Color(0.55, 0.5, 0.55)
 
@@ -53,6 +65,12 @@ var _path_dir := Vector3.ZERO
 var _repath := 0.0
 var _ran := 0.0                 # s it has been running
 var _still := 0.0               # s it has been running on the spot
+var steer := STEER
+var knock := KNOCK
+var _left := 0                   # runs left after this one
+var _struck := false             # it hit you
+var _step := 0.0                 # s to its next footfall
+var _light: OmniLight3D
 var _more := 0.0                # of ROUND_MORE
 var _rounding := false           # on its way round something (it turns faster and doesn't lock on until lined up)
 
@@ -65,14 +83,25 @@ func _init() -> void:
 
 
 func enter():
+	_left = RUNS - 1
+	_wind(windup, 0.0)
+
+
+## Its wind-up, from `from` s into the clip.
+func _wind(time: float, from: float) -> void:
 	_phase = Phase.WINDUP
-	_t = windup
+	_t = time
+	_struck = false
 	_hit = false
 	_locked = false
 	enemy.stop()
-	enemy.play_attack_anim("wreck_windup", windup)
-	enemy.telegraph(windup)
-	play_cue(CUE, -2.0)
+	var m := enemy.model as EnemyModel
+	if m:
+		m.start_at["wreck_windup"] = from
+		m.strike_at["wreck_windup"] = LAUNCH_AT - from
+	enemy.play_attack_anim("wreck_windup", time)
+	enemy.telegraph(time)
+	play_cue(CUE, -2.0, maxf(CUE.get_length() - time, 0.0) if from > 0.0 else 0.0)
 	_aim()
 
 
@@ -81,7 +110,7 @@ func process(delta: float):
 	match _phase:
 		Phase.WINDUP:
 			_aim()
-			_tint(0.35 + 0.65 * clampf(1.0 - _t / windup, 0.0, 1.0))
+			_tint(0.35 + 0.65 * clampf(1.0 - _t / (windup if _left == RUNS - 1 else WHEEL), 0.0, 1.0))
 			if _t <= 0.0:
 				_launch()
 		Phase.RUN:
@@ -90,7 +119,7 @@ func process(delta: float):
 				to.y = 0.0
 				# heading straight at you (or locked): how far along its line; still on its way round: how far
 				var ahead := to.dot(_dir) if _locked or not _rounding else to.length()
-				enemy.strike_in = maxf(ahead - enemy.body_radius - HIT_R, 0.0) / SPEED if ahead > -0.5 else 99.0
+				enemy.strike_in = _time_to(maxf(ahead - enemy.body_radius - HIT_R, 0.0)) if ahead > -0.5 else 99.0
 			else:
 				enemy.strike_in = 99.0
 			if not _hit and enemy.player_alive():
@@ -98,8 +127,9 @@ func process(delta: float):
 				flat.y = 0.0
 				if flat.length() < enemy.body_radius + HIT_R and absf(enemy.height_gap()) < 1.6:
 					_hit = true
-					enemy.hit_player(damage_mult, KNOCK)  # a breaker: this ends your string (Enemy.hit_player)
-					enemy.player.add_shake(0.8)
+					_struck = true
+					enemy.hit_player(damage_mult, knock)  # a breaker: this ends your string (Enemy.hit_player)
+					enemy.player.add_shake(1.0)
 				elif _left_lane():
 					_hit = true
 			if _t <= 0.0:
@@ -112,7 +142,11 @@ func process(delta: float):
 				finish()
 		Phase.SKID:
 			if _t <= 0.0:
-				finish()
+				if _comes_again():
+					_left -= 1
+					_wind(WHEEL, AGAIN_FROM)
+				else:
+					finish()
 
 
 func physics_process(delta: float):
@@ -124,6 +158,7 @@ func physics_process(delta: float):
 				_t += delta
 			enemy.move(_dir, _avoid(delta))
 			_ran += delta
+			_thunder(delta)
 			if _ran > 0.08:
 				for i in enemy.get_slide_collision_count():
 					var c := enemy.get_slide_collision(i)
@@ -133,13 +168,79 @@ func physics_process(delta: float):
 						return
 				_still = _still + delta if enemy.get_real_velocity().slide(Vector3.UP).length() < 2.0 else 0.0
 				var set_on := _locked or _hit or not enemy.player_alive()      # (before that it slows and turns away from walls)
-				if _still > 0.3 or set_on and (enemy.wall_hit_normal().dot(_dir) < -0.7 or _wall_ahead()):
+				if _still > 0.3 or _past() or set_on and (enemy.wall_hit_normal().dot(_dir) < -0.7 or _wall_ahead()):
 					_skid()
 		Phase.SKID:
 			_skid_v = _skid_v.move_toward(Vector3.ZERO, 14.0 * delta)
+			_grind(delta)
 			enemy.move(_skid_v.normalized() if _skid_v.length() > 0.01 else _dir, _skid_v.length())
 		_:
 			enemy.stop()
+
+
+## How fast it goes by now, and how long until it has gone `far`.
+func _pace(ran: float) -> float:
+	return lerpf(FROM, SPEED, smoothstep(0.0, SPEED_UP, ran))
+
+
+func _time_to(far: float) -> float:
+	var t := 0.0
+	while far > 0.0 and _ran + t < SPEED_UP:
+		far -= _pace(_ran + t) / 60.0
+		t += 1.0 / 60.0
+	return t + maxf(far, 0.0) / _pace(SPEED_UP)
+
+
+## It ran by you: it pulls up instead of running the room's length.
+func _past() -> bool:
+	return enemy.player_alive() and _ran > 0.3 and not _rounding and (_locked or _hit) \
+			and (enemy.player.global_position - enemy.global_position).slide(Vector3.UP).dot(_dir) < -PAST
+
+
+func _comes_again() -> bool:
+	if _struck or _left <= 0 or not enemy.player_alive() or enemy.is_held():
+		return false
+	var gap := enemy.distance_to_player()
+	return gap >= AGAIN_MIN and gap <= max_range and absf(enemy.height_gap()) < 1.6
+
+
+## Every stride shakes the floor, more the nearer it is, and throws up dust and splinters of crystal behind it.
+func _thunder(delta: float) -> void:
+	if _light == null:
+		_light = OmniLight3D.new()
+		_light.light_color = BREAKER_COLOR
+		_light.omni_range = 6.5
+		_light.position.y = 1.4
+		enemy.add_child(_light)
+	_light.light_energy = 3.2 * clampf(_ran / 0.3, 0.0, 1.0)
+	_step -= delta
+	if _step > 0.0:
+		return
+	_step = 0.13
+	var lvl := enemy.get_parent()
+	var at := enemy.floor_point() - _dir * 0.4 + _dir.cross(Vector3.UP) * randf_range(-0.6, 0.6)
+	FX.puffs(lvl, at + Vector3.UP * 0.1, STONE, 4, 1.4, 0.2, -0.5, 0.6)
+	FX.debris(lvl, at + Vector3.UP * 0.1, STONE, 5, 3.6, 0.1, -11.0, 0.5)
+	FX.burst(lvl, enemy.center() - _dir * 0.5, BREAKER_COLOR.lightened(0.25), 5, 2.5, 0.12, 0.5, 0.4)
+	if enemy.player_alive():
+		enemy.player.add_shake(0.3 * clampf(1.0 - enemy.distance_to_player() / 11.0, 0.0, 1.0))
+
+
+## Its claws tear up the floor as it pulls up.
+func _grind(delta: float) -> void:
+	_step -= delta
+	if _step > 0.0 or _skid_v.length() < 2.0:
+		return
+	_step = 0.08
+	var at := enemy.floor_point() + _dir * 0.5 + _dir.cross(Vector3.UP) * randf_range(-0.7, 0.7) + Vector3.UP * 0.1
+	FX.debris(enemy.get_parent(), at, STONE, 5, 3.0, 0.1, -11.0, 0.5)
+	FX.puffs(enemy.get_parent(), at, STONE, 3, 1.0)
+
+
+func _unlit() -> void:
+	if is_instance_valid(_light):
+		_light.queue_free()
+	_light = null
 
 
 func _aim() -> void:
@@ -189,7 +290,7 @@ func _steer(delta: float) -> void:
 		return
 	if want.length() < 0.1 or (want.dot(_dir) < 0.0 and not _rounding):
 		return
-	var rate := STEER_PATH if _rounding else STEER
+	var rate := STEER_PATH if _rounding else steer
 	if not _direct():
 		want = _path_dir
 	var ang := _dir.signed_angle_to(want.normalized(), Vector3.UP)
@@ -199,13 +300,14 @@ func _steer(delta: float) -> void:
 
 ## Turns it to the nearest clear way to where it is going; returns how fast it may go. Its line held, it only runs.
 func _avoid(delta: float) -> float:
+	var pace := _pace(_ran)
 	if _locked or _hit or not enemy.player_alive():
-		return SPEED
+		return pace
 	var to := (enemy.player.global_position - enemy.global_position).slide(Vector3.UP)
 	var want := _path_dir if _rounding and _path_dir != Vector3.ZERO else to.normalized()
 	var look := minf(LOOK, maxf(to.length() - 0.5, 0.5))         # (nothing beyond you matters yet)
 	if _clear(_dir, look, ROOM_R) >= look and (not _rounding or _dir.angle_to(want) < 0.3):
-		return SPEED
+		return pace
 	var best := _best_way(want, look, ROOM_R)
 	if best == Vector3.ZERO:                                     # (tight: anything it fits through)
 		best = _best_way(want, look, PROBE_R)
@@ -214,7 +316,7 @@ func _avoid(delta: float) -> float:
 	var ang := _dir.signed_angle_to(best, Vector3.UP)
 	_dir = _dir.rotated(Vector3.UP, clampf(ang, -TURN_ROUND * delta, TURN_ROUND * delta)).normalized()
 	enemy.face_lock = _dir
-	return clampf(_clear(_dir, 2.0, PROBE_R) * 6.0, SLOW * 0.6, lerpf(SPEED, SLOW, clampf(absf(ang) / 0.8, 0.0, 1.0)))
+	return clampf(_clear(_dir, 2.0, PROBE_R) * 6.0, SLOW * 0.6, lerpf(pace, minf(SLOW, pace), clampf(absf(ang) / 0.8, 0.0, 1.0)))
 
 
 ## The way nearest `want` with `look` m free for a body `r` wide, else the freest; ZERO if it is hemmed in.
@@ -281,6 +383,7 @@ func _launch() -> void:
 	_more = ROUND_MORE
 	_still = 0.0
 	_ran = 0.0
+	_step = 0.0
 	_path_dir = _way_round()
 	_rounding = not _direct()
 	_start = enemy.global_position
@@ -290,7 +393,7 @@ func _launch() -> void:
 	var to := enemy.player.global_position - enemy.global_position
 	to.y = 0.0
 	var ahead := to.dot(_dir) if not _rounding else to.length()
-	enemy.strike_in = maxf(ahead - enemy.body_radius - HIT_R, 0.0) / SPEED    # the wind-up's countdown is over: now distance
+	enemy.strike_in = _time_to(maxf(ahead - enemy.body_radius - HIT_R, 0.0))    # the wind-up's countdown is over: now distance
 	enemy.play_anim("charge", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.8)
 	Sfx.play_at("whoosh_heavy", enemy.center(), 0.0, 0.75)
@@ -315,6 +418,7 @@ func _left_lane() -> bool:
 
 func _crash() -> void:
 	_phase = Phase.STUNNED
+	_unlit()
 	_stun_t = 0.0
 	_stun_time = 0.0
 	enemy.unstoppable = false
@@ -334,13 +438,14 @@ func _crash() -> void:
 
 func _skid() -> void:
 	_phase = Phase.SKID
+	_unlit()
 	_t = SKID
 	enemy.unstoppable = false
 	enemy.strike_in = 99.0
 	enemy.face_lock = Vector3.ZERO
 	enemy.calm(0.2)
 	_tint(0.0)
-	_skid_v = _dir * SPEED * 0.45
+	_skid_v = _dir * minf(_pace(_ran) * 0.45, 6.0)
 	enemy.play_anim("land", 1.0, true)
 	FX.dust_ring(enemy.get_parent(), enemy.floor_point(), 0.6)
 
@@ -356,5 +461,6 @@ func _tint(k: float) -> void:
 
 func exit():
 	super.exit()
+	_unlit()
 	_tint(0.0)
 	enemy.play_anim(enemy.idle_anim)

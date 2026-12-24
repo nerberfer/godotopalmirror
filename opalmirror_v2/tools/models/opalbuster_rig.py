@@ -13,7 +13,8 @@ crystal, bowed legs. This file has the skeleton, puts the parts on it and makes 
       Torso                 the trunk and the hump; BackShard, the crest of crystal down its back
         Head > Jaw          the face, with HeadCrystals; the jaw drops to roar
         ShoulderR > ForeR   (R = its right, -X, on the viewer's left) upper arm, and forearm with the club; ClubCrystalsR
-        ShoulderL > ForeL   ForeL also carries HeldShard, the broken-off crystal (scaled to nothing until it is held)
+        ShoulderL > ForeL
+    HeldShard               the crystal he knocks out of the floor and hammers at you (scaled to nothing until then)
       LegR > ShinR > FootR, LegL > ShinL > FootL        (feet are planted by a small two-bone solve)
     Body                    the skin, on the twelve joints from Hips to FootL
 
@@ -42,7 +43,7 @@ CX = 115.0                    # sprite x at the model's x = 0 (between the feet)
 OUTLINE = 0.02                # baked hull outline, metres (the game replaces it with its own)
 TAU = 2 * math.pi
 HEAD_FWD = 7.0                # px the head stands forward of the shoulders, on its neck
-HEAD_S = 1.025                # the long skull, big enough to lead between those shoulders (Dec 22 2026),
+HEAD_S = 1.12                 # big enough to lead between those shoulders,
 HEAD_SHIFT = (0.0, -0.06, 0.05)   # set lower and further forward (metres), hunched between the shoulders
 JAW_REST = 13.0               # degrees the jaw always hangs open past each clip's own pose: it breathes through its mouth
 CLUB_SEED = 7
@@ -59,7 +60,7 @@ J = {
     'BackShard': (140, 74, -4), 'HeldShard': (170, 132, 26),
 }
 PARENT = {'Hips': None, 'Torso': 'Hips', 'Head': 'Torso', 'Jaw': 'Head', 'ShoulderR': 'Torso', 'ForeR': 'ShoulderR',
-          'ShoulderL': 'Torso', 'ForeL': 'ShoulderL', 'BackShard': 'Torso', 'HeldShard': 'ForeL',
+          'ShoulderL': 'Torso', 'ForeL': 'ShoulderL', 'BackShard': 'Torso', 'HeldShard': None,
           'LegR': 'Hips', 'ShinR': 'LegR', 'FootR': 'ShinR', 'LegL': 'Hips', 'ShinL': 'LegL', 'FootL': 'ShinL'}
 
 
@@ -79,7 +80,7 @@ def build():
         par = PARENT[k]
         nodes[k] = Node(k, t=tuple(px(J[k]) - (px(J[par]) if par else 0)))
         (nodes[par] if par else root).add(nodes[k])
-    skin, sculpt, pts = opalbuster_body.body(opalbuster_body.BONES, OUTLINE)
+    skin, sculpt, pts = opalbuster_body.body(opalbuster_body.BONES, OUTLINE * 0.4)     # (thin: its hull must not reach across the gaps)
     root.add(Node('Body', skin, skin=[nodes[b] for b in opalbuster_body.BONES]))
     for b in opalbuster_body.BONES:
         nodes[b].pts = pts[b] - px(J[b])
@@ -93,7 +94,7 @@ def build():
     nodes['Torso'].add(Node('BackShard', opalbuster_body.ridge_crystals(sculpt, mats, px(J['Torso']), OUTLINE, roots)))
     # the crystal it tears out of the floor and throws (Drayton, Dec 21 2026): a wall amethyst like the old cave floors'
     # (and like the thrown crystal and the pillar it grows into in game), held in the left fist
-    nodes['ForeL'].add(Node('HeldShard', amethyst('HeldShard'), t=tuple(px(J['HeldShard']) - px(J['ForeL'])), s=(0.001,) * 3))
+    root.add(Node('HeldShard', amethyst('HeldShard', mats), t=(0, 0, 0), s=(0.001,) * 3))         # (in the model's own space: it is never held)
     rng = np.random.default_rng(CLUB_SEED)
     for sd in 'RL':
         a, b = 'Shoulder' + sd, 'Fore' + sd
@@ -103,49 +104,21 @@ def build():
         if nd.name == 'BackShard' or nd.name.startswith('ShoulderCrystals'):     # it doesn't hold the body up
             nd.pts = nd.mesh.stub
     amethyst_kit.soak(skin, sculpt, roots, opalbuster_body.SOAK, opalbuster_body.FOLDS, lambda p: opalbuster_body.on_stone(sculpt, p),
-                      opalbuster_body.SOAK_TONES, opalbuster_body.SOAK_SHINES)
+                      opalbuster_body.SOAK_TONES, opalbuster_body.SOAK_SHINES, keep=True)
     return root
 
 
-AMETHYST = Material('ob_amethyst', color=(0.4, 0.25, 0.55, 1.0), emissive=(0.5, 0.31, 0.7), rough=0.15, metal=0.2)
-
-
-def prism(m, base, axis, r, h, tip, rng, sides=6):
-    """A faceted crystal: a `sides`-gon prism from `base` along `axis`, `h` long, with a point `tip` beyond."""
-    axis = np.asarray(axis, float) / np.linalg.norm(axis)
-    u = np.cross(axis, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u)
-    v = np.cross(axis, u)
-    off = rng.uniform(0, TAU)
-    ring = [np.asarray(base) + r * (1 + rng.uniform(-0.06, 0.06)) * (math.cos(off + TAU * i / sides) * u +
-                                                                      math.sin(off + TAU * i / sides) * v)
-            for i in range(sides)]
-    top = [q + axis * h for q in ring]
-    apex = np.asarray(base) + axis * (h + tip)
-    bot = np.asarray(base) - axis * 0.02
-    z = (0.0, 0.0)
-    mid = np.asarray(base) + axis * h * 0.5
-
-    def tri(a, b, c):                                 # wound to face out (right-handed, glTF's front)
-        if np.dot(np.cross(b - a, c - a), (a + b + c) / 3 - mid) < 0:
-            b, c = c, b
-        m.tri(AMETHYST, a, b, c, z, z, z)
-    for i in range(sides):
-        j = (i + 1) % sides
-        tri(ring[i], ring[j], top[j])
-        tri(ring[i], top[j], top[i])
-        tri(top[i], top[j], apex)
-        tri(ring[j], ring[i], bot)
-
-
-def amethyst(name):
-    """A small cluster of violet prisms pointing up out of the fist."""
+def amethyst(name, mats):
+    """The crystal he hammers at you: a great six-sided spear, pointed both ends, lying along +z, with splinters at its waist
+    (the game's ThrownAmethyst is the same shape, and takes over as he strikes it)."""
     rng = np.random.default_rng(11)
     m = Mesh(name, OUTLINE)
-    prism(m, (0, -0.05, 0), (0.05, 1, 0.1), 0.1, 0.34, 0.14, rng)
-    for k in range(3):
-        a = TAU * k / 3 + 0.4
-        d = np.array([math.cos(a) * 0.55, 1.0, math.sin(a) * 0.55])
-        prism(m, (math.cos(a) * 0.06, -0.04, math.sin(a) * 0.06), d, 0.055, 0.16 + 0.04 * k, 0.08, rng)
+    amethyst_kit.point(m, mats['quartz'], (0, 0, -0.1), (0, 0, 1), 0.17, 0.72, 611)
+    amethyst_kit.point(m, mats['dark'], (0, 0, 0.0), (0, 0, -1), 0.15, 0.42, 612)
+    for k in range(5):
+        a = TAU * k / 5 + 0.4
+        d = np.array([math.cos(a) * 0.8, math.sin(a) * 0.8, 1.0 if k % 2 else -0.7])
+        amethyst_kit.point(m, mats['quartz'], (math.cos(a) * 0.05, math.sin(a) * 0.05, -0.08), d / np.linalg.norm(d), 0.065, rng.uniform(0.26, 0.38), 613 + k)
     return m
 
 
@@ -235,8 +208,8 @@ def breathe(t, period=3.0):
 # Each key is (time, pose, curve into it). A pose names only what moves; the rest carries over from the pose before.
 # Channels: hips (xyz m), hips_r, torso, head (xyz deg), jaw, arm_r, arm_l (xyz deg), fore_r, fore_l (deg),
 # foot_r, foot_l ((dy, dz) m from the ankle's rest spot, pitch deg).
-REST = {'hips': (0, 0, 0), 'hips_r': (0, 0, 0), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2.0, 'arm_r': (0, 0, 0),
-        'arm_l': (0, 0, 0), 'fore_r': -3.0, 'fore_l': -3.0, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}
+REST = {'hips': (0, -0.12, -0.03), 'hips_r': (0, 0, 0), 'torso': (13, 0, 0), 'head': (-11, 0, 0), 'jaw': 2.0, 'arm_r': (-12, 0, -4),   # `idle`'s
+        'arm_l': (-15, 0, 4), 'fore_r': -10.0, 'fore_l': -10.0, 'foot_r': (0, 0, 0), 'foot_l': (0, 0, 0)}
 # overlap: the hips start a move, the trunk follows, then the shoulders, the clubs drag behind and the head and jaw settle
 # last (seconds each channel runs behind the keys), so no two parts start or stop together. The left arm trails the right.
 LAG = {'hips': -0.035, 'hips_r': -0.035, 'torso': 0.0, 'arm_r': 0.03, 'arm_l': 0.05, 'fore_r': 0.065, 'fore_l': 0.085,
@@ -288,11 +261,11 @@ def idle(t):
     b, b1, b2 = (math.sin(2 * w - d) for d in (0.0, 0.35, 0.8))
     s, s1 = math.sin(w), math.sin(w - 0.5)
     look = 9 * math.sin(w - 0.9) + 4 * math.sin(2 * w + 0.4)
-    hips_t = (0.055 * s, -0.05 - 0.018 * b - 0.015 * abs(s), 0.0)
-    f = base_pose(hips=hips_t, hips_r=(0, 2 * s, 2.0 * s), torso=(4 + 2.6 * b, -2.5 * s1, -3.0 * s1),
-                  head=(-3 - 2.4 * b1, look, -2.5 * s1), jaw=2.5 + 3 * max(0.0, b2),
-                  arm_r=(-3 - 2.2 * b1, 0, -2 - 2.2 * b1 - 2 * s1), arm_l=(-3 - 2.2 * b1, 0, 2 + 2.2 * b1 - 2 * s1),
-                  fore_r=(-5 + 3 * b2, 0, 0), fore_l=(-5 + 3 * math.sin(2 * w - 1.1), 0, 0))
+    hips_t = (0.055 * s, -0.13 - 0.018 * b - 0.015 * abs(s), -0.04)
+    f = base_pose(hips=hips_t, hips_r=(0, 2 * s, 2.0 * s), torso=(15 + 2.6 * b, -2.5 * s1, -3.0 * s1),
+                  head=(-13 - 2.4 * b1, look, -2.5 * s1), jaw=2.5 + 3 * max(0.0, b2),
+                  arm_r=(-15 - 2.2 * b1, 0, -7 - 2.2 * b1 - 2 * s1), arm_l=(-19 - 2.2 * b1, 0, 6 + 2.2 * b1 - 2 * s1),
+                  fore_r=(-12 + 3 * b2, 0, 0), fore_l=(-12 + 3 * math.sin(2 * w - 1.1), 0, 0))
     legs(f, hips_t, STAND['R'], STAND['L'])
     return f
 
@@ -479,7 +452,7 @@ def _gallop_body(p):
     lean = 38 + 9 * plunge
     roll = math.sin(TAU * (p - 0.05))                  # onto the fist that lands first, then the other
     f = base_pose(hips=hips_t, hips_r=(0, 4 * roll, 2 * roll), torso=(lean, -5 * roll, -4 * roll),
-                  head=(-lean * 0.8 - 5 * math.cos(TAU * (p - 0.27)), 0, 3 * roll), jaw=12 + 8 * math.cos(TAU * (p - 0.3)))
+                  head=(-lean * 0.42 - 6 * math.cos(TAU * (p - 0.27)), 0, 3 * roll), jaw=16 + 8 * math.cos(TAU * (p - 0.3)))
     legs(f, hips_t, (ry, zr), (yl, zl), pr, pl)
     return f
 
@@ -615,19 +588,36 @@ DIG_AT = 0.42                 # the club bites into the floor (AbThrow throws up
 THROW_LEN = 1.8
 
 
-HELD_SIZE = 2.2               # the torn-out crystal's size in the fists (x the amethyst as built)
+SPEAR = 1.25                  # the crystal's size (x as built; ThrownAmethyst.SIZE is this times the scene's model_scale)
+SPEAR_AT = (0.12, 1.42, 2.0)  # where it hangs as he strikes it
+
+
+def _spear(t):
+    """(where, turn, size) of the crystal: driven up out of the floor by the fist, it spins as it climbs and comes to his
+    fist's height, points round at you."""
+    u = clamp01((t - DIG_AT) / (THROW_AT - DIG_AT))
+    y = lerp(-0.5, SPEAR_AT[1], u) + 3.4 * u * (1 - u) * (1 - 0.35 * u)
+    k = 1 - (1 - u) ** 2
+    return (SPEAR_AT[0], y, SPEAR_AT[2] - 0.35 * (1 - k)), (-90 - 360 * k + 90 * k, 0, 200 * k), SPEAR * (0.55 + 0.45 * ramp(u, 0, 0.35))
 
 
 def throw(t):
-    """Heaves a boulder of crystal over its head with both clubs (Drayton, Dec 21 2026: "the throw animation is
-    particularly bad"; he approved the storyboard /mnt/project-files/opalbuster-3d/v12_throw_storyboard.png): it plants a
-    foot and stoops, both clubs bite into the floor (DIG_AT), it rips the crystal up with a jerk, straightens hauling it
-    up its chest to over its head and arches back, then whips it down and forward, letting go at THROW_AT out in front,
-    and follows through bent over with its weight on the front foot before it settles."""
+    """Hammers a crystal at you (Drayton, Dec 24 2026: "the crystal throw attack is pretty janky looking": he had no hands, yet
+    tore one up, carried it over his head and threw it). His left fist goes into the floor (DIG_AT) and drives a spear of
+    amethyst up out of it; while it spins in the air he winds his right fist all the way back, and hammers it at you (THROW_AT)."""
     f = _throw_keys(t)
-    held = ramp(t, 0.44, 0.56) * (0.0 if t >= THROW_AT else 1.0)
-    # HeldShard rests at scale 0.001 (hidden) and a clip's scale multiplies that
-    f['HeldShard'] = {'s': (max(held * HELD_SIZE * 1000.0, 1.0),) * 3}
+    if DIG_AT - 0.16 < t < 0.75:                                                 # the left fist, straight into the floor
+        g = drive(f, 'L', t, DIG_AT - 0.16, DIG_AT, _throw_keys(DIG_AT - 0.16), _throw_keys, (0.62, CLUB_DOWN + 0.06, 1.55))
+        f = _blend_arm(f, 'L', g, 1 - ramp(t, DIG_AT + 0.08, 0.75))
+    if t > 1.06:                                                                 # the right one, right through the crystal
+        g = drive(f, 'R', t, 1.06, THROW_AT, _throw_keys(1.06), _throw_keys, SPEAR_AT) if t <= THROW_AT else \
+            aim_club(dict(f), 'R', (lerp(SPEAR_AT[0], 1.1, ramp(t, THROW_AT, 1.42)), SPEAR_AT[1] - 0.2 * ramp(t, THROW_AT, 1.42), 1.9))
+        f = _blend_arm(f, 'R', g, 1 - ramp(t, 1.36, 1.62))
+    if DIG_AT < t < THROW_AT:
+        at_, turn, size = _spear(t)
+        f['HeldShard'] = {'t': at_, 'r': turn, 's': (size * 1000.0,) * 3}        # (it rests at scale 0.001, hidden)
+    else:
+        f['HeldShard'] = {'s': (1.0,) * 3}
     return f
 
 
@@ -699,45 +689,52 @@ land = keyed([
 ], hits=(0.0, LAND_AT, LAND_AT + 0.067), jolts=((LAND_AT + 0.067, 1.0),))
 
 
-DIE_THUD = 1.55
+DIE_KNEE = 0.62               # his knee and fist hit the floor (death_thud)
+DIE_BREAK = 1.7               # he comes apart (EnemyModel.death_break; GolemCollapse takes the pieces from there)
+_die_keys = keyed([
+    (0.0, {}, 'ease'),
+    # the blow rocks him back
+    (0.15, {'hips': (0.03, -0.06, -0.14), 'torso': (-16, 10, 5), 'head': (-20, 12, 8), 'jaw': 26, 'arm_r': (18, 0, -26), 'arm_l': (12, 0, 24),
+            'fore_r': -26, 'fore_l': -20}, 'out'),
+    (0.36, {'hips': (-0.06, -0.24, -0.08), 'torso': (12, 14, -8), 'head': (4, 8, 10), 'jaw': 16, 'arm_r': (-24, 0, -20), 'arm_l': (6, 0, 16),
+            'fore_r': -20, 'fore_l': -30, 'foot_r': (0.1, -0.2, -20)}, 'flow'),
+    # his right leg goes: onto that knee, and he catches himself on his right fist
+    (DIE_KNEE, {'hips': (-0.12, -0.7, 0.02), 'hips_r': (0, 0, -7), 'torso': (32, 10, -10), 'head': (14, 4, 8), 'jaw': 8, 'arm_r': (-46, 0, -10),
+                'arm_l': (-10, 0, 10), 'fore_r': -6, 'fore_l': -34, 'foot_r': (0.02, -0.52, -38), 'foot_l': (0, 0.16, 0)}, 'snap'),
+    (DIE_KNEE + 0.067, {}, 'hold'),
+    (0.95, {'hips': (-0.1, -0.66, 0.02), 'torso': (28, 6, -7), 'head': (2, 0, 4), 'jaw': 14, 'arm_l': (-52, 0, -14), 'fore_l': -70}, 'out'),
+    # what is in him gets out: his chest is forced open, his head thrown back
+    (1.3, {'hips': (-0.06, -0.58, -0.02), 'hips_r': (0, 0, -4), 'torso': (0, 0, -3), 'head': (-22, -4, 0), 'jaw': 30, 'arm_r': (-20, 0, -44),
+           'arm_l': (-26, 0, 40), 'fore_r': -34, 'fore_l': -44}, 'flow'),
+    (DIE_BREAK, {'hips': (-0.04, -0.52, -0.06), 'torso': (-18, 0, 0), 'head': (-40, 0, 0), 'jaw': 40, 'arm_r': (-10, 0, -72), 'arm_l': (-14, 0, 68),
+                 'fore_r': -44, 'fore_l': -50}, 'ease'),
+    (DIE_BREAK + 0.1, {}, 'hold'),
+], hits=(DIE_KNEE, DIE_KNEE + 0.067), jolts=((DIE_KNEE + 0.067, 1.0),))
 
 
 def die(t):
-    """Staggers back from the blow, its knees give, it pitches forward onto its clubs and slumps onto its chin.
-    The crystals keep their glow until EnemyModel guts it, then it shatters (death_end "shatter")."""
-    rec = bump(t, 0.0, 0.5)
-    kneel = ramp(t, 0.35, 0.95)
-    fall = ease((t - 0.9) / (DIE_THUD - 0.9)) ** 1.6 if t > 0.9 else 0.0
-    settle = bump(t, DIE_THUD, DIE_THUD + 0.25)
-    hips_t = (0.0, -0.8 * kneel - 0.25 * fall, 0.1 * kneel + 0.5 * fall)
-    f = base_pose(hips=hips_t, hips_r=(lerp(0, 58, fall) + 3 * settle, 0, 0),
-                  torso=(lerp(-14 * rec + 10 * kneel, 26, fall), 6 * rec, 0),
-                  head=(lerp(-18 * rec + 14 * kneel, -84, fall), 12 * kneel, -10 * kneel),       # onto its chin: the skull is too long to lie on
-                  jaw=lerp(lerp(8 * rec, 24, kneel), 4, fall),
-                  arm_r=(lerp(14 * rec + 8 * kneel, -70, fall), 0, -8 * kneel),
-                  arm_l=(lerp(14 * rec + 4 * kneel, -62, fall), 0, 10 * kneel),
-                  fore_r=(lerp(0, -25, fall), 0, 0), fore_l=(lerp(0, -18, fall), 0, 0))
-    for side, dt in (('R', 0.0), ('L', 4.0)):           # legs fold under it: thighs forward, shins back, feet flat
-        f['Leg' + side] = {'r': (-82 * kneel - dt * kneel - 58 * fall, 0, 0)}
-        f['Shin' + side] = {'r': (128 * kneel + dt * kneel, 0, 0)}
-        f['Foot' + side] = {'r': (-46 * kneel, 0, 0)}
+    """The golem's death (Drayton, Dec 24 2026: "the death animation definitely needs some work"; before, it knelt and fell on its
+    face like a man, lay there, then burst). Rocked back, his right leg gives and he catches himself on a fist; then the light in
+    him gets out, forcing his chest open, harder and harder, until he comes apart boulder by boulder (GolemCollapse)."""
+    f = _die_keys(t)
+    shake = ramp(t, 0.85, DIE_BREAK) ** 2
+    q1, q2, q3 = (math.sin(TAU * w * t + o) for w, o in ((11, 0), (13, 1.0), (9.5, 2.2)))
+    for n, d in (('Torso', (1.4 * q1, 1.2 * q2, 1.2 * q3)), ('Head', (2.4 * q2, 1.6 * q3, 2.6 * q1)), ('Jaw', (3 * q3, 0, 0)),
+                 ('ShoulderR', (3 * q3, 0, 3 * q1)), ('ShoulderL', (3 * q1, 0, 3 * q2)), ('ForeR', (3 * q2, 0, 0)), ('ForeL', (3 * q3, 0, 0))):
+        f[n] = {**f[n], 'r': tuple(a + shake * b for a, b in zip(f[n]['r'], d))}
     return f
 
 
 def die_heavy(t):
-    """A finisher or Flawless kill: thrown back off its feet onto its back."""
-    k = ramp(t, 0.0, 0.5)
-    fall = ease((t - 0.25) / 0.75) ** 1.5 if t > 0.25 else 0.0
-    settle = bump(t, 1.0, 1.25)
-    hips_t = (0.0, -1.2 * fall, -0.6 * fall)
-    f = base_pose(hips=hips_t, hips_r=(lerp(-10 * k, -78, fall) - 3 * settle, 0, 4 * fall),
-                  torso=(lerp(-18 * k, -12, fall), 8 * k, 0), head=(lerp(-28 * k, -8, fall), 14 * fall, 0),
-                  jaw=26 * k, arm_r=(lerp(-40 * k, -120, fall), 0, 36 * fall), arm_l=(lerp(-40 * k, -105, fall), 0, -40 * fall),
-                  fore_r=(-20 * k, 0, 0), fore_l=(-26 * k, 0, 0))
+    """A finisher or Flawless kill: knocked off his feet; he comes apart in the air (death_break_heavy 0.34)."""
+    k, up = ramp(t, 0.0, 0.16), math.sin(math.pi * 0.5 * clamp01(t / 0.45))
+    f = base_pose(hips=(0.0, 0.34 * up, -0.35 * up), hips_r=(-34 * up, 0, 5 * k), torso=(-22 * k, 8 * k, 4 * k), head=(-30 * k, 6 * k, -8 * k),
+                  jaw=34 * k, arm_r=(-52 * up - 10 * k, 0, -46 * up), arm_l=(-40 * up - 14 * k, 0, 52 * up), fore_r=(-30 * k, 0, 0),
+                  fore_l=(-38 * k, 0, 0))
     for side, d in (('R', 0.0), ('L', 1.0)):
-        f['Leg' + side] = {'r': (lerp(0, -50 - 10 * d, fall), 0, 0)}
-        f['Shin' + side] = {'r': (lerp(0, 30 + 20 * d, fall), 0, 0)}
-        f['Foot' + side] = {'r': (lerp(0, 25, fall), 0, 0)}
+        f['Leg' + side] = {'r': (-(30 + 22 * d) * up, 0, 0)}
+        f['Shin' + side] = {'r': ((36 + 18 * d) * up, 0, 0)}
+        f['Foot' + side] = {'r': (24 * up, 0, 0)}
     return f
 
 
@@ -748,25 +745,27 @@ def die_heavy(t):
 # whip down to the release, follow through, settle
 _throw_keys = keyed([
     (0.0, {}, 'ease'),
-    (0.3, {'hips': (0, -0.3, 0.12), 'torso': (42, 0, 0), 'head': (-34, 0, 0), 'jaw': 10, 'arm_r': (-40, 0, -6),
-           'arm_l': (-40, 0, 6), 'fore_r': -18, 'fore_l': -18, 'foot_l': (0, 0.25, 0), 'foot_r': (0, -0.05, 0)}, 'ease'),
-    (DIG_AT, {'hips': (0, -0.36, 0.15), 'torso': (48, 0, 0), 'arm_r': (-28, 0, -4), 'arm_l': (-28, 0, 4),
-              'fore_r': -4, 'fore_l': -4, 'jaw': 16}, 'snap'),
-    (0.56, {'hips': (0, -0.3, 0.1), 'torso': (40, 0, 0), 'head': (-30, 0, 0), 'arm_r': (-46, 0, -24), 'arm_l': (-46, 0, 24),
-            'fore_r': -14, 'fore_l': -14, 'jaw': 24}, 'out'),
-    (0.82, {'hips': (0, -0.12, 0.02), 'torso': (6, 0, 0), 'head': (-6, 0, 0), 'jaw': 12, 'arm_r': (-100, 0, -40),
-            'arm_l': (-100, 0, 40), 'fore_r': -60, 'fore_l': -60}, 'flow'),
-    (1.04, {'hips': (0, -0.05, -0.08), 'torso': (-20, 0, 0), 'head': (14, 0, 0), 'jaw': 30, 'arm_r': (-184, 0, -34),
-            'arm_l': (-184, 0, 34), 'fore_r': -42, 'fore_l': -42, 'foot_r': (0, -0.12, 0)}, 'ease'),
-    (1.12, {'torso': (-24, 0, 0), 'arm_r': (-192, 0, -34), 'arm_l': (-192, 0, 34), 'hips': (0, -0.07, -0.1)}, 'ease'),
-    (THROW_AT, {'hips': (0, -0.22, 0.24), 'torso': (40, 0, 0), 'head': (-28, 0, 0), 'jaw': 28, 'arm_r': (-70, 0, -36),
-                'arm_l': (-70, 0, 36), 'fore_r': -10, 'fore_l': -10, 'foot_l': (0, 0.45, 0), 'foot_r': (0.06, -0.2, -20)},
-     'snap'),
-    (1.45, {'hips': (0, -0.3, 0.28), 'torso': (50, 0, 0), 'head': (-36, 0, 0), 'jaw': 10, 'arm_r': (-22, 0, 4),
-            'arm_l': (-22, 0, -4), 'fore_r': -4, 'fore_l': -4}, 'out'),
-    (THROW_LEN, {'hips': (0, 0, 0.05), 'torso': (2, 0, 0), 'head': (0, 0, 0), 'jaw': 2, 'arm_r': (0, 0, 0),
-                 'arm_l': (0, 0, 0), 'fore_r': -3, 'fore_l': -3, 'foot_l': (0, 0.2, 0), 'foot_r': (0, 0, 0)}, 'ease'),
-], hits=(DIG_AT, THROW_AT), jolts=((DIG_AT, 0.5),))
+    # his left fist up beside his head, the weight going back onto his right foot
+    (0.26, {'hips': (-0.05, -0.1, -0.08), 'torso': (-6, 20, 4), 'head': (4, -16, 0), 'jaw': 12, 'arm_l': (-138, 0, 26), 'fore_l': -52,
+            'arm_r': (-10, 0, -12), 'fore_r': -24, 'foot_l': (0.12, 0.05, -10)}, 'ease'),
+    # stamps and punches the floor
+    (DIG_AT, {'hips': (0.06, -0.42, 0.2), 'torso': (42, -14, 0), 'head': (-34, 8, 0), 'jaw': 6, 'arm_l': (-60, 0, 2), 'fore_l': -4,
+              'arm_r': (10, 0, -20), 'fore_r': -34, 'foot_l': (0, 0.32, 0)}, 'snap'),
+    (DIG_AT + 0.067, {}, 'hold'),
+    # comes up off it as the crystal does, turning his right side away: the fist goes all the way back
+    (0.72, {'hips': (0.0, -0.22, 0.02), 'torso': (14, -24, -3), 'head': (-14, 20, 0), 'jaw': 16, 'arm_l': (-6, 0, 38), 'fore_l': -34,
+            'arm_r': (22, 0, -46), 'fore_r': -52}, 'flow'),
+    (0.95, {'hips': (-0.06, -0.2, -0.1), 'torso': (4, -36, -5), 'head': (-6, 32, 0), 'jaw': 26, 'arm_l': (8, 0, 50), 'fore_l': -40,
+            'arm_r': (26, 0, -66), 'fore_r': -60, 'foot_r': (0, -0.14, 0)}, 'flow'),
+    (1.06, {'torso': (2, -41, -6), 'head': (-4, 37, 0), 'jaw': 30, 'arm_r': (30, 0, -72), 'hips': (-0.08, -0.22, -0.13)}, 'ease'),
+    # everything behind it
+    (THROW_AT, {'hips': (0.05, -0.26, 0.3), 'torso': (20, 26, 4), 'head': (-18, -20, 0), 'jaw': 34, 'arm_l': (8, 0, 30), 'fore_l': -40,
+                'arm_r': (-76, 0, 0), 'fore_r': -4, 'foot_l': (0, 0.5, 0), 'foot_r': (0.08, -0.16, -22)}, 'snap'),
+    (1.42, {'hips': (0.06, -0.32, 0.32), 'torso': (30, 52, 6), 'head': (-24, -38, 0), 'jaw': 14, 'arm_l': (22, 0, 24), 'fore_l': -30,
+            'arm_r': (-62, 0, 14), 'fore_r': -10}, 'out'),
+    (THROW_LEN, {'hips': (0, -0.1, 0.05), 'torso': (13, 0, 0), 'head': (-11, 0, 0), 'jaw': 2, 'arm_r': (-12, 0, -4),
+                 'arm_l': (-15, 0, 4), 'fore_r': -10, 'fore_l': -10, 'foot_l': (0, 0.2, 0), 'foot_r': (0, 0, 0)}, 'ease'),
+], hits=(DIG_AT, DIG_AT + 0.067, THROW_AT), jolts=((DIG_AT + 0.067, 0.8),))
 
 R_SLAM = 1.2                  # WIND_STD
 R_GAP_LOW = 0.7               # the slam to the low sweep's start (AbRampage's)...
@@ -1435,7 +1434,7 @@ def grounded(fn, from_t):
 
 CLIPS = [('idle', IDLE_T, idle), ('walk', WALK_T, walk), ('charge', CHARGE_T, charge), ('charge_windup', 1.1, charge_windup),
          ('slam', 1.8, slam), ('throw', THROW_LEN, throw), ('stunned', 1.6, stunned), ('leap_windup', 0.8, leap_windup),
-         ('leap_air', 0.6, leap_air), ('land', 0.7, land), ('die', 2.2, die), ('die_heavy', 1.6, die_heavy),
+         ('leap_air', 0.6, leap_air), ('land', 0.7, land), ('die', DIE_BREAK + 0.1, die), ('die_heavy', 0.6, die_heavy),
          ('rampage', RAMPAGE_T, rampage), ('wreck_windup', WRECK_AT + 0.1, wreck_windup),
          ('quake', QUAKE_LEN, quake), ('quake_hold', STRAIN_T, quake_hold), ('quake_free', 1.0, quake_free), ('clash', CLASH_LEN, clash),
          ('stance', STANCE_T, stance), ('duel_slam', BLOW_AT + SLAM_STICK + SLAM_END, duel_slam), ('duel_plough', PLOUGH_END, duel_plough),
@@ -1446,8 +1445,8 @@ def _rampage_clear(t):
 
 
 _rampage_over = fists_clear(rampage)
-CLIPS = [(n, ln, _rampage_clear) if n == 'rampage' else (n, ln, grounded(fists_clear(fn), DIE_THUD if n == 'die' else 1.0) if n.startswith('die') or n == 'floored' else
-          fn if n in ('walk', 'charge', 'stance', 'duel_slam') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
+CLIPS = [(n, ln, _rampage_clear) if n == 'rampage' else (n, ln, grounded(fists_clear(fn), 1.0) if n == 'floored' else fists_clear(fn) if n == 'die' else
+          fn if n in ('walk', 'charge', 'stance', 'duel_slam', 'throw', 'die_heavy') or n.startswith('quake') else fists_clear(fn))      # (those are solved to the floor already, or driven into it)
          for n, ln, fn in CLIPS]
 
 

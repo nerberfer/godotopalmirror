@@ -150,16 +150,21 @@ The Burrower's `Hump` is a round heap (no ridge over the coil) and its `die` kee
 - `opalbuster_rig.py` writes `assets/models/enemies/opalbuster.glb`: the skeleton, the parts and the clips. The redesign (Drayton,
   Dec 21 2026: "can you give the 3d model a redesign"; the version before was the drawing cut into 12 rigid balloons) has one skin
   that bends, sculpted with `sculpt_kit.py`:
-  - `opalbuster_body.py`: `masses` (hump, narrow waist, long arms, bowed legs), `muscles`, `clubs` (boulders of crystal rubble for
-    fists), `PLATES` (broken slabs standing off the shoulders, back and shins), `FOLDS` (creases at the joints), then the
-    crystals: `club_crystals` (`CLUB`), `shoulder_crystals` (on the shoulder bones) and `ridge_crystals` (`BackShard`, the crest).
-  - `opalbuster_face.py`: the horned beast's skull (Dec 22 2026), its jaw and its horns of crystal (`HORN`). `opalbuster_head.py`: bone and crystal materials, `prism`,
-    `cluster`, teeth and tusks. Its crystal is the family's, darker (`DARK`, `quartz_mat(dark=)`).
+  - `opalbuster_body.py` (Dec 24 2026, a living geode; why in `notes/enemies-amethyst.md`): `core` (the glowing flesh), `BOULDERS`
+    and `GEODES` (stones laid on it, one bone each; a geode is cut flat and hollowed), `part` (opens a gap between two bones' stones
+    so nothing stretches), `zones` (stone, worn edges, agate bands, druse) and `seams` (the light: between stones, on the inner faces
+    of the joints, in the hollows and a few cracks), then the crystals: `club_crystals` (`CLUB`), `shoulder_crystals`, `ridge_crystals`.
+    `Mesh.crease` keeps the stones' edges hard. `scripts/Visual/golem_collapse.gd` (`STONES`) lists the same boulders for his death.
+  - `opalbuster_face.py`: the golem's stone head, jaw, amethyst teeth and horns of crystal (`HORN`). `opalbuster_head.py`: crystal
+    materials, `prism`, `cluster`.
   - The joints (`J`, sprite pixels) and node names are the old model's, so its approved clips carried over. A joint's `pts` are the
     skin's points that follow it: `fists_clear`, `aim_fist` and `grounded` go by them.
-  - 57,000 triangles, 7 textures. Builds in ~75 s, most of it the walk's arms (`_evened`, cached until the model changes).
-- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 21 2026, second version from the approved storyboard `/mnt/project-files/opalbuster-3d/v12_throw_storyboard.png`, keys in `_throw_keys`: plants a foot and stoops, both clubs into the floor at DIG_AT 0.42, rips up HeldShard, a cluster of violet amethyst prisms (`amethyst`, `prism`, material `ob_amethyst`, like the game's thrown crystal and pillars) shown at HELD_SIZE 2.2 (the clip's scale x1000, since its rest scale 0.001 hides it), hauls it overhead, arches back, whips it down to the release at THROW_AT 1.2 and follows through bent over), walk (Dec 21 2026, second version: a knuckle-walk, the trunk pitched KNUCKLE_LEAN forward, feet and fists in a lateral sequence a quarter cycle apart, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s; the fists plant where they land, solved by `aim_fist` at KNUCKLE_N points and cached in `opalbuster_knuckle.json`), stunned,
-  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. Death end "shatter" (`EnemyModel._shatter_step`).
+  - 63,000 triangles, 10 textures. Builds in ~75 s, most of it the walk's arms (`_evened`, cached until the model changes).
+- Clips: idle, walk, charge_windup, charge, slam (strike 0.9), throw (Dec 24 2026, `_throw_keys`: the left fist into the floor at DIG_AT 0.42 drives `HeldShard`, a crystal spear
+  (`amethyst`), up out of it; `_spear` is its flight in the model's own space, scale x1000 since it rests at 0.001; the right fist
+  hammers it from SPEAR_AT at THROW_AT 1.2, where the game's `ThrownAmethyst` takes over), walk (Dec 21 2026, second version: a knuckle-walk, the trunk pitched KNUCKLE_LEAN forward, feet and fists in a lateral sequence a quarter cycle apart, STRIDE 0.5 over WALK_T 0.9 = 2.1 m/s; the fists plant where they land, solved by `aim_fist` at KNUCKLE_N points and cached in `opalbuster_knuckle.json`), stunned,
+  leap_windup and leap_air (the Traverse leap), land, die, die_heavy. `die` breaks at DIE_BREAK 1.7, `die_heavy` in the air at 0.34: death end
+  "collapse" (`GolemCollapse`).
 - Kept from the threat pass (Dec 21 2026; Drayton: "more cartoony than threatening"): the graded plum ramp (`grade_rgb`), the small,
   low, forward head (`HEAD_S`, `HEAD_SHIFT`), the jaw always hanging open (`JAW_REST`), sharp uneven crystals. The scene plays it at `model_scale` 1.25 (`GAME_SCALE`): the Rampage's sweep heights are divided by it.
 - Attack clips (Dec 20 2026, with the attack redesign): `rampage` (`ab_rampage.gd`'s timeline, `R_*`: since Dec 23 2026 its wind-ups are the boss's `duel_*` shapes, `_rampage_clear`; before: the right club up and

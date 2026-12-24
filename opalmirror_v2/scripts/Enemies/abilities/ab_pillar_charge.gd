@@ -5,6 +5,7 @@ extends AbCharge
 ## isn't enough: be out of his line. Every pillar he goes through is a mark under his bar, kept from one charge to the next; at
 ## OpalBoss.need() he goes down stunned and Exposed. Two pillars in one line count twice.
 
+const PACE := 11.0                     # m/s, all the way (the Opalbuster gathers speed)
 const LONG_RUN := 2.4                 # s: from one edge to the other
 const PLOW := 0.42
 const AGAIN := WIND_STD               # the wind-up of the runs after the first
@@ -20,6 +21,8 @@ var _full := false                    # enough of them
 func enter():
 	boss = enemy.get_node("Boss") as OpalBoss
 	windup = WIND_HEAVY
+	steer = 1.8
+	knock = 10.0
 	_runs = int(OpalBoss.RUNS[boss.stage])
 	_full = false
 	_wind_up()
@@ -33,6 +36,18 @@ func _wind_up() -> void:
 	enemy.play_attack_anim("paw", windup)
 	if windup < WIND_HEAVY:
 		play_cue(CUE, -2.0, maxf(CUE.get_length() - windup, 0.0))
+
+
+func _pace(_at: float) -> float:
+	return PACE
+
+
+func _comes_again() -> bool:
+	return false                      # (his next runs are his own: finish)
+
+
+func _grind(_delta: float) -> void:
+	pass
 
 
 ## He steers for you, never round a crystal.
@@ -67,7 +82,7 @@ func physics_process(delta: float):
 		return
 	if not _broke:
 		_steer(delta)
-	enemy.move(_dir, SPEED)
+	enemy.move(_dir, PACE)
 	for i in enemy.get_slide_collision_count():
 		var w := enemy.get_slide_collision(i).get_collider() as OpalPillar
 		if w:

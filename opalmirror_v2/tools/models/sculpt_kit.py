@@ -37,6 +37,7 @@ class Sculpt:
         s.rock = np.zeros(s.n, bool)               # the clubs' crystal rubble
         s.horn = np.zeros(s.n, bool)               # the toes' claws
         s.stone_cell = STONE_CELL                  # how broad the stone's facets are
+        s.grain = (1.0, 1.0)                       # how strong the stone's chips and the hide's pebbles are
 
     def box(s, lo, hi):
         a = np.clip(np.floor((np.asarray(lo) - s.lo) / s.vox).astype(int), 0, s.n)
@@ -188,10 +189,10 @@ def _smooth_noise(p, size, seed):
     return ndimage.map_coordinates(_noise(seed, 1.6), (p / (size / 3)).T % 64, order=1, mode='grid-wrap')
 
 
-def relief(p, stone, fine=True, folds=(), scale=1.0, cell=None):
+def relief(p, stone, fine=True, folds=(), scale=1.0, cell=None, grain=(1.0, 1.0)):
     """How far the surface stands out (metres) at points `p`, on stone or on hide, and how deep in a crack each is (0..1).
     `fine`: with what is too small to cut (it is only painted). `scale` shrinks it all, for the face;
-    `cell`: metres across a facet of stone."""
+    `cell`: metres across a facet of stone; `grain`: how strong its chips and the hide's pebbles are."""
     p = np.asarray(p, float)
     q = (p + 0.02 * scale * np.stack([_smooth_noise(p, 0.12 * scale, 40 + i) for i in range(3)], 1)) / scale   # no straight lines
     calm = np.clip(0.75 + 0.45 * _smooth_noise(p, 0.5 * scale, 50), 0.4, 1)
@@ -206,7 +207,7 @@ def relief(p, stone, fine=True, folds=(), scale=1.0, cell=None):
         f -= 0.018 * c
         if fine:
             e2, i2, off2 = cells(q[a], CHIP_CELL, 63)
-            broke = (np.random.default_rng(64).random(int(i2.max()) + 1) < 0.45)[i2] * calm[a]
+            broke = (np.random.default_rng(64).random(int(i2.max()) + 1) < 0.45)[i2] * calm[a] * grain[0]
             tilt2 = np.random.default_rng(65).normal(0, 0.3, (int(i2.max()) + 1, 3))[i2]
             f += broke * np.clip((off2 * tilt2).sum(1), -0.008, 0.008) - 0.006 * broke * np.clip(1 - e2 / 0.006, 0, 1)
             c = np.maximum(c, 0.6 * broke * np.clip(1 - e2 / 0.006, 0, 1))
@@ -226,11 +227,11 @@ def relief(p, stone, fine=True, folds=(), scale=1.0, cell=None):
         if fine:
             e, i, off = cells(q[a], HIDE_CELL, 71)
             size = np.random.default_rng(72).uniform(0.4, 1.2, int(i.max()) + 1)[i]
-            n += 0.012 * size * calm[a] * np.clip(e / 0.022, 0, 1) ** 0.6
-            fold = np.maximum(fold, 0.7 * calm[a] * np.clip(1 - e / 0.008, 0, 1))
+            n += 0.012 * grain[1] * size * calm[a] * np.clip(e / 0.022, 0, 1) ** 0.6
+            fold = np.maximum(fold, 0.7 * grain[1] * calm[a] * np.clip(1 - e / 0.008, 0, 1))
         else:
             e, i, off = cells(q[a], HIDE_CELL * 1.6, 73)                          # lumps big enough to catch the light
-            n += 0.012 * calm[a] * np.clip(e / 0.035, 0, 1)
+            n += 0.012 * grain[1] * calm[a] * np.clip(e / 0.035, 0, 1)
         h[a], crack[a] = n, fold
     return h * scale, crack
 
@@ -240,7 +241,7 @@ def roughen(s, folds=(), scale=1.0, amount=1.0):
     near = np.abs(s.acc) < 0.06
     i = np.argwhere(near)
     p = s.lo + i * s.vox
-    h, _ = relief(p, (s.plate > 0)[near], False, folds, scale, s.stone_cell)
+    h, _ = relief(p, (s.plate > 0)[near], False, folds, scale, s.stone_cell, s.grain)
     h[(s.rock | s.horn)[near]] = 0
     s.acc[near] += (h * amount).astype(np.float32)
 
@@ -272,7 +273,7 @@ def thin_and_unwrap(v, f, tris=18000):
     bpy.ops.object.modifier_apply(modifier='d')
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.5, correct_aspect=False,
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), margin_method='FRACTION', island_margin=0.004, area_weight=0.5, correct_aspect=False,
                              scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     me = ob.data
@@ -290,6 +291,7 @@ def texels(v, f, uv, density=72):
     uva = np.abs(e[:, 0] * g[:, 1] - e[:, 1] * g[:, 0]).sum() / 2
     side = int(math.ceil(density * math.sqrt(area / uva) / 16) * 16)
     where = np.full((side, side, 3), np.nan, np.float32)
+    past = np.full((side, side), np.inf, np.float32)        # how far outside its triangle each texel is: the nearest one has it
     for t, q in zip(uv * side, P):
         lo = np.maximum(np.floor(t.min(0) - 1).astype(int), 0)
         hi = np.minimum(np.ceil(t.max(0) + 1).astype(int), side)
@@ -302,12 +304,14 @@ def texels(v, f, uv, density=72):
         c = ((ys - t[0, 1]) * d0[0] - (xs - t[0, 0]) * d0[1]) / det
         size = 0.75 / math.sqrt(abs(det))                       # a little past the edge, so no texel is missed
         ok = (b >= -size) & (c >= -size) & (b + c <= 1 + size)
-        inside = (b >= 0) & (c >= 0) & (b + c <= 1)
+        out = np.maximum(np.maximum(np.maximum(-b, -c), b + c - 1), 0) * math.sqrt(abs(det))
         iy, ix = np.nonzero(ok)
-        w = q[0] + b[ok][:, None] * (q[1] - q[0]) + c[ok][:, None] * (q[2] - q[0])
+        u, w = np.maximum(b[ok], 0), np.maximum(c[ok], 0)       # (one past the edge is painted as the edge: further out is thin air)
+        over = np.maximum(u + w, 1)
+        w = q[0] + (u / over)[:, None] * (q[1] - q[0]) + (w / over)[:, None] * (q[2] - q[0])
         r, k = lo[1] + iy, lo[0] + ix
-        put = inside[ok] | np.isnan(where[r, k, 0])
-        where[r[put], k[put]] = w[put]
+        put = out[ok] < past[r, k]
+        where[r[put], k[put]], past[r[put], k[put]] = w[put], out[ok][put]
     return side, where
 
 
@@ -342,8 +346,8 @@ def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, z
     T = L - n * light[:, None]
     T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-6)
     step = 0.011 * scale
-    h0, crack = relief(p, plate > 0, True, folds, scale, s.stone_cell)
-    h1, _ = relief(p + T * step, plate > 0, True, folds, scale, s.stone_cell)
+    h0, crack = relief(p, plate > 0, True, folds, scale, s.stone_cell, s.grain)
+    h1, _ = relief(p + T * step, plate > 0, True, folds, scale, s.stone_cell, s.grain)
     lit = np.clip((h0 - h1) / step, -0.9, 0.9)
     val = 2.8 + lift + 1.5 * light
     if low:
@@ -374,11 +378,16 @@ def paint(s, where, ramps, folds=(), scale=1.0, low=True, dark=None, lift=0.0, z
     return Image.fromarray(img[idx[0], idx[1]])
 
 
-def weights(s, v, f, order, soft=0.035):
+def weights(s, v, f, order, soft=0.035, kin=None):
     """Four bones and their shares for every vertex: the bones whose own shapes it is deepest in or nearest to,
-    evened out along the skin so a joint bends over a hand's width."""
+    evened out along the skin so a joint bends over a hand's width. `kin`: the pairs of bones that may share a vertex."""
     d = np.stack([s.sample(s.bone[b], v) for b in s.bone], 1)
     w = np.exp((d - d.max(1, keepdims=True)) / soft)
+    names = list(s.bone)
+    if kin is not None:
+        ok = np.array([[a == b or (a, b) in kin or (b, a) in kin for b in names] for a in names])
+        lead = d.argmax(1)
+        w *= ok[lead]
     w /= w.sum(1, keepdims=True)
     import scipy.sparse as sp
     e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
@@ -388,6 +397,9 @@ def weights(s, v, f, order, soft=0.035):
     D = sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1))
     for _ in range(4):
         w = 0.5 * w + 0.5 * (D @ A @ w)
+    if kin is not None:
+        w *= ok[lead]
+        w /= w.sum(1, keepdims=True)
     top = np.argsort(-w, 1)[:, :4]
     ww = np.take_along_axis(w, top, 1)
     return np.array([order.index(b) for b in s.bone])[top], ww / ww.sum(1, keepdims=True), w
