@@ -82,7 +82,7 @@ def hang_slab():
 
 
 def hang_frame():
-    """The iron that carries the slab: a riveted hoop, a cross under it, and four eyes the chains hold."""
+    """The iron that carries the slab: a riveted hoop, a cross under it, and three eyes the chains hold."""
     m = M()
     n = 20
     prof = [(PLATE - 0.05, -0.27), (PLATE + 0.03, -0.27), (PLATE + 0.03, -0.05), (PLATE - 0.05, -0.05)]
@@ -95,8 +95,8 @@ def hang_frame():
         t = math.tau * (k + 0.5) / n
         if k % 5 != 2:
             m.box((math.cos(t) * (PLATE + 0.035), math.sin(t) * (PLATE + 0.035), -0.16), (0.02, 0.035, 0.035), rot=t)
-    for k in range(4):
-        t = math.tau * (k + 0.5) / 4
+    for k in range(3):                     # three chains (Drayton, Dec 23 2026); hanging_platform's chains match
+        t = math.tau * (k + 0.5) / 3
         d = Vector((math.cos(t), math.sin(t), 0))
         m.box(d * (PLATE + 0.07) + Vector((0, 0, -0.13)), (0.09, 0.13, 0.17), rot=t)
         chain_link(m, d * (PLATE + 0.1) + Vector((0, 0, 0.1)), 0.32, 0.22, 0.04, t, sides=4, pts=8)

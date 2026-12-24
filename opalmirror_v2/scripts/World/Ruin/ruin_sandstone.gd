@@ -180,18 +180,21 @@ static func _hang_platforms(b: RuinBuilder, s: Dictionary, doors: Array, spring:
 static func _platform(b: RuinBuilder, top: Vector3, turn: float, roof: float, still: bool = false) -> void:
 	var p := HangingPlatform.new()
 	p.still = still
+	p.hang = roof - top.y
 	p.transform = Transform3D(Basis(Vector3.UP, turn), top)
-	p.add_child(_part(b, "hang_slab", b._mat("kit", "MONOLITH")))
-	p.add_child(_part(b, "hang_frame", b._iron_kit_mat()))
+	p.add_child(_part(b, "hang_slab", RuinBuilder.carried(b._mat("kit", "MONOLITH"))))   # (it swings: its stone moves with it)
+	var frame := _part(b, "hang_frame", b._iron_kit_mat())
+	frame.mesh = _frame_mesh(b)
+	p.add_child(frame)
 	p.chains = Node3D.new()
 	p.chains.top_level = true
 	p.chains.position = top
 	p.add_child(p.chains)
-	# four chains up to a ring well over your head, and one from there to the vault
+	# three chains up to a ring well over your head, and one from there to the vault
 	var links: Array = []
 	var ring := Vector3.UP * HANG_RING
-	for k in 4:
-		var a := turn + TAU * (k + 0.5) / 4.0
+	for k in 3:
+		var a := turn + TAU * (k + 0.5) / 3.0
 		var eye := Vector3(cos(a), 0, -sin(a)) * (HangingPlatform.RADIUS + 0.1) + Vector3.UP * 0.2
 		var up := (ring - eye).normalized()
 		var side := up.cross(Vector3(-sin(a), 0, -cos(a))).normalized()
@@ -326,6 +329,76 @@ static func _barrel_y(W: float, v: float) -> float:
 
 static func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0, v.z)
+
+
+static var _frame_cut: Mesh
+
+## The platform's iron with three eyes, 120 degrees apart, for its three chains (Drayton, Dec 23 2026). The kit's
+## hang_frame.glb still has four, 90 apart: this drops them and puts copies of the first one where the chains are.
+## Once the kit is rebuilt (sandstone_build.py makes three), the glb's eyes are already there and nothing moves.
+static func _frame_mesh(b: RuinBuilder) -> Mesh:
+	if _frame_cut != null:
+		return _frame_cut
+	var src := b._mesh("hang_frame")
+	var out := ArrayMesh.new()
+	var eye_r := HangingPlatform.RADIUS + 0.045          # out past the hoop and its rivets
+	var win := deg_to_rad(12.0)
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ns = a[Mesh.ARRAY_NORMAL]
+		var cs = a[Mesh.ARRAY_COLOR]
+		var uvs = a[Mesh.ARRAY_TEX_UV]
+		var idx = a[Mesh.ARRAY_INDEX]
+		var order := PackedInt32Array(idx) if idx != null and (idx as PackedInt32Array).size() > 0 else PackedInt32Array(range(vs.size()))
+		var o_v := PackedVector3Array()
+		var o_n := PackedVector3Array()
+		var o_c := PackedColorArray()
+		var o_uv := PackedVector2Array()
+		var n_eyes := 0
+		for t in range(0, order.size(), 3):
+			var cen := (vs[order[t]] + vs[order[t + 1]] + vs[order[t + 2]]) / 3.0
+			var ang := atan2(-cen.z, cen.x)
+			var eye := -1
+			var far := 0.0                                   # (any corner past the hoop or over it: the eye's block
+			var top := -INF                                  # reaches back into the hoop, and its back stood up over it)
+			for j in 3:
+				var q := vs[order[t + j]]
+				far = maxf(far, Vector2(q.x, q.z).length())
+				top = maxf(top, q.y)
+			if far > eye_r or top > -0.04:
+				for k in 4:
+					if absf(angle_difference(ang, TAU * (k + 0.5) / 4.0)) < win:
+						eye = k
+			var turns: Array = [0.0] if eye < 0 else ([] if eye > 0 else [0, 1, 2].map(func(k): return TAU * (k + 0.5) / 3.0 - TAU / 8.0))
+			if eye == 0:
+				n_eyes += 1
+			for turn: float in turns:
+				var r := Basis(Vector3.UP, turn)
+				for j in 3:
+					var i := order[t + j]
+					o_v.append(r * vs[i])
+					if ns != null and (ns as PackedVector3Array).size() > i:
+						o_n.append(r * (ns as PackedVector3Array)[i])
+					if cs != null and (cs as PackedColorArray).size() > i:
+						o_c.append((cs as PackedColorArray)[i])
+					if uvs != null and (uvs as PackedVector2Array).size() > i:
+						o_uv.append((uvs as PackedVector2Array)[i])
+		if n_eyes == 0:
+			return src                                       # (already rebuilt with its own eyes: use it as it is)
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = o_v
+		if o_n.size() == o_v.size():
+			arr[Mesh.ARRAY_NORMAL] = o_n
+		if o_c.size() == o_v.size():
+			arr[Mesh.ARRAY_COLOR] = o_c
+		if o_uv.size() == o_v.size():
+			arr[Mesh.ARRAY_TEX_UV] = o_uv
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(s))
+	_frame_cut = out
+	return _frame_cut
 
 
 static func _part(b: RuinBuilder, piece: String, mat: Material) -> MeshInstance3D:
