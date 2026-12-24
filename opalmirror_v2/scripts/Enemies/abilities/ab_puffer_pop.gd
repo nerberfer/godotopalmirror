@@ -37,6 +37,7 @@ func step(_delta: float) -> void:
 				enemy.take_hit(Attack.new(enemy.health_component.MaxHealth * PufferBoss.BURST, enemy.player, 0.0))
 				if enemy.is_dead:
 					return
+				boss().stuck.burst(enemy.get_parent())
 				var at := enemy.center()
 				FX.puffs(enemy.get_parent(), at, SporeWeb.COLOR, 44, 6.0, 0.35, -1.0, 1.0)
 				FX.burst(enemy.get_parent(), at, Color(0.85, 1.0, 0.6), 20, 7.0, 0.12, -4.0, 0.5)

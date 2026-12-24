@@ -1,11 +1,11 @@
 extends Node
 class_name SporeLoad
 ## The live spores you carry in the Sporemother's fight (Drayton, Dec 22 2026: "i like carry the spores"): each of her
-## attacks you dodge cleanly leaves some stuck to your weapon, and the last strike of a combo throws them all back into her
+## attacks you dodge cleanly leaves some stuck to your weapon, and any hit on her throws them all back into her
 ## (PufferBoss). More than MOST of them, or FUSE s since the last one stuck, and they burst on you.
 ## No text says any of it (Drayton, of the Scarab Queen's ball: "i wish we could avoid the text prompt and have the solution
 ## suggested through the design of the attack instead"). It is all on the weapon: the spores cling to the thing you hit her
-## with; every strike of the combo pulls them looser, out toward the tip, and before the finisher they strain at it; and
+## with; near her they strain toward its tip and glow, most of all as you swing; and
 ## when their time runs short they swell, throb and tick, faster and faster.
 ## A child of the Player; PufferBoss makes it and takes it away.
 
@@ -136,12 +136,14 @@ func _tick_down(delta: float) -> void:
 		Sfx.play("spore_tick", lerpf(0.0, -7.0, left / WARN), lerpf(1.5, 0.9, left / WARN))
 
 
-## How far the combo has pulled them loose: 0 at rest, 1 when the next strike is the one that throws them.
+## How hard they strain to get off your weapon: 0 far from her, more the closer she is, all the way as you swing at her.
 func _looseness() -> float:
-	var m := _player.melee
-	if m.phase == "" and not m.armed:
+	if not is_instance_valid(boss):
 		return 0.0
-	return clampf(float(m.step_i + 1) / float(maxi(m._chain().size(), 1)), 0.0, 1.0)
+	var off := boss.global_position - _player.global_position
+	off.y = 0.0
+	var near := 1.0 - clampf((off.length() - 2.6) / 3.0, 0.0, 1.0)
+	return near * (1.0 if _player.melee.phase in ["wind", "active"] else 0.6)
 
 
 func _draw(delta: float) -> void:
@@ -157,7 +159,7 @@ func _draw(delta: float) -> void:
 	var ripe := 1.0 - clampf(left / WARN, 0.0, 1.0)
 	var beat := 0.5 + 0.5 * cos(TAU * _phase) if left <= WARN else 0.0
 	_mat.emission = SporeWeb.COLOR.lerp(RIPE, ripe * (0.45 + 0.55 * beat))
-	_mat.emission_energy_multiplier = 0.55 + 1.1 * _loose + 1.6 * ripe * beat
+	_mat.emission_energy_multiplier = 0.5 + 0.5 * _loose + 1.6 * ripe * beat
 	var inv := _model.global_transform.affine_inverse()
 	var a := inv * w._blade_a.global_position
 	var b := inv * w._blade_b.global_position

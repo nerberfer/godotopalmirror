@@ -3,12 +3,14 @@ class_name AbPufferDrop
 ## SPOREMOTHER - Umbrella drop. She floats up over your head and opens her tentacles like an umbrella; its shadow closes in on you.
 ## It stays over you until LOCK s before she lands, too late to walk out of: dash clear. She sits squashed on the floor with mushrooms
 ## heaving up round her, then they go out in a ring: jump it. A spore for each.
+## From the third stage it can be a double ("Double"): the ring's heave throws her straight back up over you for another.
 
 const WAVE := preload("res://scripts/World/shockwave.gd")
 const CUE := preload("res://audio/sfx/enemy/mother_drop.wav")
 const SKIN := {"pieces": preload("res://assets/models/fx/spore_ring.glb"), "tint": Color(0.45, 0.9, 0.3), "hot": Color(0.85, 1.0, 0.6),
 		"deep": Color(0.5, 0.85, 0.5)}
-const WINDS := [1.35, 1.15, 1.0]  # s, by stage
+const WINDS := [1.35, 1.15, 1.08, 1.02]  # s, by stage
+const AGAIN := [1.2, 1.2, 1.2, 1.1]                # ...and the second of a double: time to land from the ring's jump and dash
 const REACH := 2.3                # m from her middle that she comes down on
 const HIGH := 4.3                 # m over the floor she drops from
 const FALL := 0.22                # s
@@ -28,6 +30,7 @@ var _mask := 0
 var _shade: MeshInstance3D
 var _held: GeodeRing
 var _ring: Node3D
+var bounces := 0                  # drops still to come after this one
 var _was_in := false              # you were under her when you dashed
 
 
@@ -38,14 +41,19 @@ func _init() -> void:
 
 
 func enter():
-	phase = Phase.WIND
-	_t = 0.0
-	_wind = WINDS[mini(boss().stage, 2)]
-	windup = _wind + FALL
-	_was_in = false
-	_ring = null
 	_hover = enemy.hover_height
 	_mask = enemy.collision_mask
+	bounces = 1 if boss().now == "Double" else 0
+	_ring = null
+	_rise(WINDS[mini(boss().stage, 3)])
+
+
+func _rise(wind: float) -> void:
+	phase = Phase.WIND
+	_t = 0.0
+	_wind = wind
+	windup = _wind + FALL
+	_was_in = false
 	enemy.hover_height = HIGH
 	enemy.play_attack_anim("drop", _wind + FALL)
 	enemy.telegraph(_wind + FALL)
@@ -59,7 +67,7 @@ func enter():
 func step(_delta: float) -> void:
 	match phase:
 		Phase.WIND:
-			enemy.strike_in = _wind + FALL - _t
+			enemy.strike_in = minf(_wind + FALL - _t, _ring_in())
 			_show_shade(_t / _wind)
 			if _t >= _wind:
 				phase = Phase.FALL
@@ -80,9 +88,16 @@ func step(_delta: float) -> void:
 			if _t >= RING_WAIT:
 				_send_ring()
 		Phase.UP:
-			enemy.strike_in = _ring.time_to_contact(enemy.player) if is_instance_valid(_ring) and enemy.player_alive() else 99.0
-			if _t >= GET_UP:
+			enemy.strike_in = _ring_in()
+			if bounces > 0:
+				bounces -= 1
+				_rise(AGAIN[mini(boss().stage, 3)])
+			elif _t >= GET_UP:
 				done()
+
+
+func _ring_in() -> float:
+	return _ring.time_to_contact(enemy.player) if is_instance_valid(_ring) and enemy.player_alive() else 99.0
 
 
 func _ring_eta() -> float:

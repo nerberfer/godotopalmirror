@@ -2,11 +2,14 @@
 same tools as make_enemy_sfx.py; writes audio/sfx/enemy/:
 
   mother_drop   umbrella drop wind-up, 1.82 s: skin creaking open, a groan that climbs and cuts off as she lets go at 1.6, then the fall
-  mother_line   pod line wind-up, 1.35 s: a breath in, a long gurgling breath out, a bite on the end
+  mother_cap    the cap's wind-up, 1.1 s to the throw: it climbs and whirrs. cap_whirr as it flies, cap_break
+  mother_wave   the floor thorns' wind-up, 1.1 s to the slam: it sinks and crackles. mother_wave_go as they leave
   mother_land, mother_ring, mother_sag, mother_swell (0.75 s, bursts at its end), mother_pop, mother_fill
-  pod_pop, spore_stick (the game raises it a semitone for each one you carry), spore_tick, spore_overripe, spore_throw, spore_swallow
+  spore_stick (the game raises it a semitone for each one you carry), spore_tick, spore_overripe, spore_throw, spore_swallow
 
-    python3 tools/audio/make_puffer_boss_sfx.py        (needs numpy and scipy)"""
+    python3 tools/audio/make_puffer_boss_sfx.py [name ...]        (needs numpy and scipy)"""
+import sys
+
 import numpy as np
 
 from make_enemy_sfx import SR, _band, _drip, _norm, _put, _soft, _sweep, _throat, _write, smooth
@@ -49,17 +52,68 @@ def mother_drop():
     return _soft(out, 3600, 1)
 
 
-def mother_line():
-    t, _, out = axis(1.35)
-    rng = np.random.default_rng(32)
-    out += 0.6 * breath(t, smooth(t, 0, 0.14) * (1 - smooth(t, 0.17, 0.22)), 0.06 + 0.5 * t, rng)
-    a = smooth(t, 0.22, 0.34) * (1 - smooth(t, 1.15, 1.25))
-    out += 0.9 * breath(t, a, 0.16 - 0.06 * smooth(t, 0.3, 1.2), rng, 0.75)
-    out += 0.6 * _throat(np.interp(t, (0, 0.3, 1.2), (70, 92, 58)), rng) * a
-    for k in range(8):                                 # the rows leaving her mouth
-        _put(out, 0.32 + 0.1 * k, _drip(230 + 24 * k, 520 + 40 * k, 0.07), 0.4)
-    out += 0.7 * breath(t, smooth(t, 1.24, 1.35), 0.3 + 0 * t, rng)
-    return _soft(out, 3600, 1)
+def _chop(t, hz, rng, dark=0.2):
+    """Something wide turning: air cut `hz` times a second (an array), a low thud in each cut."""
+    ph = np.cumsum(hz) / SR
+    k = 0.5 + 0.5 * np.cos(2 * np.pi * ph)
+    return breath(t, k ** 3, dark + 0.25 * k, rng) + 0.5 * _sweep(70 + 2.2 * hz + 30 * k) * k ** 2
+
+
+def mother_cap():
+    """1.1 s, thrown at its end: a high creak of growing flesh, and the cap turning faster and faster over her."""
+    t, u, out = axis(1.25)
+    rng = np.random.default_rng(51)
+    on = 1 - smooth(t, 1.1, 1.22)
+    out += 0.8 * _chop(t, 4 + 20 * smooth(t, 0.1, 1.1) ** 1.5, rng) * smooth(t, 0.1, 0.8) * on
+    out += 0.4 * _throat(120 + 170 * smooth(t, 0.0, 1.0) ** 1.5, rng) * smooth(t, 0, 0.1) * (1 - smooth(t, 0.7, 1.05))
+    out += 0.35 * _sweep(300 + 560 * smooth(t, 0.2, 1.1) ** 2) * smooth(t, 0.4, 1.05) * on                    # climbing: it goes high
+    out += 0.7 * breath(t, np.exp(-((t - 1.12) / 0.05) ** 2), 0.4 + 0 * t, rng)
+    return _soft(out, 5200, 1)
+
+
+def cap_whirr():
+    """The cap in the air."""
+    t, _, out = axis(1.7)
+    rng = np.random.default_rng(52)
+    out += _chop(t, 23 + 0 * t, rng, 0.25) * smooth(t, 0, 0.05) * (1 - smooth(t, 1.1, 1.7))
+    out += 0.16 * _sweep(620 + 25 * np.sin(2 * np.pi * 23 * t)) * smooth(t, 0, 0.1) * (1 - smooth(t, 0.9, 1.6))
+    return out
+
+
+def cap_break():
+    t, _, out = axis(0.6)
+    rng = np.random.default_rng(53)
+    splat(out, 0.0, 0.8, 150, rng)
+    for k in range(7):                                 # tough flesh tearing
+        _put(out, 0.01 + 0.035 * k, _norm(rng.standard_normal(500)) * np.exp(-np.arange(500) / 90), 0.4 * (1 - k / 9))
+    bubbles(out, 0.05, 0.4, 8, rng, 0.3)
+    return _soft(out, 4600, 1)
+
+
+def mother_wave():
+    """1.1 s, slammed down at its end: a gulp down, a growl sinking as she draws up, and the floor starting to crackle."""
+    t, _, out = axis(1.25)
+    rng = np.random.default_rng(54)
+    on = 1 - smooth(t, 1.0, 1.1)
+    out += 0.9 * _throat(96 - 52 * smooth(t, 0.05, 1.0), rng) * smooth(t, 0, 0.12) * on                       # sinking: it goes low
+    out += 0.5 * _sweep(74 - 30 * smooth(t, 0.1, 1.0)) * smooth(t, 0.1, 0.6) * on
+    for k in range(16):
+        x = 0.35 + 0.72 * (k / 16) ** 0.7
+        _put(out, x, _norm(rng.standard_normal(420)) * np.exp(-np.arange(420) / 60), 0.1 + 0.25 * k / 16)
+    out += 0.6 * breath(t, smooth(t, 0.95, 1.1) * (1 - smooth(t, 1.1, 1.2)), 0.2 + 0 * t, rng)
+    return _soft(out, 3400, 1)
+
+
+def mother_wave_go():
+    """The slap of all her tentacles, and thorns tearing off through the floor."""
+    t, _, out = axis(1.0)
+    rng = np.random.default_rng(55)
+    splat(out, 0.0, 1.0, 88, rng)
+    for k in range(26):
+        x = 0.03 + 0.032 * k
+        _put(out, x, _norm(rng.standard_normal(700)) * np.exp(-np.arange(700) / 110), 0.5 * (1 - k / 30))
+        _put(out, x, _drip(90 + rng.uniform(0, 50), 230 + 8 * k, 0.05), 0.35 * (1 - k / 30))
+    return _soft(out, 4200, 1)
 
 
 def mother_land():
@@ -122,13 +176,6 @@ def mother_fill():
     return _soft(out + 0.9 * _throat(110 - 45 * smooth(t, 0.8, 1.3), rng) * a + 0.4 * breath(t, a, 0.2 + 0 * t, rng, 0.7), 3600, 1)
 
 
-def pod_pop():
-    t, _, out = axis(0.28)
-    rng = np.random.default_rng(39)
-    out += 0.8 * breath(t, np.exp(-t * 32), 0.4 * np.exp(-t * 20) + 0.05, rng) + _sweep(210 * np.exp(-t * 14) + 70) * np.exp(-t * 20)
-    _put(out, 0.02, _drip(320, 760, 0.06), 0.4)
-    return out * np.minimum(1, t / 0.001)
-
 
 def spore_stick():
     t, _, out = axis(0.22)
@@ -168,6 +215,8 @@ def spore_swallow():
 
 
 if __name__ == "__main__":
-    for f in (mother_drop, mother_line, mother_land, mother_ring, mother_sag, mother_swell, mother_pop, mother_fill, pod_pop, spore_stick, spore_tick,
-              spore_overripe, spore_throw, spore_swallow):
-        _write(f.__name__, f())
+    ALL = (mother_drop, mother_cap, cap_whirr, cap_break, mother_wave, mother_wave_go, mother_land, mother_ring, mother_sag, mother_swell, mother_pop,
+           mother_fill, spore_stick, spore_tick, spore_overripe, spore_throw, spore_swallow)
+    for f in ALL:
+        if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]:
+            _write(f.__name__, f())

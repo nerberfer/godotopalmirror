@@ -8,7 +8,8 @@ like an umbrella.
 
 Clips: float, spin_web, stunned and die are the puffer's own, with her scowl. Hers:
     drop     the umbrella drop: opens at 0.4 .. 1.0, falls from 1.6, lands at 1.82, her ring leaves at 2.37 (AbPufferDrop)
-    line     the pod line: breathes out from 0.2, and the row starts to go off at 1.35 (AbPufferLine)
+    cap      sways a toadstool cap up to speed over her head and flings it at 1.1 (AbPufferThrow)
+    wave     draws up and slaps every tentacle down at 1.1: thorns along the floor (AbPufferThrow)
     sag      spent: sinks onto her tentacles and pants (AbPufferSag)
     pop      swells, bursts at 0.75 and is on the floor at 1.15; popped (loop) lies there; fill gets her up again (AbPufferPop)
 """
@@ -225,24 +226,53 @@ def clips_of(kit):
         o['Head']['s'] = tuple(np.array(o['Head']['s']) * (1 + 0.5 * k, 1 - k, 1 + 0.5 * k))
         return o
 
-    # ---- the pod line: a deep breath in, then it rolls out of her, her head following it down the line and her tentacles blown back;
-    #      at the end she bites it off and jerks, and the row goes off along the thread
-    line_c = Curves(REST, [
+    # ---- the cap: she sinks and sways round under it as it grows, faster and faster, her tentacles thrown up after its spin, leans far back
+    #      with it, and whips her whole head forward: it goes at 1.1. Her tentacles follow through after it
+    cap_c = Curves(REST, [
         (0.0, {}, 'ease'),
-        (0.18, dict(y=0.1, z=-0.14, pitch=-20, sx=1.14, sy=1.1, cheeks=1.55, mouth=0.75, lid=10, flare=30, curl=-26, sway=0.6), 'ease'),
-        (0.36, dict(y=0.0, z=0.12, pitch=4, sx=1.08, sy=1.02, cheeks=1.7, mouth=2.1, lid=-4, brow=0.02, flare=-6, curl=18, sway=0.4), 'flow'),
-        (0.72, dict(y=-0.05, z=0.17, pitch=10, roll=5, sx=1.0, sy=0.98, cheeks=1.45, mouth=2.2), 'flow'),
-        (1.05, dict(y=-0.08, z=0.2, pitch=13, roll=-4, sx=0.93, sy=0.93, cheeks=1.15, mouth=2.0, flare=-14, curl=30), 'flow'),
-        (1.22, dict(y=-0.09, z=0.24, pitch=19, roll=0, sx=0.9, sy=0.91, cheeks=0.9, mouth=1.7, lid=4), 'ease'),
-        (1.35, dict(y=0.09, z=-0.16, pitch=-19, sx=1.04, sy=1.05, cheeks=0.8, mouth=0.6, lid=34, brow=0.034, flare=26, curl=-30), 'snap'),
-        (1.55, dict(y=0.05, z=-0.05, pitch=-6, sx=0.98, sy=0.98, cheeks=0.95, mouth=0.9, lid=6, flare=-8, curl=12, sway=0.8), 'flow'),
-        (1.95, {**REST}, 'ease')], hits=(1.35,), lag=dict(brow=0.03, cheeks=0.02))
+        (0.22, dict(y=-0.16, pitch=8, sx=1.1, sy=0.88, flare=-16, curl=26, lid=20, mouth=0.75, sway=0.6), 'ease'),
+        (0.55, dict(y=-0.04, z=-0.05, pitch=-10, sx=0.98, sy=1.04, flare=36, curl=-24, lid=-4, mouth=1.3, look=-10, sway=0.3), 'flow'),
+        (0.86, dict(y=0.02, z=-0.2, pitch=-27, sx=0.94, sy=1.1, flare=64, curl=-40, mouth=1.6, look=-14, brow=0.02), 'ease'),
+        (0.98, dict(z=-0.24, pitch=-31, sx=0.95, sy=1.09, flare=68, curl=-44), 'ease'),
+        (1.1, dict(y=-0.08, z=0.26, pitch=27, sx=1.08, sy=0.92, flare=20, curl=30, mouth=2.1, lid=26, brow=0.034, look=0, sway=0), 'snap'),
+        (1.26, dict(y=-0.1, z=0.2, pitch=33, sx=1.04, sy=0.95, flare=-28, curl=44, mouth=1.7, lid=14), 'out'),
+        (1.5, dict(y=-0.03, z=0.06, pitch=8, sx=0.98, sy=1.03, flare=8, curl=-8, mouth=1.1, lid=4, brow=0.01, sway=0.6), 'flow'),
+        (1.85, {**REST}, 'ease')], hits=(1.1,), lag=dict(brow=0.03, look=0.05))
 
-    def line(t):
-        def stream(ti, k, d):                          # her breath running back along them
-            a = ramp(t, 0.3, 0.5) * (1 - ramp(t, 1.15, 1.3))
-            return a * 9 * d * math.sin(t * 19 - 6 * d + phase[ti]), a * 5 * d * math.sin(t * 15 - 5 * d + 2 * phase[ti])
-        return play(line_c, t, shake=0.004 * ramp(t, 0.3, 0.5) * (1 - ramp(t, 1.1, 1.3)), extra=stream)
+    def cap(t):
+        k, a = ramp(t, 0.15, 0.7) * (1 - ramp(t, 0.96, 1.08)), math.tau * (0.6 * t + 1.5 * t * t)          # round and round under it
+
+        def whirl(ti, j, d):
+            return k * 9 * d * math.sin(a - phase[ti] - 2 * d), k * 26 * d * math.sin(a - phase[ti] - 2.5 * d)
+        o = play(cap_c, t, extra=whirl)
+        o['Body']['t'] = tuple(np.array(o['Body']['t']) + (0.07 * k * math.sin(a), 0, 0.05 * k * math.cos(a)))
+        o['Body']['Q'] = qmul(qaxis((0, 0, 1), -6 * k * math.sin(a)), np.asarray(o['Body']['Q'], float))
+        return o
+
+    # ---- the thorns: she hauls herself up tall and thin with every tentacle gathered in under her, hangs there a moment, then slaps them all
+    #      down on the floor at once (1.1) and bears down on them as it tears away; peels herself off again
+    wave_y = rest_on(0.8)
+    wave_flat = splayed(wave_y, 1.16, 0.8, 8)
+    wave_c = Curves(REST, [
+        (0.0, {}, 'ease'),
+        (0.18, dict(y=-0.1, sx=1.08, sy=0.92, lid=24, brow=0.02, mouth=0.7, flare=18, curl=-10, sway=0.6), 'ease'),
+        (0.62, dict(y=0.24, z=-0.06, pitch=-12, sx=0.88, sy=1.16, lid=0, flare=-6, curl=52, mouth=1.2, cheeks=1.35, look=14, sway=0.25), 'flow'),
+        (0.86, dict(y=0.32, z=-0.08, pitch=-16, sx=0.85, sy=1.2, flare=26, curl=70, cheeks=1.5, look=18), 'ease'),
+        (0.96, dict(y=0.33, pitch=-14, sx=0.86, sy=1.19, flare=70, curl=20), 'flow'),
+        (1.1, dict(y=wave_y, z=0.1, pitch=14, sx=1.16, sy=0.8, lie=1, flare=80, curl=0, cheeks=1.1, mouth=2.0, lid=36, brow=0.034, look=0, sway=0), 'snap'),
+        (1.24, dict(y=rest_on(0.92), pitch=10, sx=1.08, sy=0.9, mouth=1.6), 'ease'),
+        (1.42, dict(y=rest_on(0.84), pitch=13, sx=1.12, sy=0.84, mouth=1.9, lid=26), 'ease'),
+        (1.7, dict(y=-0.14, z=0.02, pitch=2, sx=0.96, sy=1.05, lie=0.1, flare=-10, curl=18, mouth=1.0, lid=6, brow=0.01, sway=0.6), 'flow'),
+        (2.05, {**REST}, 'ease')], hits=(1.1,), lag=dict(brow=0.03, lid=0.02, look=0.05))
+
+    def wave(t):
+        def slap(ti, k, d):                            # it runs out along them and their ends jump
+            u = t - 1.1 - 0.09 * d
+            return (-17 * d * math.exp(-u / 0.1) * math.sin(math.tau * 5 * u) if u > 0 else 0.0), 0.0
+        o = play(wave_c, t, wave_flat, late=0.12, shake=0.004 * ramp(t, 0.6, 1.0) * (t < 1.0), extra=slap)
+        k = jolt(t, 1.1, 0.12)
+        o['Head']['s'] = tuple(np.array(o['Head']['s']) * (1 + 0.5 * k, 1 - k, 1 + 0.5 * k))
+        return o
 
     # ---- spent: she sinks down onto her own tentacles, her head lolling at your height, and pants: deep and quick at first, slower as she gets
     #      her breath back
@@ -330,7 +360,7 @@ def clips_of(kit):
         return out
     clips = {nm: (ln, fn) for nm, ln, fn in kit.clips}
     old = [(nm, clips[nm][0], scowl(clips[nm][1], c)) for nm, c in (('float', CLOSED), ('stunned', 0), ('die', 0), ('spin_web', CLOSED))]
-    return old + [('drop', 3.3, scowl(drop)), ('line', 1.95, scowl(line)), ('sag', 5.0, scowl(sag, 4)), ('pop', 1.36, scowl(pop, 0)), ('popped', 2.0, scowl(popped, 0)),
+    return old + [('drop', 3.3, scowl(drop)), ('cap', 1.85, scowl(cap)), ('wave', 2.05, scowl(wave)), ('sag', 5.0, scowl(sag, 4)), ('pop', 1.36, scowl(pop, 0)), ('popped', 2.0, scowl(popped, 0)),
                   ('fill', 1.3, scowl(fill))]
 
 
