@@ -31,7 +31,8 @@ const C_SEAM := Color(0.74, 0.55, 0.96)
 
 static var _meshes := {}           # [hull mesh, its rest transform] -> the mesh with CUSTOM0
 
-static var _warm := {}             # model scenes whose meshes are built
+static var _warm := {}             # enemy scenes whose meshes are built
+static var _rests := {}            # [enemy scene, path of the mesh in the model] -> its rest transform
 
 var e: Enemy
 var model: EnemyModel
@@ -63,8 +64,8 @@ static func attach(enemy: Enemy, m: EnemyModel) -> EnemyLooks:
 	l.e = enemy
 	l.model = m
 	enemy.add_child(l)
-	if not _warm.has(m.scene):
-		_warm[m.scene] = true          # build this kind's meshes now, as the floor loads (10-50 ms), not at the first hit
+	if not _warm.has(enemy.scene_file_path):
+		_warm[enemy.scene_file_path] = true          # build this kind's meshes now, as the floor loads (10-50 ms), not at the first hit
 		for mi in l._solid():
 			_with_rest(_hull(mi), l._rest_of(mi))
 	return l
@@ -595,7 +596,7 @@ func _copies(mat: Material, order: int, node_name := NODE_NAME) -> Array:
 		if mi.skin:
 			o.skin = mi.skin
 			o.skeleton = NodePath("../" + String(mi.skeleton))
-		mi.add_child(o)
+		mi.add_child(o, true)          # (readable names: _solid and find_all know a copy by its name, and Godot renames a second one)
 		out.append(o)
 		if mi.is_visible_in_tree() or not model.visible:
 			var box: AABB = mesh.get_meta("rest")
@@ -603,8 +604,12 @@ func _copies(mat: Material, order: int, node_name := NODE_NAME) -> Array:
 	return out
 
 
-## Where a mesh's own space sits in the EnemyModel's (a skinned mesh's vertices are in its skeleton's).
+## Where a mesh's own space sits in the EnemyModel's (a skinned mesh's vertices are in its skeleton's), as it stood when
+## the first enemy of this kind was made: posed parts move, and every new pose would build all the meshes again (40-160 ms).
 func _rest_of(mi: MeshInstance3D) -> Transform3D:
+	var key := [e.scene_file_path, model.get_path_to(mi)]
+	if _rests.has(key):
+		return _rests[key]
 	var n: Node3D = mi
 	if mi.skin and mi.get_node_or_null(mi.skeleton) is Node3D:
 		n = mi.get_node(mi.skeleton) as Node3D
@@ -612,6 +617,7 @@ func _rest_of(mi: MeshInstance3D) -> Transform3D:
 	while n != null and n != model:
 		t = n.transform * t
 		n = n.get_parent() as Node3D
+	_rests[key] = t
 	return t
 
 
