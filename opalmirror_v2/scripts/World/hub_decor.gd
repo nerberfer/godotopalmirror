@@ -82,7 +82,7 @@ func _daylight() -> void:
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var l := SpotLight3D.new()
 	l.light_color = Color(0.72, 0.88, 1.0)
-	l.light_energy = 9.0
+	l.light_energy = 3.5
 	l.spot_range = top + 4.0
 	l.spot_angle = 17.0
 	l.spot_angle_attenuation = 0.6
@@ -91,19 +91,19 @@ func _daylight() -> void:
 	l.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, top + 0.8, 0))
 	var motes := CPUParticles3D.new()                  # dust in it
 	FX.shape(motes, FX.PUFF, 0.035)
-	motes.amount = 40
+	motes.amount = 18
 	motes.lifetime = 9.0
 	motes.preprocess = 9.0
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	motes.emission_box_extents = Vector3(1.9, 4.0, 1.9)
+	motes.emission_box_extents = Vector3(1.6, 2.6, 1.6)
 	motes.gravity = Vector3(0, -0.03, 0)
 	motes.direction = Vector3(1, 0, 0)
 	motes.spread = 180.0
 	motes.initial_velocity_min = 0.02
 	motes.initial_velocity_max = 0.1
-	motes.color = Color(0.85, 0.93, 1.0, 0.55)
+	motes.color = Color(0.85, 0.93, 1.0, 0.4)
 	add_child(motes)
-	motes.position.y = 5.0
+	motes.position.y = 8.0                           # (over the fight)
 
 
 ## A cloth `size` m with its top edge's middle at `at`, facing `out` (up for a rug, its bottom then toward `down`).
