@@ -246,13 +246,13 @@ func _play() -> void:
 				_tap("right", 3)                          # a few steps' run, to slide from
 			if n.eta() < 0.2:
 				_answered[id] = true
-				if _answered.erase("cap"):
+				if _early("cap"):
 					return
 				_tap("slide", 24)
 			return
 		if n.has_method("time_to_contact") and n.get("cleared") != null and n.time_to_contact(_p) < 0.27:
 			_answered[id] = true
-			if _answered.erase("ring") or _answered.erase("wave"):
+			if _early("ring") or _early("wave"):
 				return
 			_tap("jump", 6)
 			return
@@ -272,14 +272,14 @@ func _play() -> void:
 			_tap("sprint", 2)
 		elif ab.phase == 2 and _acted != key + "ring" and ab.RING_WAIT - ab._t + ab._ring_eta() < 0.27:      # (close in, before it has left)
 			_acted = key + "ring"
-			_answered["ring"] = true
+			_answered["ring"] = _t
 			_tap("jump", 6)
 	elif st == "Throw":
 		_look(_e.center())
 		var close: float = ab._wind - ab._t + ab._travel(ab.kind) if ab.kind != "" else 99.0
 		if close < (0.22 if ab.kind == "cap" else 0.27) and _acted != str(ab.shots.size()) and ab._out.all(func(x) -> bool: return ab._eta(x) > 50.0):      # (so close it is on you as it leaves)
 			_acted = str(ab.shots.size())
-			_answered[ab.kind] = true
+			_answered[ab.kind] = _t
 			_tap("slide" if ab.kind == "cap" else "jump", 24 if ab.kind == "cap" else 6)
 	elif st in ["Sag", "Pop"]:
 		_acted = ""
@@ -289,6 +289,13 @@ func _play() -> void:
 		if st != _acted:
 			_acted = ""
 		_look(_e.center())
+
+
+## It moved for this one just now, before it had left her. (Longer ago, that one broke on a pillar and this is another.)
+func _early(what: String) -> bool:
+	var at: float = _answered.get(what, -9.0)
+	_answered.erase(what)
+	return _t - at < 0.5
 
 
 ## The way with the most room to dash.
