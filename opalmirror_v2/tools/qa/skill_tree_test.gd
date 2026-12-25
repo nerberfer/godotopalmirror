@@ -62,12 +62,12 @@ func _run() -> void:
 		await _arcanist()
 	if part in ["", "fight"]:
 		for cls in ["guardian", "grappler", "arcanist"]:
-			await _load(cls)
+			await _load(cls, false)
 			await _fight(cls)
 	quit(1 if _failed else 0)
 
 
-func _load(cls: String) -> void:
+func _load(cls: String, open: bool = true) -> void:
 	var old = get_first_node_in_group("Player")
 	game.player_class = cls
 	game.start_sandbox()
@@ -82,7 +82,25 @@ func _load(cls: String) -> void:
 	for n in get_nodes_in_group("Enemy"):
 		n.remove_from_group("Enemy")
 		n.queue_free()
+	if open:
+		_open_floor()
+		await _frames(20)
 	await _frames(2)
+
+
+## Stands you on a wide bare floor above the sandbox: its room is new every time, and a wall or rubble in the way of a
+## strike or a dash failed checks at random.
+func _open_floor() -> void:
+	var slab := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1600, 2, 1600)
+	shape.shape = box
+	slab.add_child(shape)
+	p.get_parent().add_child(slab)
+	slab.global_position = Vector3(0, 199, 0)
+	p.global_position = Vector3(0, 201, 0)
+	p.velocity = Vector3.ZERO
 
 
 func _frames(n: int) -> void:
