@@ -23,13 +23,22 @@ def tile(cols, seed, size=64, grain=1.2, spread=2.2):
     return Image.fromarray(c[(v * len(c)).astype(int)].astype(np.uint8))
 
 
-DARK = 1.0                      # its crystal's violet, as bright as the Wisp's (below 1: duller and darker)
+
+
+# his own crystal: the Wisp's, smoky and nearly black, with little light in its foot (Drayton, Dec 24 2026: he looked "a little
+# cartoonish"; the plain one is twice as bright as the toad or the burrower); and his teeth, the same crystal old and stained
+SMOKE = dict(s0='0a0712', s1='130d22', s2='1f1536', s3='30214f', s4='3f2c60', s5='553d79', s6='725897', s7='a083b8',
+             g0='3a1230', g1='6a2048', g2='b04478', g3='e88cb8')
+TOOTH = dict(s0='1c1216', s1='2c1e22', s2='443236', s3='604a4a', s4='7e6660', s5='9a8278', s6='b49c8e', s7='cdb8a6',
+             g0='2a0c12', g1='3c1218', g2='521a20', g3='6a2628')
+SMOKE_GLOW = dict(g0='5a1636', g1='8e2a56', g2='d05c92', g3='f0a0c4')
 
 
 def materials():
-    bone = Material('obh_bone', tile([(52, 38, 36), (84, 64, 56), (118, 94, 80), (148, 124, 104)], 3,
-                                     grain=1.0, spread=3.0), rough=0.6)
-    return dict(bone=bone, quartz=amethyst_kit.quartz_mat('ob_quartz', 8.0, DARK), dark=amethyst_kit.quartz_mat('ob_quartz_dark', 0.6, DARK))
+    """`shard`, `shard_dark`: the crystal he hammers at you, which is the game's ThrownAmethyst and stays the bright one."""
+    q = amethyst_kit.quartz_mat
+    return dict(quartz=q('ob_quartz', 4.0, cols=SMOKE, glows=SMOKE_GLOW), dark=q('ob_quartz_dark', 0.6, cols=SMOKE, glows=SMOKE_GLOW),
+                tooth=q('ob_tooth', 3.0, cols=TOOTH, glows=SMOKE_GLOW), shard=q('ob_shard', 8.0), shard_dark=q('ob_shard_dark', 0.6))
 
 
 def rotx(deg):

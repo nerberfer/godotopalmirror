@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 
 from glb_kit import Material
 from sculpt_kit import relief
-from wisp_body import COL, SHADES, quartz, quartz_texture
+from wisp_body import COL, GLO, SHADES, quartz, quartz_texture
 from wisp_concepts import hexc
 
 TEXELS = 55.0                                                               # a metre, on a body bigger than the Wisp
@@ -21,15 +21,15 @@ SOAK_AT = (0.34, 0.5, 0.68, 0.88)                                           # ho
 SOAK_GLOW = (0.22, 0.4, 0.6, 0.8)                                           # and how much each shines in the dark
 
 
-def quartz_mat(name, glow, dark=1.0):
+def quartz_mat(name, glow, dark=1.0, cols=None, glows=None):
     """The Wisp's crystal; `glow`: how many texels up from the root it still glows (TEXELS to the metre); `dark` below 1:
-    its violet duller and that much darker, the glow as it is."""
-    cols = dict(COL)
+    its violet duller and that much darker, the glow as it is. `cols`, `glows`: other colours than the Wisp's, by name."""
+    cols = {**COL, **(cols or {})}
     if dark < 1:
         for n in SHADES:
-            c = np.array(hexc(COL[n]), float)
+            c = np.array(hexc(cols[n]), float)
             cols[n] = '%02x%02x%02x' % tuple(int(v) for v in (c.mean() * 0.35 + c * 0.65) * dark)
-    tex, lit = quartz_texture(glow, cols)
+    tex, lit = quartz_texture(glow, cols, {**GLO, **(glows or {})})
     m = Material(name, tex=tex, rough=0.35, emissive=(1.0, 1.0, 1.0))
     m.emissive_img = lit
     return m

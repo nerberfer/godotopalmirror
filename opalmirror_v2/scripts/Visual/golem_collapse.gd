@@ -1,39 +1,38 @@
 extends Node3D
 class_name GolemCollapse
 ## The Opalbusters' end (EnemyModel.death_end "collapse"; Drayton, Dec 24 2026: "the death animation definitely needs some
-## work"; before, the body lay there and burst into shrinking chunks): what held him together is gone, so he comes apart
-## boulder by boulder. Each stone he is built of (STONES, as opalbuster_body.BOULDERS has them) falls, knocks on the floor,
-## tips over and lies; his crystals fly out and shatter where they land; his head falls last. Then
-## the heap crumbles to dust. Bodies here are simple: a ball's inertia, their own lowest corner on the floor.
-## The stones are cut out of the skinned mesh once per model, on a worker thread when the first one appears (prepare).
+## work"; remade Dec 25 2026 for the beast body, which has no boulders to come apart by): he has turned to dead stone
+## (EnemyModel._petrify), and that breaks up where he lies. The pieces (STONES) are solid, dark inside; they drop, knock on
+## the floor, tip over and lie; his crystals break off and shatter where they land; his head goes last. Then the heap
+## crumbles to dust. Bodies here are simple: a ball's inertia, their own lowest corner on the floor.
+## Which skin goes with which stone is worked out once per model, when the first one appears (prepare); the stones themselves
+## are cut from the pose he lies in (cut from the standing one, his stretched flank opened into a hole as he broke). Both on
+## worker threads: he lies there whole for the frame or two it takes.
 
 const REST := 0.55                # s the heap lies before it crumbles
 const CRUMBLE := 0.5              # the stones go one after another over this long
 const PIECE := 0.32               # each of them
 const SETTLE := 1.15              # s after the break by which they lie
 const HEAD_LATE := 0.16           # his head hangs a moment longer
-const FADE := 0.9                 # his light dying in the stones
 const GRAVITY := 17.0
 const BOUNCE := 0.22
 const RUB := 0.55                 # friction
 const CORNERS := 20               # points of a stone that can touch the floor
 const THUDS := 6                  # sounds, at most
-const PINK := Color(1.0, 0.45, 0.72)
-## His stones in the model's own space (metres): bone -> [centre, half sizes]. opalbuster_body.py's BOULDERS,
-## without the toes and the small stones that go with a big one.
+const CHIPS := Color(0.45, 0.34, 0.6)     # of his dead crystals
+const INSIDE := Color(0.13, 0.105, 0.15)   # the stone he is made of, where it broke
+## Where the pieces of him are, in the model's own space (metres): bone -> middles. Skin belongs to the nearest one, along
+## a crooked line. A bone that isn't here is one piece.
 const STONES := {
-	"Hips": [[Vector3(-0.12, 1.47, 0.03), Vector3(0.37, 0.24, 0.32)]],
-	"Torso": [[Vector3(-0.05, 1.8, 0.0), Vector3(0.36, 0.13, 0.36)], [Vector3(0.6, 2.05, 0.16), Vector3(0.32, 0.32, 0.29)],
-			[Vector3(0.3, 2.6, -0.36), Vector3(0.5, 0.36, 0.5)], [Vector3(0.0, 2.3, -0.48), Vector3(0.36, 0.42, 0.26)],
-			[Vector3(0.68, 2.28, -0.46), Vector3(0.34, 0.42, 0.26)], [Vector3(0.38, 2.74, 0.08), Vector3(0.42, 0.13, 0.2)],
-			[Vector3(-0.05, 2.17, 0.14), Vector3(0.44, 0.38, 0.36)]],
-	"ShoulderL": [[Vector3(1.06, 2.42, 0.1), Vector3(0.4, 0.44, 0.44)], [Vector3(1.08, 1.95, 0.27), Vector3(0.2, 0.22, 0.24)]],
-	"ShoulderR": [[Vector3(-0.5, 2.36, 0.06), Vector3(0.36, 0.33, 0.42)], [Vector3(-0.44, 2.6, -0.16), Vector3(0.24, 0.2, 0.26)],
-			[Vector3(-0.8, 2.26, 0.12), Vector3(0.2, 0.2, 0.3)], [Vector3(-0.7, 2.06, 0.28), Vector3(0.21, 0.2, 0.24)]],
-	"ForeR": [[Vector3(-0.97, 1.42, 0.38), Vector3(0.32, 0.32, 0.31)], [Vector3(-1.13, 0.79, 0.42), Vector3(0.4, 0.33, 0.41)]],
-	"ForeL": [[Vector3(1.12, 1.24, 0.38), Vector3(0.31, 0.27, 0.3)], [Vector3(1.27, 0.7, 0.42), Vector3(0.41, 0.3, 0.4)]],
+	"Hips": [Vector3(-0.11, 1.34, 0.08), Vector3(-0.13, 1.54, -0.37)],
+	"Torso": [Vector3(0.72, 2.86, -0.26), Vector3(-0.16, 1.95, 0.33), Vector3(0.31, 2.71, 0.33), Vector3(-0.05, 2.05, -0.4),
+			Vector3(0.54, 1.94, 0.38), Vector3(0.59, 2.26, -0.51), Vector3(0.0, 2.76, -0.43)],
+	"ShoulderR": [Vector3(-0.55, 2.5, 0.15), Vector3(-0.72, 2.05, 0.26)],
+	"ShoulderL": [Vector3(1.15, 2.42, 0.15), Vector3(1.06, 1.85, 0.27)],
+	"ForeR": [Vector3(-0.96, 1.53, 0.37), Vector3(-1.12, 0.77, 0.52)],
+	"ForeL": [Vector3(1.07, 1.42, 0.33), Vector3(1.27, 0.75, 0.52)],
 }
-
+const CROOKED := 0.13             # metres the breaks wander
 
 class Piece:
 	var node: Node3D
@@ -50,15 +49,19 @@ class Piece:
 	var at := 0.0                  # when it starts to
 
 
-static var _cuts := {}             # source mesh -> [task id, [[mesh, bone, middle, corners, size]...]]
+static var _cuts := {}             # source mesh -> [task id (-1: done), [[surface, its corners' places in the mesh, triangles, open edges]...]]
+static var _inside: StandardMaterial3D
+static var _greys := {}            # texture -> what it looks like as dead stone
 
 var _pieces: Array[Piece] = []
-var _mats: Array = []              # EnemyModel._mats
 var _dust := Color.WHITE
 var _t := 0.0
 var _k := 1.0                      # the model's scale
-var _light: OmniLight3D
 var _thuds := 0
+var _em: EnemyModel                # who breaks, until he has
+var _blow := Vector3.ZERO
+var _shaping := -1                 # the task that shapes the stones
+var _stones: Array = []            # [[mesh arrays, their broken faces, middle, corners, size, surface]...]
 
 
 ## Starts cutting this model's body up, if nobody has.
@@ -80,6 +83,36 @@ static func prepare(model: Node) -> void:
 	_cuts[body.mesh] = [WorkerThreadPool.add_task(_cut.bind(surfaces, binds, out)), out]
 
 
+## Turns `mats` (EnemyModel._mats) to dead stone, 0..1: their own textures with the colour gone, faded in as a detail layer
+## through `mask`, a 1x1 picture. Tinting couldn't: the violet went blue and the pink round his crystals stayed pink.
+## At 0 it only makes those textures ready.
+static func pale(mats: Array, much: float, mask: ImageTexture) -> void:
+	if mask:
+		var dot := Image.create(1, 1, false, Image.FORMAT_L8)
+		dot.fill(Color(much, much, much))
+		mask.update(dot)
+	for e in mats:
+		var mat := e[0] as StandardMaterial3D
+		var tex := mat.albedo_texture
+		if tex == null:
+			continue
+		if not _greys.has(tex):
+			var img := tex.get_image()
+			if img == null:
+				continue
+			img.clear_mipmaps()
+			if String(mat.resource_name).ends_with("_skin"):
+				img.adjust_bcs(1.75, 0.8, 0.14)
+			else:
+				img.adjust_bcs(0.8, 0.8, 0.35)
+			_greys[tex] = ImageTexture.create_from_image(img)
+		if much > 0.0 and not mat.detail_enabled:
+			mat.detail_enabled = true
+			mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			mat.detail_albedo = _greys[tex]
+			mat.detail_mask = mask
+
+
 static func _body(model: Node) -> MeshInstance3D:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		if (mi as MeshInstance3D).skin != null and mi.name != Outline.NODE_NAME:
@@ -87,7 +120,7 @@ static func _body(model: Node) -> MeshInstance3D:
 	return null
 
 
-## (worker thread) Each triangle goes to its bone's nearest stone.
+## (worker thread) Each triangle goes to its bone's nearest stone, and each stone is closed where it broke off.
 static func _cut(surfaces: Array, binds: Array[String], out: Array) -> void:
 	for sf in surfaces:
 		var a: Array = sf[0]
@@ -113,9 +146,10 @@ static func _cut(surfaces: Array, binds: Array[String], out: Array) -> void:
 			var stones: Array = STONES.get(binds[b], [])
 			if stones.size() > 1:
 				var c := (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3.0
+				c += CROOKED * Vector3(sin(c.y * 17.0 + c.z * 9.0), sin(c.x * 15.0 + c.z * 13.0), sin(c.x * 11.0 + c.y * 19.0))
 				var near := INF
 				for i in stones.size():
-					var d: float = ((c - stones[i][0]) / stones[i][1]).length()
+					var d := c.distance_to(stones[i])
 					if d < near:
 						near = d
 						key.y = i
@@ -125,29 +159,93 @@ static func _cut(surfaces: Array, binds: Array[String], out: Array) -> void:
 		for key: Vector2i in parts:
 			if parts[key].size() < 60:
 				continue
-			var box := AABB(v[parts[key][0]], Vector3.ZERO)
-			for i in parts[key]:
-				box = box.expand(v[i])
-			var mid := box.get_center()
 			var seen := {}
-			var pv := PackedVector3Array()
-			var pn := PackedVector3Array()
-			var pu := PackedVector2Array()
-			var pi := PackedInt32Array()
+			var from := PackedInt32Array()
+			var tris := PackedInt32Array()
 			for i in parts[key]:
 				if not seen.has(i):
-					seen[i] = pv.size()
-					pv.append(v[i] - mid)
-					pn.append(n[i])
-					pu.append(uv[i])
-				pi.append(seen[i])
-			var arr := []
-			arr.resize(Mesh.ARRAY_MAX)
-			arr[Mesh.ARRAY_VERTEX] = pv
-			arr[Mesh.ARRAY_NORMAL] = pn
-			arr[Mesh.ARRAY_TEX_UV] = pu
-			arr[Mesh.ARRAY_INDEX] = pi
-			out.append([arr, key.x, mid, _corners(pv), box.size.length() * 0.29, sf[1]])
+					seen[i] = from.size()
+					from.append(i)
+				tris.append(seen[i])
+			out.append([sf[1], from, tris, _open_edges(v, from, tris)])
+
+
+## The edges with a triangle on one side only, as pairs of corners.
+static func _open_edges(v: PackedVector3Array, from: PackedInt32Array, tris: PackedInt32Array) -> PackedInt32Array:
+	var ids := {}
+	var id := PackedInt32Array()                         # the same for corners in the same place
+	for i in from:
+		var k := Vector3i((v[i] * 5000.0).round())
+		if not ids.has(k):
+			ids[k] = ids.size()
+		id.append(ids[k])
+	var open := {}
+	for t in range(0, tris.size(), 3):
+		for e in 3:
+			var a := tris[t + e]
+			var b := tris[t + (e + 1) % 3]
+			if not open.erase(Vector2i(id[b], id[a])):
+				open[Vector2i(id[a], id[b])] = Vector2i(a, b)
+	var out := PackedInt32Array()
+	for e: Vector2i in open.values():
+		out.append_array([e.x, e.y])
+	return out
+
+
+## (worker thread) The stones as he lies: `posed` is his skin's arrays, a set a surface.
+static func _shape(posed: Array, cut: Array, out: Array) -> void:
+	for c in cut:
+		var a: Array = posed[c[0]]
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var from: PackedInt32Array = c[1]
+		var box := AABB(v[from[0]], Vector3.ZERO)
+		for i in from:
+			box = box.expand(v[i])
+		var mid := box.get_center()
+		var pv := PackedVector3Array()
+		var pn := PackedVector3Array()
+		var pu := PackedVector2Array()
+		for i in from:
+			pv.append(v[i] - mid)
+			pn.append(n[i])
+			pu.append(uv[i])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pv
+		arr[Mesh.ARRAY_NORMAL] = pn
+		arr[Mesh.ARRAY_TEX_UV] = pu
+		arr[Mesh.ARRAY_INDEX] = c[2]
+		out.append([arr, _broken_faces(pv, c[3]), mid, _corners(pv), box.size.length() * 0.29, c[0]])
+
+
+## The faces that close a piece of skin into a solid stone: from its open edges in to one rough middle.
+static func _broken_faces(pv: PackedVector3Array, open: PackedInt32Array) -> Array:
+	if open.is_empty():
+		return []
+	var mid := Vector3.ZERO
+	for i in open:
+		mid += pv[i]
+	mid /= open.size()
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for e in range(0, open.size(), 2):
+		var a := pv[open[e]]
+		var b := pv[open[e + 1]]
+		var rough := 1.0 + 0.16 * sin(a.x * 23.0 + a.y * 31.0 + a.z * 27.0)
+		var rough_b := 1.0 + 0.16 * sin(b.x * 23.0 + b.y * 31.0 + b.z * 27.0)
+		var c := mid + (a - mid) * 0.55 * rough              # a step in between, so it isn't one cone
+		var d := mid + (b - mid) * 0.55 * rough_b
+		for tri: Array in [[b, a, c], [b, c, d], [d, c, mid]]:
+			var up: Vector3 = (tri[2] - tri[0]).cross(tri[1] - tri[0]).normalized()
+			v.append_array(tri)
+			n.append_array([up, up, up])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	return arr
 
 
 ## The points furthest out, all ways round.
@@ -165,43 +263,66 @@ static func _corners(pv: PackedVector3Array) -> PackedVector3Array:
 	return out
 
 
-## Takes `em`'s body apart where it stands. `blow`: the speed it is thrown at.
+## Takes `em`'s body apart where it lies, and hides it. `blow`: the speed it is thrown at.
 static func begin(em: EnemyModel, blow: Vector3) -> GolemCollapse:
 	var c := GolemCollapse.new()
 	em.get_parent().add_child(c)
 	c._dust = em.death_dust
-	c._mats = em._mats
-	c._make(em, blow)
+	c._em = em
+	c._blow = blow
+	c._start(_body(em._model))
 	return c
 
 
+func _start(body: MeshInstance3D) -> void:
+	if body == null:
+		return
+	prepare(_em._model)
+	var cut: Array = _cuts[body.mesh]
+	if cut[0] >= 0:
+		WorkerThreadPool.wait_for_task_completion(cut[0])
+		cut[0] = -1
+	if DisplayServer.get_name() == "headless":            # (tests: nothing to bake the pose with)
+		return
+	var now := body.bake_mesh_from_current_skeleton_pose()
+	var posed: Array = []
+	for i in now.get_surface_count():
+		posed.append(now.surface_get_arrays(i))
+	_shaping = WorkerThreadPool.add_task(_shape.bind(posed, cut[1], _stones))
+
+
+func _exit_tree() -> void:
+	if _shaping >= 0:
+		WorkerThreadPool.wait_for_task_completion(_shaping)
+		_shaping = -1
+
+
 func _make(em: EnemyModel, blow: Vector3) -> void:
+	if _inside == null:
+		_inside = StandardMaterial3D.new()
+		_inside.albedo_color = INSIDE
+		_inside.roughness = 1.0
+		_inside.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var body := _body(em._model)
-	var heart := em.global_position + Vector3.UP
-	var skel: Skeleton3D = body.get_node(body.skeleton) if body else null
-	if skel:
+	var heart := em.part_point("Torso", em.global_position + Vector3.UP)
+	if body:
+		var skel := body.get_node(body.skeleton) as Skeleton3D
 		_k = skel.global_basis.get_scale().x
-		heart = _bone_at(skel, body.skin, _bind(skel, body.skin, "Torso")) * Vector3(0.1, 2.1, 0.0)
-		prepare(em._model)
-		var cut: Array = _cuts[body.mesh]
-		if cut[0] >= 0:
-			WorkerThreadPool.wait_for_task_completion(cut[0])
-			cut[0] = -1
-			for c in cut[1]:                               # (meshes are made here, not on the thread)
-				var mesh := ArrayMesh.new()
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c[0])
-				c[0] = mesh
-		for c in cut[1]:
+		for c in _stones:
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c[0])
 			var mat := body.get_active_material(c[5]) as BaseMaterial3D
 			if mat:
-				mat.cull_mode = BaseMaterial3D.CULL_DISABLED   # the stones are hollow: their insides show too
 				mat.next_pass = null
 			var mi := MeshInstance3D.new()
-			mi.mesh = c[0]
-			mi.material_override = mat
+			if not (c[1] as Array).is_empty():
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, c[1])
+			mi.mesh = mesh
+			mi.set_surface_override_material(0, mat)
+			if mesh.get_surface_count() > 1:
+				mi.set_surface_override_material(1, _inside)
 			mi.layers = body.layers
-			var at: Transform3D = _bone_at(skel, body.skin, c[1])
-			_add(mi, Transform3D(at.basis, at * (c[2] as Vector3)), Transform3D.IDENTITY, c[3], c[4], 0)
+			_add(mi, Transform3D(skel.global_basis, skel.global_transform * (c[2] as Vector3)), Transform3D.IDENTITY, c[3], c[4], 0)
 	# his crystals, a cluster each, and his head with all that is on it
 	var head := em.part("Head")
 	var on_head: Array[Transform3D] = []
@@ -235,19 +356,7 @@ func _make(em: EnemyModel, blow: Vector3) -> void:
 		_add(hold, Transform3D(head.global_basis, head.global_transform * mid), Transform3D(Basis.IDENTITY, -mid), _box_points(solid),
 				solid.size.length() * 0.29, 2)
 	_burst(heart, blow)
-
-
-static func _bind(skel: Skeleton3D, skin: Skin, bone: String) -> int:
-	for b in skin.get_bind_count():
-		if String(skin.get_bind_name(b)) == bone or skin.get_bind_bone(b) == skel.find_bone(bone):
-			return b
-	return 0
-
-
-## Where bind `b`'s bone has carried the body it holds (the model's own space to the world).
-static func _bone_at(skel: Skeleton3D, skin: Skin, b: int) -> Transform3D:
-	var bone := skel.find_bone(skin.get_bind_name(b)) if String(skin.get_bind_name(b)) != "" else skin.get_bind_bone(b)
-	return skel.global_transform * skel.get_bone_global_pose(bone) * skin.get_bind_pose(b)
+	em._model.visible = false
 
 
 static func _copy(m: MeshInstance3D) -> MeshInstance3D:
@@ -283,14 +392,14 @@ func _add(what: Node3D, at: Transform3D, inside: Transform3D, points: PackedVect
 	_pieces.append(p)
 
 
-## What was in him goes: a flash, and everything pushed out from his heart.
+## Everything gives way at once, pushed out a little from his heart.
 func _burst(heart: Vector3, blow: Vector3) -> void:
 	for p in _pieces:
 		var out := p.node.global_position - heart
 		var far := out.length()
 		out = out.normalized() if far > 0.05 else Vector3.UP
 		out.y = maxf(out.y, 0.0) * 0.8
-		var push := (3.4 if p.kind == 1 else 1.7) * randf_range(0.75, 1.25)
+		var push := (2.6 if p.kind == 1 else 1.3) * randf_range(0.75, 1.25)
 		p.v = out * push + Vector3.UP * (randf_range(1.4, 2.6) if p.kind == 1 else randf_range(0.2, 1.1)) + blow * randf_range(0.7, 1.15)
 		p.w = Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)) * (6.0 if p.kind == 1 else 2.6)
 		if p.kind == 2:
@@ -299,15 +408,9 @@ func _burst(heart: Vector3, blow: Vector3) -> void:
 			p.w = Vector3(randf_range(-1.5, 1.5), randf_range(-1, 1), randf_range(-1.5, 1.5))
 		p.at = SETTLE + REST + CRUMBLE * randf() + (0.12 if p.kind == 2 else 0.0)
 	var lvl := get_parent()
-	FX.burst(lvl, heart, PINK.lightened(0.35), 30, 8.0 * _k, 0.13, -3.0, 0.45)
-	FX.debris(lvl, heart, PINK, 22, 5.0 * _k, 0.09, -11.0, 0.8)
-	FX.puffs(lvl, heart, _dust, 14, 2.4 * _k, 0.24, -0.8, 1.0)
-	_light = OmniLight3D.new()
-	_light.light_color = PINK
-	_light.light_energy = 7.0
-	_light.omni_range = 7.0 * _k
-	add_child(_light)
-	_light.global_position = heart
+	FX.debris(lvl, heart, INSIDE.lightened(0.25), 26, 4.4 * _k, 0.1, -11.0, 0.8)
+	FX.debris(lvl, heart, CHIPS, 12, 5.0 * _k, 0.08, -11.0, 0.8)
+	FX.puffs(lvl, heart, _dust, 18, 2.6 * _k, 0.26, -0.8, 1.1)
 	Sfx.play_at("ward_shatter", heart, 3.0, 0.5)
 	Sfx.play_at("crumble_block", heart, 0.0, 0.75)
 	var pl := get_tree().get_first_node_in_group("Player") as Player
@@ -316,18 +419,16 @@ func _burst(heart: Vector3, blow: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _pieces.is_empty() and _em != null:
+		if _shaping >= 0 and not WorkerThreadPool.is_task_completed(_shaping):
+			return
+		if _shaping >= 0:
+			WorkerThreadPool.wait_for_task_completion(_shaping)
+			_shaping = -1
+		if is_instance_valid(_em):
+			_make(_em, _blow)
+		_em = null
 	_t += delta
-	if is_instance_valid(_light):
-		_light.light_energy = 7.0 * maxf(1.0 - _t / 0.5, 0.0)
-		if _t > 0.5:
-			_light.queue_free()
-			_light = null
-	# his light dies in the stones: a flare, then a flicker down to nothing
-	for e in _mats:
-		if e[3]:
-			var g := clampf(_t / FADE, 0.0, 1.0)
-			(e[0] as BaseMaterial3D).emission_energy_multiplier = float(e[2]) * lerpf(3.2, 0.0, 1.0 - (1.0 - g) * (1.0 - g)) \
-					* (0.8 + 0.2 * sin(_t * 51.0))
 	var left := 0
 	for p in _pieces:
 		if p.node == null:
@@ -396,8 +497,8 @@ func _fall(p: Piece, delta: float) -> void:
 func _land(p: Piece, at: Vector3, fell: float) -> void:
 	var lvl := get_parent()
 	if p.kind == 1:
-		FX.debris(lvl, at + Vector3.UP * 0.1, PINK.lerp(Color(0.6, 0.35, 0.95), 0.5), 12, 3.2, 0.08, -10.0, 0.6)
-		FX.burst(lvl, at + Vector3.UP * 0.1, PINK.lightened(0.4), 5, 4.0, 0.09, -2.0, 0.25)
+		FX.debris(lvl, at + Vector3.UP * 0.1, CHIPS, 12, 3.2, 0.08, -10.0, 0.6)
+		FX.burst(lvl, at + Vector3.UP * 0.1, CHIPS.lightened(0.3), 5, 4.0, 0.09, -2.0, 0.25)
 		if _thuds < THUDS:
 			_thuds += 1
 			Sfx.play_at("hit_crystal", at, -4.0, randf_range(0.7, 1.0))
