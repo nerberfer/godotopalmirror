@@ -4,8 +4,8 @@ extends Node3D
 ## excited to last hit"): the light round the enemy bursts outward, breaks into sparks, and they fly home to your weapon.
 ## No shake and nothing at the screen's edges: those mean you were hit.
 
-const LIGHT := Color(1.0, 0.80, 0.40)
-const HOT := Color(1.0, 0.96, 0.86)
+const LIGHT := Color(1.0, 0.16, 0.12)
+const HOT := Color(1.0, 0.72, 0.62)
 const SPARKS := 18
 const OUT := 0.16                  # s the sparks fly out
 const HOME := 0.34                 # ...and back to you, each a little after the last
@@ -36,7 +36,7 @@ func _make(enemy: Enemy) -> void:
 	add_child(_bloom)
 	for i in SPARKS:
 		var way := Vector3(randf_range(-1, 1), randf_range(-0.5, 1.0), randf_range(-1, 1)).normalized()
-		var s := _quad(randf_range(0.07, 0.13), HOT if i % 3 == 0 else LIGHT, _spark())
+		var s := _quad(randf_range(0.07, 0.13), LIGHT if i % 3 == 0 else HOT, _spark())
 		add_child(s)
 		s.position = way * Vector3(enemy.body_radius, enemy.body_height * 0.4, enemy.body_radius) * 0.6
 		_bits.append([s, s.position, way * randf_range(0.7, 1.3) * (0.5 + _r * 0.6), randf() * 0.12])

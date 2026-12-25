@@ -6,7 +6,7 @@ render_mode unshaded, cull_front, depth_draw_never, shadows_disabled;
 stencil_mode read, compare_not_equal, 9;
 
 uniform float reach_px = 4.0;
-uniform vec3 light : source_color = vec3(1.0, 0.8, 0.4);
+uniform vec3 light : source_color = vec3(1.0, 0.2, 0.15);
 uniform float alpha = 0.3;
 uniform float strength = 0.0;      // 0 off .. 1
 uniform float flare = 0.0;         // 1 as it catches, gone in a quarter of a second
@@ -25,6 +25,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(light, vec3(1.0, 0.96, 0.86), 0.7 * flare);
+	ALBEDO = mix(light, vec3(1.0, 0.80, 0.72), 0.6 * flare);
 	ALPHA = min(alpha * strength * (0.9 + 0.1 * sin(TIME * 5.2) + 0.8 * flare), 1.0);
 }
