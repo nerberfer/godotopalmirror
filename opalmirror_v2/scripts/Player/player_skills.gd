@@ -12,6 +12,8 @@ const TOXIC_TEMPO := 0.02
 const HEMORRHAGE := 1.1
 const CAPACITOR := 0.1
 const CAPACITOR_R := 4.0
+const GAP_R := 6.0
+const GAP_TIME := 2.0
 const HERALD := 0.4
 const HERALD_R := 6.0
 const PIERCE_R := 3.0
@@ -514,8 +516,6 @@ func target_mult(m: MeleeCombo, e: Enemy, show: bool = true) -> float:
 				Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
-	if m._step_grade == 2 and e.exposed_here() and Game.perk("read_the_gap"):
-		k *= 1.25
 	if m._ctx == "slide":
 		var hp: float = e.health_component.health
 		var most: float = e.health_component.MaxHealth
@@ -576,6 +576,8 @@ func on_step(m: MeleeCombo, landed: Array, dmg: float, exposed: bool) -> void:
 	var tgt: Enemy = landed[0]
 	var at := tgt.center()
 	var parent := p.get_parent()
+	if m._step_grade == 2 and exposed and Game.perk("read_the_gap"):
+		_read_the_gap(tgt, landed)
 	if m._step_grade == 2 and Game.perk("storm_herald"):
 		var hit := {tgt: 1}
 		for o: Enemy in near(at, HERALD_R, landed):
@@ -690,8 +692,28 @@ func unmask() -> bool:
 	return Game.perk("unmasked") and p.melee.live_count() >= EnemyStatus.STREAK_HOT
 
 
+var _spreading := false           # Read the Gap is passing an exposure on (on_expose)
+
+
+## Read the Gap: a Flawless hit on an exposed enemy exposes the nearest one that isn't. Marked Prey's mark stays where it is.
+func _read_the_gap(from: Enemy, landed: Array) -> void:
+	var best: Enemy = null
+	for o: Enemy in near(from.center(), GAP_R, landed):
+		if not o.exposed() and (best == null or o.center().distance_to(from.center()) < best.center().distance_to(from.center())):
+			best = o
+	if best == null:
+		return
+	_spreading = true
+	var took := best.expose(GAP_TIME)
+	_spreading = false
+	if took:
+		Spells._beam(p.get_parent(), from.center(), best.center(), Enemy.EXPOSURE_COLOR, 0.6)
+
+
 ## You (not its own opening) exposed this enemy: Marked Prey keeps the one a Flawless hit exposed.
 func on_expose(e: Enemy) -> void:
+	if _spreading:
+		return
 	if marked != e:
 		marked = null
 	if Game.perk("marked_prey") and p.melee.phase != "" and p.melee._step_hit and p.melee._step_grade == 2:

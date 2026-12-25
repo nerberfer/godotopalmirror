@@ -107,7 +107,7 @@ func _effects(game, m) -> void:
 	m._quality = 0.0
 	m._milestones = 2
 	var base_enc: float = m._climb()
-	game.stats.combo = {"c_finisher": 20.0, "c_beat": 10.0, "c_dash": 30.0, "c_flawless": 20.0, "c_counter": 20.0,
+	game.stats.combo = {"c_finisher": 20.0, "c_beat": 10.0, "c_dash": 30.0, "c_flawless": 1.0, "c_counter": 20.0,
 		"c_shield": 10.0, "c_variety": 5.0, "c_dodge": 0.05, "c_prime": 0.2, "c_link": 0.15, "c_encore": 4.0}
 	m._perfect = true
 	m._finisher = true
@@ -118,7 +118,7 @@ func _effects(game, m) -> void:
 	m._specials.clear()
 	m._specials["dash"] = true
 	m._specials["slide"] = true
-	var want := 1.10 * (1.0 + (20.0 + 5.0 * 2) / 100.0) * 1.30 * 1.20 * 1.30
+	var want := 1.10 * (1.0 + (20.0 + 5.0 * 2) / 100.0) * 1.30 * 1.30
 	_check("damage affixes multiply the hit", is_equal_approx(m._affix_mult(), want), "%.4f vs %.4f" % [m._affix_mult(), want])
 	m._step_counter_kind = "dash"
 	m._finisher = false

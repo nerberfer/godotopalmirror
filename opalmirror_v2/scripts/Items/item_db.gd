@@ -379,7 +379,7 @@ const COMBO_AFFIXES := {
 	"c_dash": {"text": "Dash strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
 	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
 	"c_slide": {"text": "Slide strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
-	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_flawless": {"text": "Flawless hits +%d combo count", "min": 1.0, "max": 1.0, "tier": 1, "rarity": 2, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
@@ -1312,11 +1312,17 @@ static func salvage_value(item: Dictionary) -> int:
 static func price(item: Dictionary) -> int:
 	return salvage_value(item) * 4
 
+## A combo affix's value. A flat one is always the same, whatever an older save's item says (c_flawless was a damage %).
+static func affix_value(a: Dictionary) -> float:
+	var c: Dictionary = COMBO_AFFIXES[a.id]
+	return float(c.min) if c.get("flat", false) else float(a.v)
+
+
 static func affix_text(a: Dictionary) -> String:
 	if gem_of(a.id) != "":
 		return gem_hit_text(gem_as(a, gem_of(a.id)))
 	if COMBO_AFFIXES.has(a.id):
-		return String(COMBO_AFFIXES[a.id].text) % a.v
+		return String(COMBO_AFFIXES[a.id].text) % affix_value(a)
 	var spec: Array = AFFIXES[a.id]
 	return spec[0] % a.v
 
@@ -1945,7 +1951,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						var c: Dictionary = COMBO_AFFIXES[a.id]
 						var top: float = float(c.max) * (1.0 if c.get("flat", false) else affix_scale(int(part.ilvl)))
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
-						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
+						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + affix_value(a)
 	# run boons (class passive, levels) and the skill tree's stats, which add up among themselves (SkillTree.STATS)
 	var tree: Dictionary = boons.get("tree", {})
 	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0) * (1.0 + float(tree.get("damage", 0.0)))

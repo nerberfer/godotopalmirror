@@ -1100,6 +1100,21 @@ func _strikes() -> void:
 	_perks([])
 	_strike(e, "dash", false)
 	_check("Blade Rush: one more link", with == m.streak + 1, "%d vs %d" % [with, m.streak])
+	# the weapon bonus "Flawless hits +1 combo count"
+	for d in [1.6, 1.8, 2.0, 2.2, 2.4, 2.6]:
+		e.global_position = p.global_position + p._look_flat() * d + Vector3.DOWN * 0.95
+		await _frames(1)
+		_strike(e, "")
+		if m._step_grade == 2:
+			break
+	_check("(a Flawless test strike)", m._step_grade == 2)
+	var plain_count: int = m.combo
+	game.stats.combo = {"c_flawless": 1.0}
+	_strike(e, "")
+	game.stats.combo = {}
+	_check("a Flawless hit counts double with the weapon bonus", m._step_grade == 2 and plain_count > 0 and m.combo == plain_count + 1, "%d vs %d" % [m.combo, plain_count])
+	e.global_position = p.global_position + p._look_flat() * 2.0 + Vector3.DOWN * 0.95
+	await _frames(1)
 	_perks(["live_wire"])
 	_strike(e, "dash")
 	_check("Live Wire shocks", e.status.charged())
@@ -1144,7 +1159,16 @@ func _strikes() -> void:
 	m._step_grade = 2
 	m._finisher = false
 	_perks(["read_the_gap"])
-	_check("Read the Gap: +25% to exposed", is_equal_approx(p.skill_fx.target_mult(m, e), 1.25))
+	var gap_near = _enemy(Vector3(3, 0, 2.0))
+	var gap_far = _enemy(Vector3(5, 0, 2.0))
+	await _frames(1)
+	p.skill_fx.on_step(m, [e], 10.0, false)
+	_check("Read the Gap: nothing from one that isn't exposed", not gap_near.exposed())
+	p.skill_fx.on_step(m, [e], 10.0, true)
+	_check("...from an exposed one, the nearest other is", gap_near.exposed() and not gap_far.exposed())
+	for g in [gap_near, gap_far]:
+		g.remove_from_group("Enemy")
+		g.queue_free()
 	_perks(["frostbite"])
 	e.apply_chill(0.3, 3.0)
 	m._step_counter = true

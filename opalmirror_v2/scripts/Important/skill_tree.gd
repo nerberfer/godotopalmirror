@@ -112,7 +112,7 @@ const STATUS := {
 	"crit": {"small": [{"expose_time": 0.3}, {"crit": 0.03}, {"crit_mult": 0.1}, {"reach": 0.1}],
 		"notables": [
 			["Open Guard", "", {"expose_time": 0.5}],
-			["Read the Gap", "Flawless hits deal +25% to exposed enemies."],
+			["Read the Gap", "A Flawless hit on an exposed enemy also exposes the nearest other one within 6 m for 2 s."],
 			["Seam Finder", "Dodge counters expose for 1 s."],
 			["Cruel Angle", "+10% crit chance against exposed enemies."],
 			["Pressure", "Finishers on exposed enemies refund 1 stamina."]],

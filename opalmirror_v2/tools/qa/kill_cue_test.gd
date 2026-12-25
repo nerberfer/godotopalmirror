@@ -19,6 +19,8 @@ var _close_t := -1.0
 var _bad := false
 var _dead_t := -1.0
 var _model: Node
+var _word_t := 0.0
+var _asked := false
 
 
 func _check(what: String, ok: bool, more := "") -> void:
@@ -111,9 +113,12 @@ func _close(dt: float) -> bool:
 			_check("...and its light bursts", _e.looks.burst and _glows() > 0, "%d pieces" % _glows())
 		if _dead_t < 0.38:
 			return false
-		_check("...and is gone", _glows() == 0)
-		quit(1 if _bad else 0)
-		return true
+		if _model != null:
+			_check("...and is gone", _glows() == 0)
+			_model = null
+			get_first_node_in_group("Dungeon").sandbox_spawn("sentry", [])
+			return false
+		return _word(dt)
 	if _close_t > 3.0:
 		_check("a Glance kills what glowed", _e.is_dead and _m._step_grade == 0, "dead %s, grade %d" % [_e.is_dead, _m._step_grade])
 		quit(1 if _bad else 0)
@@ -122,6 +127,37 @@ func _close(dt: float) -> bool:
 	_e.velocity = Vector3.ZERO
 	if _close_t > 0.3 and _m.phase == "":
 		_m.press()
+	return false
+
+
+## It glowed as you clicked, and the swing that comes does a third of what it needs (a combo lost to a mistimed click, say).
+func _word(dt: float) -> bool:
+	_word_t += dt
+	if _e == null or not is_instance_valid(_e) or _e.is_dead and _word_t < 1.2:
+		for n in get_nodes_in_group("Enemy"):
+			if not n.is_dead and not n.newborn():
+				_e = n
+				_e.state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+				_word_t = 2.0
+		return false
+	if _word_t < 2.0:
+		return false
+	_e.global_position = _p.global_position + _fwd() * 2.0 + Vector3.DOWN * 0.95
+	_e.velocity = Vector3.ZERO
+	if _word_t < 2.5:
+		_m.cancel()
+		return false
+	if not _asked:
+		_asked = true
+		_e.health_component.set_max(1000.0, 1000.0)
+		var does: float = _e.damage_from(_m.next_blow(_e))
+		_e.health_component.set_max(does * 3.0, does * 3.0)
+		_e.looks._doom = 1.0
+		_m.press()
+	if _e.is_dead or _word_t > 5.0:
+		_check("a click on a glowing enemy kills it, however weak the swing turns out", _e.is_dead)
+		quit(1 if _bad else 0)
+		return true
 	return false
 
 

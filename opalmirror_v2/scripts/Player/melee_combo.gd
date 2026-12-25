@@ -175,6 +175,8 @@ const GRADE_LINK := [0.0, 0.5, 1.0]
 const SWEET := [0.5, 0.9]         # default sweet range, x reach
 const JAM_FRAC := 0.35            # spacing test: closer than this share of reach is always a Glance
 const AIM_SLACK := 0.3           # m round the body that still counts as aiming at it (aimed_at)
+const WORD_TIME := 1.2           # s a click's promise to a glowing enemy waits for its swing (and then until that has struck)
+var _word := {}                  # enemy id -> s left: glowed as you clicked, so that hit kills it (_give_word)
 const GLANCE_DMG := 0.7           # spacing test: a Glance does this much damage (and never holds)
 const SWEET_NEAR := 0.15          # just outside the sweet range: still Solid with a mid-arc hit
 const ARC_SWEET := Vector2(0.2, 0.9)   # strike progress where the arc counts as clean
@@ -396,6 +398,7 @@ func press() -> void:
 	_press_ms = Time.get_ticks_msec()
 	if deaf > 0.0:
 		return
+	_give_word()
 	if _guard_lock > 0.0 and not armed:
 		return                                       # a guard-cancelled swing hasn't run its time yet
 	if _guard_restart and phase == "" and not armed and _spell_time <= 0.0:
@@ -446,6 +449,29 @@ func press() -> void:
 			Sfx.play("combo_on_beat", _cue_vol())    # heard as you click
 		_next_ctx = _special()
 		_buffered = true
+
+
+## An enemy that glows as you click dies to the hit that click gives, whatever happens to its damage on the way: a click
+## off the beat, the combo lost, an exposure running out (Drayton, Dec 24 2026: "now a glowing enemy guarantees the next
+## hit kills no matter what right?").
+func _give_word() -> void:
+	for n in player.get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and not e.is_dead and e.looks and e.looks.glowing():
+			_word[e.get_instance_id()] = WORD_TIME
+
+
+func promised(e: Enemy) -> bool:
+	return _word.has(e.get_instance_id())
+
+
+## `mult`, or as much more as it takes to keep the word given.
+func _keep_word(e: Enemy, mult: float, crit: bool) -> float:
+	if not promised(e):
+		return mult
+	var does := e.damage_from(player.melee_worth(e, mult, crit))
+	var needs := e.health_component.health * 1.01 + 0.01
+	return mult * needs / does if does > 0.0 and does < needs else mult
 
 
 func _current_speed() -> float:
@@ -664,8 +690,6 @@ func _affix_mult() -> float:
 		"air", "down": m *= 1.0 + _aff("c_jump") / 100.0
 		"slide": m *= 1.0 + _aff("c_slide") / 100.0
 		"grapple": m *= 1.0 + _aff("c_line") / 100.0
-	if _step_grade == 2:
-		m *= 1.0 + _aff("c_flawless") / 100.0
 	if _step_counter:
 		m *= 1.0 + (_aff("c_counter") + (_aff("c_shield") if _step_counter_kind == "block" else 0.0)) / 100.0
 	return m * player.skill_fx.step_mult(self)
@@ -1638,6 +1662,10 @@ func _start_step() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_swing_cam()
+	for id in _word.keys():
+		_word[id] -= delta
+		if _word[id] <= 0.0 and phase not in ["wind", "charge", "active"]:
+			_word.erase(id)
 	Sfx.groove.primed = armed and (Game.combo_groove or Game.music_v2)   # the combo beat's drums play quieter while a move is primed
 	Sfx.groove.alive = (Game.combo_groove or Game.music_v2) and (armed or (phase != "" and phase != "ret"))   # ...and its string stays live while a swing plays (ComboGroove.stop clears both)
 	_roll = move_toward(_roll, 0.0, delta * 0.9)
@@ -2197,6 +2225,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		_step_grade = 0
 		for enemy in landed_now:
 			_step_grade = maxi(_step_grade, _grade(enemy, eye))
+		if _step_grade == 2:
+			_links += int(_aff("c_flawless"))
 		_step_hit = true
 		_string_hits += 1
 		player.get_tree().call_group("HUD", "combo_hit", combo + _links, move_name(_shape_id), _tags(), _finisher, _run_mult(), _step_grade,
@@ -2232,13 +2262,14 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		mult *= player.skill_fx.target_mult(self, enemy)
 		var sure := _sure_crit(enemy)
 		if glance or fall < 1.0:
-			# a poorly spaced hit lands light (spacing test), unless a clean one kills: an enemy whose cracks glow dies to
+			# a poorly spaced hit lands light (spacing test), unless a clean one kills: an enemy that glows dies to
 			# whatever you land (Drayton, Dec 24 2026: Glances "could confuse players on the crack system")
 			var clean := mult / fall
 			if enemy.damage_from(player.melee_worth(enemy, clean, sure or _luck < player.crit_chance(enemy))) >= enemy.health_component.health:
 				mult = clean
 			elif glance:
 				mult *= GLANCE_DMG
+		mult = _keep_word(enemy, mult, sure or _luck < player.crit_chance(enemy))
 		var contact := _contact_point(enemy, eye, b)
 		# War Pick precision steps crit on an Exposed enemy (anywhere on it); exposure damage is Enemy's
 		var on_weak: bool = enemy.exposed_here()
@@ -2676,8 +2707,8 @@ func _shockwave() -> void:
 		var away := Vector3(d.x, 0.0, d.y).normalized() if d.length() > 0.05 else fwd
 		var hp_was: float = enemy.health_component.health
 		enemy.hit_with.emit(_move_struck())
-		player.deal_melee_hit(enemy, float(sw[1]), 1.2, away,
-			enemy.global_position + Vector3.UP * enemy.body_height * 0.3, 0.6, "hit_heavy", -6.0)
+		player.deal_melee_hit(enemy, _keep_word(enemy, float(sw[1]), _luck < player.crit_chance(enemy)), 1.2, away,
+			enemy.global_position + Vector3.UP * enemy.body_height * 0.3, 0.6, "hit_heavy", -6.0, false, false, _luck)
 		_add_score(hp_was - enemy.health_component.health)
 		_hit_ids[enemy.get_instance_id()] = true
 		if not enemy.is_dead:
