@@ -18,13 +18,13 @@ void vertex() {
 	vec2 d = (PROJECTION_MATRIX * vec4(mat3(MODELVIEW_MATRIX) * NORMAL, 0.0)).xy * VIEWPORT_SIZE;
 	float l = length(d);
 	if (l > 1e-6) {
-		float px = reach_px * (1.0 + 0.14 * sin(TIME * 5.2) + 0.8 * flare + spread) * clamp(3.2 / max(clip.w, 0.1), 0.6, 1.5);
+		float px = reach_px * (1.0 + 0.14 * sin(TIME * 5.2) + 0.4 * flare + spread) * clamp(3.2 / max(clip.w, 0.1), 0.6, 1.5);
 		clip.xy += d / l * px * 2.0 / VIEWPORT_SIZE * clip.w;
 	}
 	POSITION = clip;
 }
 
 void fragment() {
-	ALBEDO = mix(light, vec3(1.0, 0.80, 0.72), 0.6 * flare);
-	ALPHA = min(alpha * strength * (0.9 + 0.1 * sin(TIME * 5.2) + 0.8 * flare), 1.0);
+	ALBEDO = mix(light, vec3(1.0, 0.80, 0.72), 0.35 * flare);
+	ALPHA = min(alpha * strength * (0.9 + 0.1 * sin(TIME * 5.2) + 0.6 * flare), 1.0);
 }

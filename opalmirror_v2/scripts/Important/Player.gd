@@ -1745,7 +1745,7 @@ func melee_worth(enemy: Enemy, mult: float, crit: bool) -> float:
 	return dmg
 
 
-const KILL_MARK := 3.0             # a glowing kill's slash mark is at least as big and gold as this multiplier's
+const KILL_MARK := 2.2             # a glowing kill's slash mark is at least as big and gold as this multiplier's
 
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",

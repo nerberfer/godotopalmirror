@@ -17,11 +17,11 @@ const EXPOSED_NAME := "EnemyLookExposed"
 const GLOW := preload("res://shaders/enemy/kill_glow.gdshader")
 const GLOW_BODY := preload("res://shaders/enemy/kill_glow_body.gdshader")
 const GLOW_NAME := "EnemyLookGlow"
-const GLOW_LAYERS := [[2.5, 0.62, Color(1.0, 0.62, 0.52)], [4.5, 0.45, Color(1.0, 0.22, 0.16)], [8.0, 0.34, Color(1.0, 0.09, 0.07)],
-		[12.0, 0.24, Color(0.92, 0.03, 0.05)], [16.5, 0.15, Color(0.80, 0.0, 0.04)]]     # [pixels out, strength, colour]
+const GLOW_LAYERS := [[2.0, 0.34, Color("e8604c")], [3.5, 0.20, Color("d8402f")], [5.5, 0.13, Color("cc2e24")],
+		[8.0, 0.08, Color("b8221e")], [11.0, 0.05, Color("a01a1a")]]     # [pixels out, strength, colour]
 const FLARE := 0.28                # s the glow flares as it catches
 const BURST := 0.32                # s the light takes to fly outward as the promised hit lands
-const BURST_SPREAD := 5.0          # ...to this many times further out
+const BURST_SPREAD := 1.8          # ...to this many times further out
 const READY_AGAIN := 1.5           # s before the same enemy's glow makes its sound again
 const DOOM_NEAR := 6.0             # m: only what your next swing could be meant for glows
 const PULSE := 1.2                 # s from one high of the Exposed pulse to the next
@@ -285,8 +285,8 @@ func _glow_out(delta: float) -> void:
 		return
 	var wide := 1.0 - pow(1.0 - _out, 2.0)
 	for m in _glow_mats:
-		m.set_shader_parameter("strength", pow(1.0 - _out, 1.6) * (0.5 if burst else 1.0))
-		m.set_shader_parameter("flare", pow(1.0 - _out, 6.0) if burst else 0.0)
+		m.set_shader_parameter("strength", pow(1.0 - _out, 1.6) * (1.3 if burst else 1.0))
+		m.set_shader_parameter("flare", 0.5 * pow(1.0 - _out, 6.0) if burst else 0.0)
 		m.set_shader_parameter("spread", BURST_SPREAD * wide if burst else 0.0)
 
 

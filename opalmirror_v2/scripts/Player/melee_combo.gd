@@ -2325,8 +2325,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			_quality += float(GRADE_LINK[_step_grade])   # clean hits snowball the multiplier
 	if due:                                          # the kill a glow promised: the blade bites, then the view opens out
 		hs = maxf(hs * KILL_STOP, KILL_STOP_MIN)
-		player._fov_kick = maxf(player._fov_kick, 6.0)
-		viewmodel.kick(0.6)
+		player._fov_kick = maxf(player._fov_kick, 3.0)
+		viewmodel.kick(0.4)
 	_freeze = hs
 	_freeze_len = hs
 	for enemy in landed_now:
