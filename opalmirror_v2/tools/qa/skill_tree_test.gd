@@ -588,6 +588,7 @@ func _fight(cls: String) -> void:
 # ---------------- statuses ----------------
 
 func _status() -> void:
+	game.stats.crit = 0.0                             # (the tree part works the stats out again, crits included)
 	_perks([])
 	# burn
 	var a = _enemy(_far())
@@ -652,7 +653,8 @@ func _status() -> void:
 	d = _hit(e)
 	e.apply_poison(4, 1.0)
 	_perks(["toxic_tempo"])
-	_check("Toxic Tempo: +2% a stack", is_equal_approx(_hit(e) / d, 1.08), str(_hit(e) / d))
+	var with_poison := _hit(e) / d
+	_check("Toxic Tempo: +2% a stack", is_equal_approx(with_poison, 1.08), str(with_poison))
 	e = _enemy(_far())
 	e.apply_poison(e.status.cap(), 1.0)
 	_perks([])
@@ -1183,7 +1185,7 @@ func _strikes() -> void:
 	# extra targets
 	e = _enemy(Vector3(0, 0, 2.0))
 	var behind = _enemy(Vector3(0, 0, 4.7))
-	var beside = _enemy(Vector3(1.9, 1.6, 3.4))
+	var beside = _enemy(Vector3(2.4, 0, 2.0))
 	await _frames(1)
 	m._ctx = "dash"
 	m._perfect = true
@@ -1198,10 +1200,28 @@ func _strikes() -> void:
 	await _frames(24)
 	_check("Afterimage hits again at 40%", is_equal_approx(h - _hp(e), 4.0), str(h - _hp(e)))
 	m._ctx = "air"
+	beside.global_position = e.global_position + Vector3(2.4, 0, 0)      # (you can nudge them apart while the Afterimage plays)
 	h = _hp(beside)
 	_perks(["wind_shear"])
 	p.skill_fx.on_step(m, [e], 10.0, false)
 	_check("Wind Shear: 50% beside the target", is_equal_approx(h - _hp(beside), 5.0), str(h - _hp(beside)))
+	# ...and by a real jump strike, on one out of the blade's reach behind the target, but not on one farther off
+	var off = _enemy(Vector3(0, 0, 5.2))
+	beside.global_position = p.global_position + p._look_flat() * -9.0
+	p.velocity = Vector3.ZERO
+	for put in [[e, 2.0], [behind, 4.4], [off, 5.2]]:
+		put[0].global_position = p.global_position + p._look_flat() * put[1] + Vector3.DOWN * 0.95      # (struck this frame: the next one moves any that stand in a wall)
+	h = _hp(behind)
+	var h_off := _hp(off)
+	var cut := _strike(e, "air")
+	_check("...from a real jump strike too", cut > 0.0 and is_equal_approx((h - _hp(behind)) / cut, 0.5), "%.1f of %.1f" % [h - _hp(behind), cut])
+	_check("...within 2 m only", _hp(off) == h_off, str(h_off - _hp(off)))
+	off.remove_from_group("Enemy")
+	off.queue_free()
+	behind.global_position = p.global_position + p._look_flat() * 4.7 + Vector3.DOWN * 0.95
+	await _frames(1)
+	m._ctx = "air"
+	m._perfect = true
 	m._finisher = true
 	h = _hp(behind)
 	_perks(["skyfall"])
@@ -1211,6 +1231,8 @@ func _strikes() -> void:
 	m._ctx = "slide"
 	var side = _enemy(Vector3(1.6, 0, 1.2))
 	await _frames(1)
+	var ahead: Vector3 = p._look_flat()
+	side.global_position = p.global_position + ahead * 1.2 + ahead.cross(Vector3.UP) * 1.6 + Vector3.DOWN * 0.95
 	h = _hp(side)
 	_perks(["sweeping_slide"])
 	p.skill_fx.on_step(m, [e], 10.0, false)
