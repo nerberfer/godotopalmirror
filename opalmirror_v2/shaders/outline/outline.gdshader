@@ -6,6 +6,7 @@ render_mode unshaded, cull_front, shadows_disabled;
 
 uniform vec4 line_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float width_px = 1.0;
+uniform float near_clip = 0.0;                              // m from the camera within which no hull is drawn
 
 void vertex() {
 	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
@@ -19,5 +20,8 @@ void vertex() {
 }
 
 void fragment() {
+	if (length(VERTEX) < near_clip) {
+		discard;
+	}
 	ALBEDO = line_color.rgb;
 }

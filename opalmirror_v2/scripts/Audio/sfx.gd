@@ -49,7 +49,9 @@ const SOUNDS := {
 	"combo_tick_9": [[F + "combat/combo_tick_9.wav"], -12.0, 0.0],
 	"combo_tick_10": [[F + "combat/combo_tick_10.wav"], -12.0, 0.0],
 	"combo_tick_11": [[F + "combat/combo_tick_11.wav"], -12.0, 0.0],
-	"combo_encore_0": [[F + "combat/combo_encore_0.wav"], -11.0, 0.0],  # an Encore-able finisher: "ba-ding" on the climb's note
+	"kill_ready": [[F + "combat/kill_ready.wav"], -9.0, 0.03],     # your next hit kills it (make_kill_sfx.py)
+	"kill_finish": [[F + "combat/kill_finish.wav"], -2.0, 0.03],   # ...and that hit landing (KillBurst)
+	"combo_encore_0": [[F + "combat/combo_encore_0.wav"], -11.0, 0.0],  # a timed finisher: "ba-ding" on the climb's note
 	"combo_encore_1": [[F + "combat/combo_encore_1.wav"], -11.0, 0.0],
 	"combo_encore_2": [[F + "combat/combo_encore_2.wav"], -11.0, 0.0],
 	"combo_encore_3": [[F + "combat/combo_encore_3.wav"], -11.0, 0.0],

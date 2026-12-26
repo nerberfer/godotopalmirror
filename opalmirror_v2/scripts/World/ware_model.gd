@@ -67,7 +67,7 @@ static func weapon(head: String, haft: String) -> Node3D:
 	var pool: String = Weapon3D.POOL.get(head, "short")
 	var own := Weapon3D.DIR + "haft_%s_%s.glb" % [pool, haft]
 	var item := Node3D.new()
-	_put(item, own if ResourceLoader.exists(own) else Weapon3D.DIR + Weapon3D.POOL_HAFT[pool])
+	_put(item, own if ResourceLoader.exists(own) else Weapon3D.DIR + Weapon3D.POOL_HAFT[pool]).scale.y = Weapon3D.shaft_len(head)
 	_put(item, Weapon3D.DIR + Weapon3D.HEADS[head]).scale = Weapon3D.HEAD_SCALE.get(head, Vector3.ONE)
 	item.set_meta("tint", Color.WHITE)
 	var box := AABB()
@@ -110,6 +110,8 @@ static func _parts(kind: String, type: String) -> Node3D:
 			if not has_own:
 				col = Weapon3D.HAFT_TINT.get(type, col)
 				n.scale.y = Weapon3D.HAFT_STRETCH.get(type, 1.0)
+			if Game.equipped.get("head") != null:
+				n.scale.y *= Weapon3D.shaft_len(Game.equipped.head.type)
 		"face", "rim", "emblem":
 			_put(item, SHIELD % [kind, type])
 		"staff":

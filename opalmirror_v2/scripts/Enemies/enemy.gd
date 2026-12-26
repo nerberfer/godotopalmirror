@@ -78,6 +78,7 @@ var hide_mult := 1.0
 var boss_marks: Array[float] = []
 var boss_mark_color := Color(1.0, 0.77, 0.32)
 var boss_mark_eyes := false
+var boss_mark_hot := -1           # the one that flares now (the Unbroken Wisp: the ring your move would stop)
 @export var shard_drop: Vector2i = Vector2i(1, 3)
 @export_range(0.0, 1.0) var potion_chance: float = 0.12
 ## Potions were too common: every enemy's chance is scaled by this.
@@ -282,7 +283,7 @@ func _tick_hitstop(delta: float) -> bool:
 
 ## Sandbox test dummy: switch the AI off and make it unkillable. It still flinches, flashes,
 ## shows damage and is knocked back and pulled like any enemy (so knockback and pulls can be
-## checked), then walks back to where it was spawned.
+## checked), then walks back to where it was spawned. One that can't walk (the hub's) is never moved.
 func make_dummy() -> void:
 	dummy = true
 	_dummy_home = global_position
@@ -925,6 +926,12 @@ func guarded() -> float:
 		through *= plate_shell.lets_through()
 	return clampf(1.0 - through, 0.0, 1.0)
 
+## What a blow of `dmg` would take off its health right now.
+func damage_from(dmg: float) -> float:
+	if shield_hits > 0 or sealed_here():
+		return 0.0
+	return dmg * damage_taken_mult * hide_mult * exposure_damage_multiplier(true) * (plate_shell.lets_through() if plate_shell else 1.0)
+
 var weak_hits := 0  # Counted by the Sentry QA.
 
 func close_weak() -> void:
@@ -1051,7 +1058,7 @@ const YANK_SPEED := 17.0
 
 ## Grapple (Claw Hook): dragged toward `by` for up to `time` seconds.
 func yank(by: Node3D, time: float) -> void:
-	if unstoppable or boss:
+	if unstoppable or boss or (dummy and walk_speed <= 0.0):
 		return
 	_yank_by = by
 	_yank_t = time
@@ -1134,7 +1141,7 @@ func _break_free() -> void:
 
 ## Knock it up into the air (`speed` m/s upward, less for heavy enemies). Flyers ignore it.
 func launch(speed: float) -> void:
-	if boss or unstoppable or is_dead or flying:
+	if boss or unstoppable or is_dead or flying or (dummy and walk_speed <= 0.0):      # (the hub's dummy stays put)
 		return
 	_launch = speed * (1.0 - knockback_resist * 0.5)
 	_stun = maxf(_stun, 0.5)
@@ -1377,6 +1384,8 @@ func on_death() -> void:
 	tw.tween_callback(queue_free)
 
 func _drop_loot() -> void:
+	if not Game.practice.is_empty():
+		return
 	var level := get_parent()
 	var n := randi_range(shard_drop.x, shard_drop.y)
 	for i in n:

@@ -84,7 +84,8 @@ Fix. In Jira it only looks up, creates or comments on issues when you ask it to.
 ### What shows up live after a fix
 
 When a Fix reply finishes, the console finds every file Claude changed, compile-checks the changed
-scripts in a separate headless Godot, and only then reloads them into the running game. If any of them
+scripts in a separate headless Godot, and only then reloads them into the running game. The check
+takes a few seconds and runs in the background ("Checking the fix..."), so you can keep playing. If any of them
 fail to compile, nothing is reloaded and the error is shown (ask Claude to fix it, or press Undo fix).
 
 | Change | Live? |
@@ -95,6 +96,7 @@ fail to compile, nothing is reloaded and the error is shown (ask Claude to fix i
 | A new variable in a script | Partly: existing nodes get the type's default (0, null) instead of its initial value. |
 | Code in `_ready()`, `_init()` or `@onready` | Only for nodes created after the fix: **Reload floor**. |
 | Scenes, resources (`.tscn`, `.tres`), level generation | **Reload floor**. |
+| The console's own scripts (`scripts/Dev/`) | Restart the game. Reloading them while they run crashed it (fixed Dec 24 2026). |
 | `project.godot`, new assets, autoload changes | Restart the game. Claude is told not to touch these. |
 | Exported `.exe` builds | Never: the console is off there. |
 

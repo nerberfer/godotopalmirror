@@ -46,9 +46,9 @@ var sandbox_great := ""        # sandbox: "" = the usual hub; else a hub + one g
 # ---- current run ----
 var floor_num: int = 1
 # ---- combo style (Drayton, Dec 13 2026): every run starts with the whole combo system (all
-# special strikes and Encore); enemies on later floors ask for longer, more varied strings.
+# special strikes); enemies on later floors ask for longer, more varied strings.
 # The opal clear chest rewards a floor cleared without losing any health to a hit. ----
-const STYLE_MOVES := ["dash", "jump", "slide", "encore"]    # the special strikes and Encore (inventory chips)
+const STYLE_MOVES := ["dash", "jump", "slide", "milestone"]    # the special strikes and combo milestones (inventory chips)
 var floor_hurt := false         # lost health to a hit on this floor: no opal chest (Player.on_damage)
 ## F1 Effects tab (sandbox and dev runs only): synergy effects switched on without gear, merged
 ## into stats by recalc. "props": legendary property ids; "affix": affix id -> value.
@@ -84,8 +84,7 @@ var run_live := false           # a run is being played and isn't in the log yet
 var run_time := 0.0             # s played, pauses left out
 var damage_taken := 0.0
 var best_string := 0.0          # the most damage one string dealt...
-var best_links := 0             # ... the most hits in one, and the most Encore loops
-var best_encore := 0
+var best_links := 0             # ... and the longest one
 var bosses: Array = []          # ids of the floor bosses beaten
 var floors_cleared: Array = []  # {"floor", "time", "tier", "opal"} for each full clear
 var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
@@ -355,6 +354,7 @@ func new_run() -> void:
 	island = false
 	hub = false
 	boss_fight = {}
+	practice = {}
 	floor_hurt = false
 	last_theme = -1
 	xp = 0
@@ -372,7 +372,6 @@ func new_run() -> void:
 	damage_taken = 0.0
 	best_string = 0.0
 	best_links = 0
-	best_encore = 0
 	bosses = []
 	floors_cleared = []
 	trophies = 0
@@ -397,7 +396,7 @@ func new_run() -> void:
 	health = stats.max_health
 
 
-## Every special strike and Encore is available from the start of every run (Drayton, Dec 13
+## Every special strike is available from the start of every run (Drayton, Dec 13
 ## 2026: the full combo system is the game; later floors' enemies teach longer strings instead).
 func special_unlocked(_ctx: String) -> bool:
 	return true
@@ -410,10 +409,10 @@ func opal_on() -> bool:
 	return not floor_hurt
 
 
-## A special move's name as the player sees it ("Dash strike", "Jump strike", "Encore").
+## A special move's name as the player sees it ("Dash strike", "Jump strike", "Combo milestone").
 func move_title(u: String) -> String:
-	if u == "encore":
-		return "Encore"
+	if u == "milestone":
+		return "Combo milestone"
 	return "%s strike" % u.capitalize()
 
 
@@ -421,11 +420,11 @@ func move_title(u: String) -> String:
 ## (Drayton): the moves are named, not their keys.
 func move_howto(u: String) -> String:
 	match u:
-		"encore":
-			return "Loop a combo past its finisher, keeping its multiplier:\n1. Land the finisher on time\n2. Dash, jump or slide as the ring closes\n3. Attack\nEach loop makes later hits stronger. Needs every strike to hit.\nFull Circle: a dash, jump and slide strike in one loop counts as 2 Encores"
+		"milestone":
+			return "Every 5 combo is a milestone: 5, 10, 15...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2.\nA finisher doesn't end the combo: keep swinging in time."
 		"jump":
-			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nCan also start a combo"
-	return "In a combo, %s as the ring closes, then attack\nCan also start a combo" % u
+			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo"
+	return "In a combo, %s as the ring closes, then attack\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo" % u
 
 
 ## How many doses your flask holds (0 without a flask).
@@ -1146,6 +1145,83 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
+# ---------------- combat practice ----------------
+
+## The arena the hub's dummy leads to (Practice). {} anywhere else; "foe" is "" while there is no fight. "roll": what "typical" gear
+## is rolled from, the same until you leave, so a second try is the same fight.
+var practice := {}
+
+func go_practice() -> void:
+	if not progress.get("practiced", false):
+		progress.practiced = true
+		_save_progress()
+	practice_fight("")
+
+
+## `many` of `foe`, as class `cls` with weapon `head` ("" = the ones you have): in starting gear against its floor 1 strength, or
+## (`typical`) in what a run has by its floor against its strength there. A floor 6 boss is fought on its island.
+func practice_fight(foe: String, many: int = 1, typical: bool = false, cls: String = "", head: String = "") -> void:
+	_log_run("left")
+	var roll: int = practice.get("roll", randi() & 0x7fffffff)
+	if head == "":
+		head = practice.get("head", ItemDB.CLASSES[cls if cls != "" else player_class].kit.head)
+	if cls != "":
+		player_class = cls
+	if foe != "":
+		set_meta("practice_last", {"foe": foe, "many": many, "typical": typical})
+	sandbox = true
+	new_run()
+	practice = {"foe": foe, "many": 1 if Practice.lone(foe) else many, "typical": typical, "head": head, "roll": roll}
+	if typical:
+		seed(roll)
+		floor_num = Practice.floor_of(foe)
+		set_block_signals(true)                      # (as in fight_boss)
+		RunBuild.to_boss(foe)
+		var worn: Dictionary = equipped.head
+		if worn.type != head:                        # as good a one, of the kind you want
+			equipped.head = ItemDB.make_item("head", head, worn.rarity, floor_num)
+			recalc()
+		set_block_signals(false)
+		randomize()
+	else:
+		equipped.head.type = head
+		recalc()
+	health = stats.max_health
+	potions = max_potions()
+	island = foe in LevelTheme.ISLAND_BOSSES
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## A lesson or test there (Challenge), in starting gear: as its own class if it has one.
+func practice_challenge(id: String, cls: String = "", head: String = "") -> void:
+	var c := Challenge.of(id)
+	practice_fight(c.foes[0], 1, false, c.get("cls", cls), head)
+	practice.challenge = id
+	get_meta("practice_last").challenge = id
+
+
+## A lesson this save has finished, for good. (Saves from Dec 24 2026 may hold 2 for the gold medals of that day.)
+func challenge_done(id: String) -> void:
+	var all: Dictionary = progress.get_or_add("challenges", {})
+	if not all.has(id):
+		all[id] = 1
+		_save_progress()
+
+
+## Back in the arena with nobody to fight.
+func practice_leave() -> void:
+	practice_fight("")
+
+
+## An enemy died in a run: from now on this save can practice against its kind ("killed").
+func enemy_killed(kind: String) -> void:
+	if slot <= 0 or dev_run or sandbox or kind == "" or kind in progress.get("killed", []):
+		return
+	progress.get_or_add("killed", []).append(kind)
+	_save_progress()
+
+
 func to_menu() -> void:
 	_record_best()
 	_log_run("left")
@@ -1194,6 +1270,12 @@ func replay_floor() -> void:
 	get_tree().reload_current_scene()
 
 func restart_run() -> void:
+	if practice.get("challenge", "") != "":
+		practice_challenge(practice.challenge)
+		return
+	if not practice.is_empty():
+		practice_fight(practice.foe, practice.many, practice.typical)
+		return
 	if sandbox and not boss_fight.is_empty():
 		fight_boss(boss_fight.boss, boss_fight.roll)
 		return
@@ -1249,16 +1331,15 @@ func _log_run(how: String) -> void:
 			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
 			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
 			"damage_taken": roundf(damage_taken), "best_string": roundf(best_string), "best_links": best_links,
-			"best_encore": best_encore, "bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
+			"bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
 			"gear": gear, "props": props, "points": skills.size(), "skills": learned,
 			"tree": tree.stat_lines(skills.keys(), road_mult()), "symbol": RunLog.symbol_of(tree, skills)})
 
 
 ## The current string's numbers, as each hit lands (MeleeCombo).
-func note_string(damage: float, links: int, encores: int) -> void:
+func note_string(damage: float, links: int) -> void:
 	best_string = maxf(best_string, damage)
 	best_links = maxi(best_links, links)
-	best_encore = maxi(best_encore, encores)
 
 func _record_best() -> void:
 	if not run_live or dev_run:

@@ -17,16 +17,18 @@ const RARITIES := [
 
 ## damage per hit, speed = swing-speed multiplier, reach (m), arc (half-angle deg),
 ## crit chance, knockback, style = swing animation.
+# speed: what the tooltip shows, hits a second next to the Hatchet's. The pace itself is the moveset's tempo and beat
+# (weapon_movesets.gd). Damage is set against that pace, so the weapons do about the same over a fight (Drayton, Dec 24 2026).
 const HEADS := {
 	"hatchet": {"name": "Hatchet", "damage": 25.0, "speed": 1.0, "reach": 2.4, "arc": 55.0, "crit": 0.05, "knock": 6.0, "style": "chop",
 		"desc": "Balanced chopper."},
-	"maul": {"name": "Mace", "damage": 44.0, "speed": 0.62, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
-		"desc": "Slow, crushing, sends enemies flying."},
-	"sickle": {"name": "Sickle", "damage": 15.0, "speed": 1.5, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
+	"maul": {"name": "Mace", "damage": 30.0, "speed": 0.92, "reach": 2.3, "arc": 50.0, "crit": 0.03, "knock": 13.0, "style": "slam",
+		"desc": "Heavy, crushing, sends enemies flying."},
+	"sickle": {"name": "Sickle", "damage": 20.0, "speed": 1.17, "reach": 2.2, "arc": 85.0, "crit": 0.08, "knock": 3.0, "style": "sweep",
 		"desc": "Fast, wide sweeps."},
-	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.95, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
+	"pick": {"name": "War Pick", "damage": 22.0, "speed": 0.98, "reach": 2.3, "arc": 40.0, "crit": 0.22, "knock": 5.0, "style": "chop",
 		"desc": "Narrow strikes, high crit chance."},
-	"spear": {"name": "Spear", "damage": 21.0, "speed": 1.1, "reach": 3.5, "arc": 22.0, "crit": 0.07, "knock": 7.0, "style": "thrust",
+	"spear": {"name": "Spear", "damage": 22.0, "speed": 1.0, "reach": 3.5, "arc": 22.0, "crit": 0.07, "knock": 7.0, "style": "thrust",
 		"desc": "Long reach, narrow thrust."},
 }
 
@@ -91,7 +93,7 @@ const ARMORS := {
 const PERKS := {
 	"dash": {"name": "Quick dash", "desc": "30% less stamina, 20% further"},
 	"endurance": {"name": "Endurance", "desc": "+%d stamina bar%s"},
-	"second_wind": {"name": "Second wind", "desc": "+%d%% stamina regen"},
+	"second_wind": {"name": "Second wind", "desc": "+%d%% stamina regen in combat"},
 	"air_dash": {"name": "Twin air dash", "desc": "2 air dashes per jump"},
 	"wall_jump": {"name": "Wall runner", "desc": "%d wall jumps in a row, each losing less height; slower wall slide"},
 	"high_jump": {"name": "Spring step", "desc": "Jump about 25% higher"},
@@ -115,7 +117,7 @@ const BOOTS := {
 const BASE_DASH_COOLDOWN := 1.0
 ## Stamina (spent by dashes, air jumps and repeat wall jumps): bars, and bars per second.
 const BASE_STAMINA := 3.0
-const BASE_STAMINA_REGEN := 0.25    # one bar every 4 s (timed special attacks are the main refill); gear, skills and affixes build on it
+const BASE_STAMINA_REGEN := 0.25    # in a fight (Player.REST_REGEN out of one): one bar every 4 s (timed special attacks are the main refill); gear, skills and affixes build on it
 const BASE_WALL_JUMPS := 2
 
 ## ---- Shields (off-hand, right mouse to block) ----
@@ -273,7 +275,7 @@ const CLASSES := {
 		"desc": "Hold the line: block, parry and bash with a modular shield.",
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
-		"passive": "Light-footed: +30% stamina regen, +6% move speed",
+		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
 		"desc": "Hook walls to zip, or enemies to pull them in. Follow with a lunging strike.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
@@ -329,7 +331,7 @@ const AFFIXES := {
 	"heal_kill": ["Heal %d on kill", 1.0, 4.0],
 	"coin_find": ["+%d%% coin find", 10.0, 30.0],
 	"xp_gain": ["+%d%% XP gain", 10.0, 25.0],
-	"stam_regen": ["+%d%% stamina regen", 8.0, 18.0],
+	"stam_regen": ["+%d%% stamina regen in combat", 8.0, 18.0],
 	"stam_max": ["+%d stamina bar", 1.0, 1.0],      # rare: see AFFIX_RARE; always one whole bar
 	# amplifiers (synergy plan step 2): strengthen a status; Rare and up, on their own parts (AFFIX_SLOTS)
 	"burn_pct": ["Burn damage +%d%%", 20.0, 40.0],
@@ -370,20 +372,21 @@ const CHILL_MAX := 0.7        # chill slows at most this much, amplifiers includ
 const WEAPON_PARTS := ["head", "haft"]      # gems roll only the gem triggers below (Drayton, Dec 14 2026)
 const WEAR_PARTS := ["armor", "boots"]
 const GEM_PARTS := ["gem"]
+# (c_encore, c_circle and c_encore_mend keep the ids of the Encore and Full Circle they came from, for saved runs)
 const COMBO_AFFIXES := {
 	"c_finisher": {"text": "Finishers +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_dash": {"text": "Dash strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
 	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
 	"c_slide": {"text": "Slide strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
-	"c_flawless": {"text": "Flawless hits +%d%% damage", "min": 10.0, "max": 25.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_flawless": {"text": "Flawless hits +%d combo count", "min": 1.0, "max": 1.0, "tier": 1, "rarity": 2, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Move strikes stay ready +%.1f s", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
-	"c_encore": {"text": "Each Encore loop: +%d%% damage", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "encore"},
-	"c_circle": {"text": "Full Circle refunds %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "encore", "flat": true},
-	"c_momentum": {"text": "Timed specials refund +%.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
+	"c_encore": {"text": "Each combo milestone: +%d%% damage until the combo ends", "min": 5.0, "max": 9.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "milestone"},
+	"c_circle": {"text": "Combo milestones refund %d stamina bar", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 3, "slots": WEAR_PARTS, "move": "milestone", "flat": true},
+	"c_momentum": {"text": "Timed movement strikes refund %.2f stamina", "min": 0.25, "max": 0.5, "tier": 5, "rarity": 2, "slots": WEAR_PARTS, "move": ""},
 	"c_headstart": {"text": "Combos start with +%d count", "min": 1.0, "max": 1.0, "tier": 5, "rarity": 4, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	# class off-hands (only that class's parts roll them), from floor 1 (Drayton)
 	"c_shield": {"text": "Block counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": ["face", "rim", "emblem"], "move": ""},
@@ -398,7 +401,7 @@ const COMBO_AFFIXES := {
 	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_chill": {"text": "Dodge counters chill, %d%% slower", "min": 25.0, "max": 40.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
-	"c_encore_mend": {"text": "Each Encore loop heals %d", "min": 2.0, "max": 4.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "encore"},
+	"c_encore_mend": {"text": "Combo milestones heal %d", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "milestone"},
 	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
 	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
 	"c_fin_ignite": {"text": "Finishers burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
@@ -421,7 +424,7 @@ const COMBO_AFFIXES := {
 ## ---- Legendary properties (synergy plan steps 3-4; Drayton, Dec 15 2026: "implement the rest") ----
 ## A legendary rolls one property for its slot on top of its affixes: it changes how one combo move
 ## works and pays off its theme. A legendary gem's property comes from its type. Never poise, holds,
-## timing windows, finisher/Encore/whiff rules, never on taking a hit, never store-and-spend.
+## timing windows, finisher/milestone/whiff rules, never on taking a hit, never store-and-spend.
 ## Read through Game.has_prop(id). Numbers are first guesses for playtest.
 const LEGENDARY_PROPS := {
 	# Burn
@@ -626,7 +629,7 @@ const PROP_MOVES := {"ember_wake": ["dash"], "cinder_step": ["dash", "slide"], "
 	"toxic_wake": ["slide"], "glacial_run": ["slide"], "frostglide": ["dash", "slide"],
 	"thunderfall": ["jump"], "needlepoint": ["dash"], "vein_runner": ["dash", "slide"]}
 
-## Move ("dash", "jump", "slide", "encore") -> its themed effects in the kit, as [theme, text]
+## Move ("dash", "jump", "slide", "milestone") -> its themed effects in the kit, as [theme, text]
 ## pairs in theme order: combo affixes with that move and a theme (text with the rolled value),
 ## and legendary properties of that move ("Name: what it does").
 static func move_effects(equipped: Dictionary) -> Dictionary:
@@ -1309,11 +1312,17 @@ static func salvage_value(item: Dictionary) -> int:
 static func price(item: Dictionary) -> int:
 	return salvage_value(item) * 4
 
+## A combo affix's value. A flat one is always the same, whatever an older save's item says (c_flawless was a damage %).
+static func affix_value(a: Dictionary) -> float:
+	var c: Dictionary = COMBO_AFFIXES[a.id]
+	return float(c.min) if c.get("flat", false) else float(a.v)
+
+
 static func affix_text(a: Dictionary) -> String:
 	if gem_of(a.id) != "":
 		return gem_hit_text(gem_as(a, gem_of(a.id)))
 	if COMBO_AFFIXES.has(a.id):
-		return String(COMBO_AFFIXES[a.id].text) % a.v
+		return String(COMBO_AFFIXES[a.id].text) % affix_value(a)
 	var spec: Array = AFFIXES[a.id]
 	return spec[0] % a.v
 
@@ -1445,7 +1454,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			if a.has("stam"):
 				st.append("Stamina [b]%+d[/b] bar" % int(a.stam))
 			if a.has("stam_regen"):
-				st.append("Stamina regen [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
+				st.append("Stamina regen in combat [b]%+d%%[/b]" % roundi(a.stam_regen * 100.0))
 			for p in item.get("perks", []):
 				mv.append("[color=#9ee6ff]%s[/color] [color=%s]%s[/color]" % [PERKS[p].name, dim, perk_desc(p, int(item.rarity))])
 		"boots":
@@ -1667,7 +1676,7 @@ static func compare_lines(a: Dictionary, b: Dictionary, themed: bool = false) ->
 		["slow", "Slow", "%d%%", 100.0], ["poison", "Poison", "%.1f/s", 1.0], ["charge", "Shock arcs", "%d%%", 100.0], ["coin_find", "Coin find", "+%d%%", 100.0], ["xp_gain", "XP gain", "+%d%%", 100.0],
 		["damage_reduction", "Damage taken", "-%d%%", 100.0], ["wall_jumps", "Wall jumps", "%d", 1.0],
 		["air_dashes", "Air dashes", "%d", 1.0],
-		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen", "%.2f/s", 1.0],
+		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen in combat", "%.2f/s", 1.0],
 		["flask_heal", "Flask heal", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
 		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1f s", 1.0],
 		["poison_pct", "Poison damage", "+%d%%", 100.0], ["poison_cap", "Poison cap", "+%d", 1.0],
@@ -1942,7 +1951,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						var c: Dictionary = COMBO_AFFIXES[a.id]
 						var top: float = float(c.max) * (1.0 if c.get("flat", false) else affix_scale(int(part.ilvl)))
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
-						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + float(a.v)
+						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + affix_value(a)
 	# run boons (class passive, levels) and the skill tree's stats, which add up among themselves (SkillTree.STATS)
 	var tree: Dictionary = boons.get("tree", {})
 	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0) * (1.0 + float(tree.get("damage", 0.0)))

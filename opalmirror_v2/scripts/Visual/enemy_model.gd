@@ -95,10 +95,14 @@ var _aim: Node3D = null
 ##            into a pool of goop that seeps into the floor (MELT_SHADER) (Toad)
 ##   "swallow": the sand churns and pulls it under the floor (Burrower)
 ##   "shatter": its crystals flare and it trembles, then it bursts apart, every piece flying out, tumbling and
-##              shrinking away in crystal chips (Opalbuster)
+##              shrinking away in crystal chips (the Prism Wisp boss)
+##   "collapse": its light goes out and it turns to dead stone by death_break, then that breaks up (GolemCollapse; both Opalbusters)
 @export var death_end := "dry"
 ## Seconds into the death clip when a "spores" or "blood" body bursts.
 @export var death_pop := -1.0
+## Seconds into the death clip when a "collapse" body comes apart, and the same in the heavy clip.
+@export var death_break := 1.0
+@export var death_break_heavy := 0.3
 ## A sound played death_cue_at s into the death (the Spore Puffer's swelling before it bursts, so you know to get away).
 @export var death_cue := ""
 @export var death_cue_at := -1.0
@@ -210,6 +214,10 @@ var _pieces: Array = []          # crumbling: [MeshInstance3D, base transform, s
 var _mound: MeshInstance3D       # "sand": the heap the pieces pour into
 var _dust_t := 0.0
 var _sounded := false
+var _collapse: GolemCollapse     # "collapse": its stones
+var _breaks_at := 1.0            # "collapse": s into the death
+var _pale: ImageTexture           # "collapse": how far it has turned to stone (GolemCollapse.pale)
+var _cracks := 0                 # "collapse": sounds of it giving way so far
 var _melt_mats: Array = []       # "blood": the body's melt materials (MELT_SHADER)
 var _melt_drip := 0.0
 
@@ -265,13 +273,16 @@ void fragment() {
 """
 
 
+const FOE_LAYER := 1 << 10       # enemies' models are also on this one, so a light can be for them alone (RuinLook._foe_light)
+
+
 func _ready() -> void:
 	enemy = get_parent() as Node3D
 	if "model" in enemy:
 		enemy.set("model", self)
 	sprite = enemy.get_node_or_null("Sprite") as Node3D
 	_model = scene.instantiate() as Node3D
-	Outline.apply(_model, outline_add)
+	Outline.apply(_model, outline_add, Outline.NEAR_ENEMY)
 	for mi in _model.find_children("Shell*", "MeshInstance3D", true, false):
 		Outline.outline_only(mi as MeshInstance3D)      # a shard block's outline, as one block (sand_sentry)
 	for mi in _model.find_children("Bit*", "MeshInstance3D", true, false):
@@ -300,6 +311,7 @@ func _ready() -> void:
 				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		m.layers |= FOE_LAYER
 		for s in m.mesh.get_surface_count():
 			var mat := m.get_active_material(s)
 			if mat is StandardMaterial3D:
@@ -316,6 +328,9 @@ func _ready() -> void:
 	if aim_part != "":
 		_aim = _model.find_child(aim_part, true, false) as Node3D
 	_face(true, 0.0)
+	if death_end == "collapse":
+		GolemCollapse.prepare(_model)
+		GolemCollapse.pale(_mats, 0.0, null)
 	_box = _bounds()
 	_ground_home = _model.transform
 	for nm in ground_parts:
@@ -329,6 +344,7 @@ func _ready() -> void:
 			copy.set_surface_override_material(i, src.get_active_material(i))
 		copy.material_override = src.material_override
 		copy.cast_shadow = src.cast_shadow
+		copy.layers = src.layers
 		var line := src.get_node_or_null(Outline.NODE_NAME)
 		if line:
 			copy.add_child(line.duplicate())            # its outline goes with it (the Sentry's rubble)
@@ -569,6 +585,7 @@ func _start_death() -> void:
 	var clip := death_clip
 	if heavy and death_heavy_clip != "" and ap and ap.has_animation(death_heavy_clip):
 		clip = death_heavy_clip
+	_breaks_at = death_break_heavy if clip == death_heavy_clip else death_break
 	_thud = death_thud_heavy if clip == death_heavy_clip and death_thud_heavy >= 0.0 else death_thud
 	if ap and ap.has_animation(clip):
 		var a := ap.get_animation(clip)
@@ -624,6 +641,11 @@ func _die_step(delta: float) -> void:
 		FX.puffs(get_parent(), at + Vector3.UP * 0.15, death_dust, 22 if _knock.length() > ORDINARY_KNOCK + 0.01 else 14,
 				2.4, 0.2, -5.0, 0.9)
 		FX.dust_ring(get_parent(), at, clampf(r * 0.8, 0.5 * _size, 1.6))
+	if death_end == "collapse":
+		_petrify()
+		if _death_t >= _breaks_at:
+			_begin_end()
+		return
 	# the glow gutters out: a flicker as it fades
 	var g := clampf(_death_t / GLOW_FADE, 0.0, 1.0)
 	var flick := 0.75 + 0.25 * sin(_death_t * 47.0)
@@ -642,14 +664,41 @@ func _die_step(delta: float) -> void:
 		_begin_end()
 
 
+## "collapse": the light gutters out of it as it goes down, then it turns to dead stone, cracking.
+func _petrify() -> void:
+	if _pale == null:
+		_pale = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_L8))
+	var heavy := _breaks_at == death_break_heavy
+	var out := smoothstep(0.1, 0.5 if heavy else 0.62, _death_t / _breaks_at)
+	var stone := smoothstep(0.3 if heavy else 0.55, 0.95, _death_t / _breaks_at)
+	if stone > 0.0:
+		GolemCollapse.pale(_mats, stone, _pale)
+		for e in _mats:
+			(e[0] as StandardMaterial3D).emission_energy_multiplier = 0.0
+	else:
+		for e in _mats:
+			if e[3]:
+				(e[0] as StandardMaterial3D).emission_energy_multiplier = float(e[2]) * (1.0 - out) \
+						* (1.0 + 0.45 * out * sin(_death_t * 47.0) * sin(_death_t * 19.0))
+	if stone > 0.25 + 0.18 * _cracks and _cracks < 4:
+		_cracks += 1
+		var at := part_point("Torso", global_position + Vector3.UP * 0.8) + Vector3(randf_range(-0.6, 0.6), randf_range(-0.1, 0.4), randf_range(-0.6, 0.6)) * _size
+		FX.debris(get_parent(), at, death_dust.darkened(0.3), 4 + 2 * _cracks, 2.2, 0.08, -10.0, 0.6)
+		FX.puffs(get_parent(), at, death_dust, 2, 0.8, 0.14, -0.4, 0.6)
+		Sfx.play_at("crumble_block", at, -9.0 + 1.5 * _cracks, 1.5 - 0.12 * _cracks)
+
 # ---------------------------------------------------------------- going away
 
 func _begin_end() -> void:
+	if is_instance_valid(enemy) and enemy is Enemy and (enemy as Enemy).looks:
+		(enemy as Enemy).looks.drop_glow()
 	_end = 0.0
 	if ap:
 		ap.pause()                                     # hold the last pose; the pieces are ours now
 	if death_end == "shatter":
 		_shatter_begin()
+	elif death_end == "collapse":
+		_collapse = GolemCollapse.begin(self, _knock * (4.5 if _breaks_at == death_break_heavy else 0.0))   # (hides the body when its stones are cut)
 	elif death_end == "dry" or death_end == "sand":
 		_pieces.clear()
 		var deep := 0
@@ -705,6 +754,9 @@ func _end_step(delta: float) -> void:
 			_crumble_step()
 		"shatter":
 			_shatter_step(delta)
+		"collapse":
+			if not is_instance_valid(_collapse):
+				queue_free()
 		"swallow":
 			_swallow_step(delta)
 		"blood":
@@ -773,7 +825,7 @@ func _crumble_step() -> void:
 		queue_free()
 
 
-## "shatter" (the Opalbuster): its crystals flare up again and the body trembles, then it bursts apart, every
+## "shatter" (the Prism Wisp boss): its crystals flare up again and the body trembles, then it bursts apart, every
 ## plate and crystal flying outward and tumbling as it shrinks away in a spray of crystal chips. A body that is one
 ## bending skin is cut into chunks where it lies (_chunks), which take its place as it bursts.
 func _shatter_begin() -> void:

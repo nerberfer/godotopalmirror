@@ -12,6 +12,8 @@ const TOXIC_TEMPO := 0.02
 const HEMORRHAGE := 1.1
 const CAPACITOR := 0.1
 const CAPACITOR_R := 4.0
+const GAP_R := 6.0
+const GAP_TIME := 2.0
 const HERALD := 0.4
 const HERALD_R := 6.0
 const PIERCE_R := 3.0
@@ -23,7 +25,8 @@ const SKYFALL := 0.6
 const SKYFALL_R := 4.0
 const SWEEP_DEG := 60.0          # each side of where you look
 const TUG_TIME := 0.07           # Undertow: about a metre at Enemy.YANK_SPEED
-const ENCORE_R := 4.0
+const MILE_R := 4.0            # Searing and Sanguine Crescendo
+const CURTAIN := 0.1           # Curtain Call: more for each finisher already landed in the combo
 const HEARTH_R := 6.0
 const RIME_REACH := 1.4
 const RIME_CD := 1.0
@@ -126,7 +129,7 @@ func showing() -> Dictionary:
 		out.iron = 1.0
 	if Game.perk("full_strength") and p.health_component.health >= p.health_component.MaxHealth - 0.5:
 		out.polish = 1.0
-	if Game.perk("white_heat") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT:
+	if Game.perk("white_heat") and p.melee.live_count() >= EnemyStatus.STREAK_HOT:
 		out.white = 1.0
 	var string: int = p.melee.status_string()
 	if Game.perk("killer_instinct") and string != 0 and _crits[0] == string:
@@ -396,14 +399,14 @@ func weapon_mult() -> float:
 
 
 ## A weapon crit: Killer Instinct by the crits before it in this string, Faultline on a frozen enemy.
-func crit_mult(e: Enemy) -> float:
+func crit_mult(e: Enemy, count: bool = true) -> float:
 	var k := FAULT if e.status.frozen() and Game.perk("faultline") else 1.0
 	if Game.perk("killer_instinct"):
 		var serial: int = p.melee.status_string()
-		if _crits[0] != serial:
-			_crits = [serial, 0]
-		k *= 1.0 + INSTINCT * _crits[1]
-		_crits[1] += 1
+		var before: int = _crits[1] if _crits[0] == serial else 0
+		k *= 1.0 + INSTINCT * before
+		if count:
+			_crits = [serial, before + 1]
 	return k
 
 
@@ -465,8 +468,8 @@ func on_hit(e: Enemy, dmg: float) -> void:
 ## Damage for this step whoever it hits.
 func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
-	if m._finisher and m._string_clean and Game.perk("curtain_call"):
-		k *= 1.15
+	if m._finisher and Game.perk("curtain_call"):
+		k *= 1.0 + CURTAIN * m._finishers
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
@@ -474,7 +477,7 @@ func step_mult(m: MeleeCombo) -> float:
 	if m._ctx == "dash":
 		if Game.perk("blade_rush") and _rushes[0] == m._string_serial:
 			k *= 1.0 + RUSH * _rushes[1]
-		if m.step_i == 0 and not m._step_encore and Game.perk("running_start"):
+		if m.step_i == 0 and not m._looped and Game.perk("running_start"):
 			k *= RUNNING
 	if m._step_counter and m._step_counter_kind in ["dash", "jump", "slide"] and Game.perk("razors_edge"):
 		k *= EDGE
@@ -495,22 +498,24 @@ func _cut_at(e: Enemy) -> Vector3:
 
 
 ## Damage for this step against this enemy (asked once for each it lands on; the finisher skills show here).
-func target_mult(m: MeleeCombo, e: Enemy) -> float:
+## show: with the looks of what applies (off when only asking, MeleeCombo.next_blow).
+func target_mult(m: MeleeCombo, e: Enemy, show: bool = true) -> float:
 	var k := 1.0
 	if m._finisher:
 		if e.status.burning() and Game.perk("flashpoint"):
 			k *= 1.2
-			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.FIRE)
+			if show:
+				Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.FIRE)
 		if e.status.frozen() and Game.perk("brittle_bones"):
 			k *= 1.3
-			Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.ICE)
+			if show:
+				Moments.burst_cut(p.get_parent(), _cut_at(e), Moments.ICE)
 		if e.exposed_here() and Game.perk("executioner"):
 			k *= 1.5
-			Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
+			if show:
+				Moments.execute(p.get_parent(), _cut_at(e), clampf(e.body_height, 1.0, 3.0))
 	if m._step_counter and m._step_counter_kind != "block" and e.status.chilled() and Game.perk("frostbite"):
 		k *= 1.1
-	if m._step_grade == 2 and e.exposed_here() and Game.perk("read_the_gap"):
-		k *= 1.25
 	if m._ctx == "slide":
 		var hp: float = e.health_component.health
 		var most: float = e.health_component.MaxHealth
@@ -571,6 +576,8 @@ func on_step(m: MeleeCombo, landed: Array, dmg: float, exposed: bool) -> void:
 	var tgt: Enemy = landed[0]
 	var at := tgt.center()
 	var parent := p.get_parent()
+	if m._step_grade == 2 and exposed and Game.perk("read_the_gap"):
+		_read_the_gap(tgt, landed)
 	if m._step_grade == 2 and Game.perk("storm_herald"):
 		var hit := {tgt: 1}
 		for o: Enemy in near(at, HERALD_R, landed):
@@ -649,21 +656,21 @@ func _sweep(m: MeleeCombo, landed: Array, dmg: float) -> void:
 		FX.burst(p.get_parent(), o.center(), Color(0.85, 0.95, 1.0), 8, 3.5, 0.1, 0.0, 0.3)
 
 
-## An Encore loop started.
-func on_encore(m: MeleeCombo) -> void:
-	if Game.perk("encore_stride"):
+## The combo reached a milestone.
+func on_milestone(m: MeleeCombo) -> void:
+	if Game.perk("long_stride"):
 		give_stamina(1.0)
-	var fire := Game.perk("searing_encore")
-	var blood := Game.perk("sanguine_encore")
+	var fire := Game.perk("searing_crescendo")
+	var blood := Game.perk("sanguine_crescendo")
 	if not fire and not blood:
 		return
 	var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)
-	Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.FIRE if fire else Moments.BLOOD)
+	Moments.ring(p.get_parent(), feet, MILE_R, Moments.FIRE if fire else Moments.BLOOD)
 	if fire and blood:
 		p.get_tree().create_timer(0.1, false).timeout.connect(func():
 			if is_instance_valid(p):
-				Moments.ring(p.get_parent(), feet, ENCORE_R, Moments.BLOOD))
-	for e: Enemy in near(p.global_position, ENCORE_R):
+				Moments.ring(p.get_parent(), feet, MILE_R, Moments.BLOOD))
+	for e: Enemy in near(p.global_position, MILE_R):
 		if walled(p.global_position, e.center()):
 			continue
 		if fire:
@@ -682,11 +689,31 @@ func give_stamina(n: float) -> void:
 
 ## Unmasked: no exposure cooldown on a long streak.
 func unmask() -> bool:
-	return Game.perk("unmasked") and p.melee.live_streak() >= EnemyStatus.STREAK_HOT
+	return Game.perk("unmasked") and p.melee.live_count() >= EnemyStatus.STREAK_HOT
+
+
+var _spreading := false           # Read the Gap is passing an exposure on (on_expose)
+
+
+## Read the Gap: a Flawless hit on an exposed enemy exposes the nearest one that isn't. Marked Prey's mark stays where it is.
+func _read_the_gap(from: Enemy, landed: Array) -> void:
+	var best: Enemy = null
+	for o: Enemy in near(from.center(), GAP_R, landed):
+		if not o.exposed() and (best == null or o.center().distance_to(from.center()) < best.center().distance_to(from.center())):
+			best = o
+	if best == null:
+		return
+	_spreading = true
+	var took := best.expose(GAP_TIME)
+	_spreading = false
+	if took:
+		Spells._beam(p.get_parent(), from.center(), best.center(), Enemy.EXPOSURE_COLOR, 0.6)
 
 
 ## You (not its own opening) exposed this enemy: Marked Prey keeps the one a Flawless hit exposed.
 func on_expose(e: Enemy) -> void:
+	if _spreading:
+		return
 	if marked != e:
 		marked = null
 	if Game.perk("marked_prey") and p.melee.phase != "" and p.melee._step_hit and p.melee._step_grade == 2:

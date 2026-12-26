@@ -75,7 +75,7 @@ func _swing() -> void:
 	elif _bot == "encore" and _m._finisher and _state() == "SunBall":
 		if _m._contact_known and not _pressed and _m.phase in ["follow", "hold"]:
 			_pressed = true
-			_tap("jump", 6)                               # on the beat: the next click is an Encore
+			_tap("jump", 6)                               # on the beat: the next click carries the combo on
 	elif _m.phase in ["active", "follow", "hold"] and _m._contact_known and not _pressed and _m.beat_in() <= -0.05 + _err:
 		_m.press()
 		_err = randf_range(-1.0, 1.0) * float(OS.get_environment("QA_ERR"))
@@ -173,7 +173,7 @@ func _watch(_delta: float) -> void:
 		now += " " + ["ram", "shear", "slam"][ab.kind]
 	if OS.get_environment("QA_LOG") != "" and _m._last_move != _seen.get("mv", ""):
 		_seen["mv"] = _m._last_move
-		print("%6.2f    move '%s' ago %.2f  dodges %s" % [_t, _m._last_move, _m._last_move_ago, _m._dodge_moves.keys()])
+		print("%6.2f    move '%s' ago %.2f" % [_t, _m._last_move, _m._last_move_ago])
 	if now != _was:
 		if OS.get_environment("QA_LOG") != "":
 			print("%6.2f  %-18s d=%.1f y=%.2f hp=%.0f streak=%d armed=%s" % [_t, now, _e.distance_to_player(), _e.global_position.y - _e.floor_point().y,
@@ -299,7 +299,7 @@ func _play() -> void:
 		elif b and is_instance_valid(b) and b.mode == 2:
 			_look(b.center())
 			if _m.phase == "" or _m.armed:
-				# the first swing (or an Encore's), timed so that it meets the ball
+				# the first swing (or one past the finisher), timed so that it meets the ball
 				# (by eye: how fast the gap closes, your own running included)
 				var nearing: float = b._speed + (maxf(-_p.velocity.dot(_e.direction_to_player()), 0.0) if OS.get_environment("QA_MOVE") == "close" else 0.0)
 				if b.way() / nearing < _m.fresh_hit_in() + 0.05 + _err * 2.0:
@@ -384,7 +384,7 @@ func _finish() -> bool:
 		_check(hit >= _flights.size() * 0.7 and (_down.size() >= 1 or OS.get_environment("QA_MOVE") == "close"), "a swing in time meets it")
 	elif _bot == "encore":
 		_check(_need.size() >= 1 and _need[0] == 4 and _runs[0] == 4, "at 45% it flies runs of 4 and asks for 4 strikes")
-		_check(_down.size() >= 1 and _down.max() > 4.5, "an Encore carries one string through the rally, and it stays down longer (%s)" % [_down])
+		_check(_down.size() >= 1 and _down.max() > 4.5, "going on past the finisher carries one string through the rally, and it stays down longer (%s)" % [_down])
 	elif _bot == "naive":
 		# (it only hits a ball by luck, so this is a number to look at and not a check)
 		print("balls that got hit back by someone who only goes for the boss: %s" % _seen.get("struck", false))

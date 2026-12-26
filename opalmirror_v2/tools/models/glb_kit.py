@@ -123,6 +123,7 @@ class Mesh:
 
     def __init__(self, name, outline=0.0, smooth=False):
         self.name, self.outline, self.smooth = name, outline, smooth
+        self.crease = 0.0            # > 0: the cosine beyond which two smooth faces keep an edge between them
         self.groups = {}      # Material -> [pos list, uv list]
         self.binder = None    # for skinned meshes: fn(positions (n,3)) -> (joints (n,4) int, weights (n,4))
 
@@ -409,6 +410,17 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
             table[k] = table.get(k, 0) + n
         return table
 
+    def creased_normals(pos, n, cos):
+        # each corner's normal, averaged only over the triangles there that turn less than the crease: broken stone keeps its edges
+        keys = np.round(pos / 1e-4).astype(np.int64)
+        _, group = np.unique(keys, axis=0, return_inverse=True)
+        order = np.argsort(group.reshape(-1), kind='stable')
+        out = np.empty_like(pos)
+        for ix in np.split(order, np.flatnonzero(np.diff(group.reshape(-1)[order])) + 1):
+            f = n[ix // 3]
+            out[ix] = ((f @ f.T) > cos).astype(float) @ f
+        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+
     def indexed_prim(pos, nrm, uv, mesh=None):
         cols = [np.asarray(pos, np.float32), np.asarray(nrm, np.float32)] + ([np.asarray(uv, np.float32)] if uv is not None else [])
         allv = np.concatenate(cols, 1)
@@ -433,7 +445,9 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
             n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
             n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
             nrm = np.repeat(n, 3, axis=0)
-            if table is not None and not mat.double:
+            if mesh.crease and not mat.double:
+                nrm = creased_normals(pos, n, mesh.crease)
+            elif table is not None and not mat.double:
                 keys = np.round(pos / 1e-4).astype(np.int64)
                 sm = np.array([table[tuple(k)] for k in keys])
                 sm /= np.maximum(np.linalg.norm(sm, axis=1, keepdims=True), 1e-12)

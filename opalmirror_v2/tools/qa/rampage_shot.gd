@@ -4,8 +4,8 @@ extends SceneTree
 ##   QA_OUT=dir QA_DIST=3.0 xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
 ##       --fixed-fps 30 -s tools/qa/rampage_shot.gd
 ## Files: <n>_<blow>_<time>.jpg; QA_FILM=1 saves every frame instead (f_<n>.jpg)
-const TIMES := [["slam", 0.4], ["slam", 0.8], ["slam", 1.1], ["slam", 1.24], ["low", 1.6], ["low", 1.95], ["low", 2.23], ["low", 2.33], ["low", 2.43],
-		["high", 2.8], ["high", 3.2], ["high", 3.5], ["high", 3.6], ["high", 3.72], ["reel", 4.4]]
+const TIMES := [["slam", 0.4], ["slam", 0.8], ["slam", 1.1], ["slam", 1.24], ["low", 1.4], ["low", 1.65], ["low", 1.9], ["low", 2.03], ["low", 2.13],
+		["high", 2.5], ["high", 2.75], ["high", 2.9], ["high", 3.0], ["high", 3.12], ["reel", 3.8]]
 var _f := 0
 var _game = null
 var _p = null

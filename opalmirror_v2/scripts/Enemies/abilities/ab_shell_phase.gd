@@ -17,7 +17,7 @@ class_name AbShellPhase
 ##           maintain the long combo"), each telling its move for the whole wind-up and released so it reaches you
 ##           a whole number of your beats (RING_BEATS, more for a fast weapon) after the breaking hit (MeleeCombo's beat): a swing on the beat between, then
 ##           the dodge, which counters and carries the string on. Jump, duck and dash: all three moves, so a string
-##           through a shell can come Full Circle.
+##           through a shell keeps it whole.
 ##             LOW   spins in place, the very ring it will send lying on the floor round it, swelling and brightening
 ##                   (Drayton, Dec 21 2026: "the jump windup should show the ring on the ground"), a grinding cue
 ##                   bending down; the ring runs out along the floor (Shockwave): jump it.
@@ -140,7 +140,7 @@ func _on_break(_i: int) -> void:
 	var beat := 0.9
 	var dist := 3.0
 	if enemy.player_alive():
-		beat = enemy.player.melee._beat_len()
+		beat = enemy.player.melee.beat_time()
 		dist = enemy.distance_to_player()
 	var travel := maxf(dist - enemy.body_radius, 0.0) / ring_speed
 	var beats := RING_BEATS                           # on your beat grid: swing on the beats between, dodge on the last

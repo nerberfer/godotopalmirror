@@ -75,6 +75,10 @@ const SLIDE_ROLL = 0.07        # rad the camera leans while sliding sideways-ish
 ## Jumps, bunny hops, slides, crouches, mantles and the first wall jump are free, so moving
 ## well (hopping, strafing) is how you save it. Max and regen come from gear (ItemDB).
 const STAMINA_DELAY := 0.6       # regen pauses this long after spending
+const REST_REGEN := 0.6          # bars a second when nothing is after you, whatever your gear: about one dash in each round of dash, jump,
+                                 # slide, so travelling never means hopping till the dashes are back, nor dash after dash
+const REST_AFTER := 1.0          # s after the last of a fight that it starts
+const FIGHT_RANGE := 30.0        # m: an enemy that is after you counts as a fight this near
 const COST_DASH := 1.0
 const COST_DASH_QUICK := 0.7     # with the Quick dash perk
 const SLIPSTREAM := 0.5          # stamina a dash dodge gives on top of the refund, with Slipstream
@@ -149,6 +153,8 @@ var _snare_t := 0.0             # time left caught in the Spore Puffer's net (en
 var _dash_cd := 0.0            # time until the next dash charge comes back
 var _dash_stock := 1           # (legacy, unused: dashes are limited by stamina now)
 var stamina := 3.0
+var _calm := 0.0               # s since the last fight (_watch_fight)
+var _fight_scan := 0.0
 var _stam_delay := 0.0
 var _last_wall_n := Vector3.ZERO
 var _last_wall_pos := Vector3.ZERO
@@ -566,10 +572,11 @@ func _physics_process(delta):
 	if is_on_floor() and _sled_t > 0.0 and not _sliding:
 		_sled_t = maxf(_sled_t - delta, 0.0)      # sled fall-safety lasts until you're down
 	var smax := _stamina_max()
+	_watch_fight(delta)
 	if _stam_delay > 0.0:
 		_stam_delay -= delta
 	elif stamina < smax:
-		stamina = minf(stamina + float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * skill_fx.stamina_mult() * delta, smax)
+		stamina = minf(stamina + stamina_rate() * delta, smax)
 	stamina = minf(stamina, smax)
 	get_tree().call_group("HUD", "set_stamina", stamina, smax)
 	_dodge_t = maxf(_dodge_t - delta, 0.0)
@@ -628,7 +635,8 @@ func _physics_process(delta):
 		Sfx.play("dash" if on_floor else "air_dash")
 		_dash_ago = 0.0
 		melee.movement("dash")
-		FX.puffs(get_parent(), global_position + Vector3.UP * 0.4, Color(0.8, 0.85, 1.0), 8, 2.0)
+		# (at your feet: at head height it covered the whole view when an enemy stopped the dash)
+		FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.85, 1.0), 8, 1.4)
 	if _surge_t > 0.0 and _dash_t <= 0.0:
 		_surge_t -= delta
 		velocity = Vector3(_surge_v.x, _surge_v.y if not on_floor or _surge_v.y > 0.0 else 0.0, _surge_v.z)
@@ -1415,6 +1423,31 @@ func _set_low(v: bool) -> void:
 	cap.height = h
 	_body_col.position.y = -FEET + h * 0.5      # feet stay put
 
+## Bars a second now: gear and skills count in a fight, REST_REGEN out of one (never slower than your own).
+func stamina_rate() -> float:
+	var own := float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * skill_fx.stamina_mult()
+	return own if in_fight() else maxf(own, REST_REGEN)
+
+
+func in_fight() -> bool:
+	return _calm < REST_AFTER
+
+
+## A fight: an enemy near that has noticed you, or your own hit landing (on_melee_landed).
+func _watch_fight(delta: float) -> void:
+	_calm += delta
+	_fight_scan -= delta
+	if _fight_scan > 0.0:
+		return
+	_fight_scan = 0.2
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and not e.is_dead and not e.dummy and not e.asleep and not (e.state_machine.current_state is EnemyWander) \
+				and e.global_position.distance_to(global_position) < FIGHT_RANGE:
+			_calm = 0.0
+			return
+
+
 func _stamina_max() -> float:
 	return float(Game.stats.get("stamina_max", ItemDB.BASE_STAMINA))
 
@@ -1679,29 +1712,55 @@ func _topaz_arc(from: Enemy, dmg: float) -> void:
 ## One melee hit on one enemy: crits, gem effects, knockback and blood. Used by the
 ## single swing (`_resolve_hits`) and by MeleeCombo. `push` is the direction the blade
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
+## Everything but the swing itself that a weapon hit on `enemy` is multiplied by.
+func melee_base(enemy: Enemy) -> float:
+	var k := _momentum_mult() * skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	if legend != null:
+		k *= legend.crimson_mult()                      # Crimson Edge: while the blood shield is up
+	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
+		k *= ARCANIST_WEAPON_MULT
+	return k
+
+
+func crit_chance(enemy: Enemy) -> float:
+	return float(Game.stats.crit) + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
+
+
+## What a crit is worth on `enemy` on top of crit damage. count: it lands (off when only asking, melee_worth).
+func crit_extra(enemy: Enemy, weak_spot: bool, count: bool = true) -> float:
+	var k := skill_fx.crit_mult(enemy, count)
+	if Game.has_prop("prism"):
+		k *= 1.0 + 0.15 * enemy.status.count()          # Prism: +15% a status on the target
+	if weak_spot:
+		k *= 1.0 + float(Game.stats.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
+	return k
+
+
+## What deal_melee_hit would deal with these, without dealing it.
+func melee_worth(enemy: Enemy, mult: float, crit: bool) -> float:
+	var dmg: float = float(Game.stats.damage) * melee_base(enemy) * mult
+	var parried := enemy.has_meta("parried")
+	if crit or parried:
+		dmg *= float(Game.stats.crit_mult) * (1.5 if parried else 1.0) * crit_extra(enemy, enemy.exposed_here(), false)
+	return dmg
+
+
+const KILL_MARK := 2.2             # a glowing kill's slash mark is at least as big and gold as this multiplier's
+
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
-		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false) -> Dictionary:
+		sound_db: float = 0.0, force_crit: bool = false, weak_spot: bool = false, luck: float = -1.0) -> Dictionary:
 	var st: Dictionary = Game.stats
-	var crit: bool = force_crit or randf() < st.crit + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
+	var crit: bool = force_crit or (randf() if luck < 0.0 else luck) < crit_chance(enemy)
 	var dmg: float = st.damage * (st.crit_mult if crit else 1.0)
 	if enemy.has_meta("parried"):
 		# opened up by a Duelist-emblem parry: a guaranteed, heavier crit
 		enemy.remove_meta("parried")
 		crit = true
 		dmg = st.damage * st.crit_mult * 1.5
-	dmg *= _momentum_mult() * mult
-	if crit and Game.has_prop("prism"):
-		dmg *= 1.0 + 0.15 * enemy.status.count()        # Prism: +15% a status on the target
-	if legend != null:
-		dmg *= legend.crimson_mult()                    # Crimson Edge: while the blood shield is up
-	if crit and weak_spot:
-		dmg *= 1.0 + float(st.combo.get("c_weak", 0.0)) / 100.0    # gem trigger: crits on exposed enemies hit harder
-	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
-		dmg *= ARCANIST_WEAPON_MULT
-	dmg *= skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	dmg *= melee_base(enemy) * mult
 	if crit:
-		dmg *= skill_fx.crit_mult(enemy)
+		dmg *= crit_extra(enemy, weak_spot)
 	var atk := Attack.new(dmg, self, float(st.knockback) * knock_mult)
 	atk.crit = crit
 	atk.push_dir = push
@@ -1710,7 +1769,14 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	atk.slashed = true                                  # the hit mark replaces the enemy's white flash
 	var was_charged: bool = enemy.status.charged()
 	var hp_was: float = enemy.health_component.health
+	var due: bool = enemy.looks != null and enemy.looks.glowing()
 	var wounded: bool = enemy.take_hit(atk)
+	due = due and enemy.is_dead                         # the kill its glow promised
+	if due:
+		enemy.looks.burst = true
+		KillBurst.spawn(enemy, self)
+		melee_slash = melee_slash.merged({"timed": true, "finisher": true, "grade": 2,
+				"mult": maxf(float(melee_slash.get("mult", 1.0)), KILL_MARK)}, true)
 	skill_fx.overkill(enemy, atk.damage - hp_was)
 	if not is_on_floor() and not enemy.is_dead:
 		enemy.air_struck()                              # an air strike knocks a flyer down (the Crystal Wisp)
@@ -1782,7 +1848,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	elif hit_sound != "" and not enemy.is_dead:
 		# a shield soaked it: steel on a hard surface
 		Sfx.play_at("glance", enemy.global_position + Vector3.UP * enemy.body_height * 0.5, sound_db - 2.0, 1.15)
-	return {"crit": crit, "damage": dmg, "wounded": wounded}
+	return {"crit": crit, "damage": dmg, "wounded": wounded, "due": due}
 
 
 ## What you're doing when you attack, for weapon openers: "dash", "slide", "down",
@@ -1831,6 +1897,7 @@ func combo_hold() -> void:
 
 ## Any melee swing connected with an enemy.
 func on_melee_landed() -> void:
+	_calm = 0.0
 	# Air Jump comes back when you hit something in the air
 	if not is_on_floor() and Game.perk("air_jump"):
 		_air_jumps = maxi(_air_jumps, _max_air_jumps(Game.stats))

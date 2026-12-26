@@ -48,8 +48,8 @@ func _process(_d: float) -> bool:
 			hud.combo_hit(1, "Forehand", [], false, 1.12, 2, "")
 			hud.combo_hit(3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash", 1.3)
 			hud.combo_hit(5, "Fall reap", ["Jump"], false, 1.5, 0, "")
-			hud.encore(2, false)
-			hud.combo_hit(7, "Hamstring", ["Slide", "Encore"], true, 1.68, 1, "", 1.25)
+			hud.milestone(10, 1)
+			hud.combo_hit(7, "Hamstring", ["Slide"], true, 1.68, 1, "", 1.25)
 			hud.combo_score(1234.0)
 			game.add_xp(game.xp_need() + 25)
 		245:

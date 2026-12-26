@@ -459,6 +459,7 @@ func _make_space(kind: String) -> Dictionary:
 			s.radius = size.x * 0.52
 		"chamber":
 			s.r = 3.6
+			s.sides = 6                      # (each longer than a doorway is wide: with 8 the floor stopped short beside the frame)
 			s.height = 5.6
 			s.radius = s.r
 		"great":

@@ -178,7 +178,7 @@ static func learn_for_gear() -> void:
 			plan += [[other[-1]]] + ([[fusion]] if fusion != "" else []) + [moves[0], other, cls, moves[1]]
 		else:
 			plan += [moves[0], cls, moves[1]]
-	plan += [t.clusters.encore, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
+	plan += [t.clusters.combo, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
 	plan.append(t.nodes.keys())                                 # the mirror doesn't let you go with points left
 	for group: Array in plan:
 		learn(group, group.size() == 1)                         # (a keystone too far off for now: the skills round it first)

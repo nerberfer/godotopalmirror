@@ -30,9 +30,9 @@ COL = {n: c for n, c, _ in PAL}
 GLO = {n: g for n, _, g in PAL}
 
 
-def quartz_texture(glow=7.5, col_=COL):
+def quartz_texture(glow=7.5, col_=COL, glo_=GLO):
     """One tile per violet shade, side by side: v 0 (top) is the crystal's root, glowing pink for about `glow` texels,
-    dithered into the shade. `col_`: the colours, by name."""
+    dithered into the shade. `col_`, `glo_`: the colours and their light, by name."""
     rng = np.random.default_rng(4)
     col, glo = np.zeros((TH, TW * len(SHADES), 3)), np.zeros((TH, TW * len(SHADES), 3))
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
@@ -47,7 +47,7 @@ def quartz_texture(glow=7.5, col_=COL):
                     n = GLOWS[int(np.clip(g, 0, 3))]
                     lit = 0.6 + 0.4 * i / (len(SHADES) - 1)                  # facets turned away glow less
                     col[y, TW * i + x] = hexc(col_[n]) * lit
-                    glo[y, TW * i + x] = hexc(GLO[n]) * (0.25 + 0.5 * max(0.0, near))
+                    glo[y, TW * i + x] = hexc(glo_[n]) * (0.25 + 0.5 * max(0.0, near))
                 else:
                     k = i + (lines[x] if (y // 7 + x) % 3 else 0)
                     col[y, TW * i + x] = hexc(col_[SHADES[int(np.clip(k, 0, len(SHADES) - 1))]])

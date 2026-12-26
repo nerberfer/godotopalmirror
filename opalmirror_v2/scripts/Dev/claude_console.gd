@@ -70,6 +70,7 @@ var _git: GitPush = null         # commit & push (git_push.gd); made on first us
 var _push_files: Array = []      # files the commit in progress will contain
 var _push_branch := ""         # the branch announced for that commit: the push refuses any other (the checkout can change meanwhile)
 var _push_thread: Thread = null  # runs commit, pull --rebase and push off the main thread
+var _check_thread: Thread = null # finds and compile-checks a fix's changes off the main thread
 const QUIET_WARN := 90           # seconds with no output before suggesting Stop
 
 
@@ -105,12 +106,19 @@ func _exit_tree() -> void:
 		_claude.stop()
 	if _push_thread:
 		_push_thread.wait_to_finish()   # don't quit mid-push
+	if _check_thread:
+		_check_thread.wait_to_finish()
 
 
 func _process(_delta: float) -> void:
 	_claude.poll()
-	if _claude.busy:
+	if _working():
 		_show_working()
+
+
+## A reply is in progress, or its fix is still being checked.
+func _working() -> bool:
+	return _claude.busy or _check_thread != null
 
 
 ## While Claude works: an animated status line in the panel, and with the panel closed a small
@@ -118,7 +126,7 @@ func _process(_delta: float) -> void:
 func _show_working() -> void:
 	var now := Time.get_ticks_msec()
 	var secs := int((now - _busy_since) / 1000.0)
-	var quiet := int((now - _claude.last_output_ms) / 1000.0)
+	var quiet := int((now - _claude.last_output_ms) / 1000.0) if _claude.busy else 0
 	var line := "%s%s  %ds" % [_activity, ".".repeat(1 + int(now / 400.0) % 3), secs]
 	var col := C_ACCENT
 	if quiet >= QUIET_WARN:
@@ -207,6 +215,9 @@ func _send() -> void:
 	if _claude.busy:
 		_say_dim("Claude is still working on your last message. Wait for it, or press Stop.")
 		return
+	if _check_thread != null:
+		_say_dim("Still checking the last fix. Send again in a moment.")
+		return
 	if not _ensure_claude():
 		return
 	_entry.clear()
@@ -251,6 +262,8 @@ func _stop() -> void:
 
 
 func _new_chat() -> void:
+	if _check_thread != null:
+		return
 	_claude.stop()
 	_claude.session_id = ""
 	_log.clear()
@@ -260,7 +273,7 @@ func _new_chat() -> void:
 
 
 func _set_mode(m: String) -> void:
-	if _claude.busy:
+	if _working():
 		_ask_btn.button_pressed = mode == "ask"
 		_fix_btn.button_pressed = mode == "fix"
 		return
@@ -304,12 +317,18 @@ func _on_failed(message: String) -> void:
 
 
 func _finish_turn(d: Dictionary) -> void:
-	_set_busy(false)
 	var ok: bool = not d.is_empty() and not d.get("is_error", false) and str(d.get("subtype", "success")) == "success"
-	_notify(ok)
-	if _turn_mode == "fix" and not _fix_before.is_empty():
-		_apply_fix()
+	var before := _fix_before
 	_fix_before = {}
+	if _turn_mode == "fix" and not before.is_empty():
+		_apply_fix(before, ok)     # goes on to _end_turn once the fix is checked
+	else:
+		_end_turn(ok)
+
+
+func _end_turn(ok: bool) -> void:
+	_set_busy(false)
+	_notify(ok)
 	var hint := _turn_text.to_lower()
 	if "reload: floor" in hint:
 		_floor_btn.add_theme_color_override("font_color", C_GOOD)
@@ -337,26 +356,50 @@ func _notify(ok: bool) -> void:
 	_pip.set_state("" if _root.visible else ("done" if ok else "error"))
 
 
-func _apply_fix() -> void:
-	var changed := LiveReload.diff(_fix_before, _reload.snapshot())
-	if changed.is_empty():
-		return
-	var before := {}
-	for p in changed:
-		if _fix_before.has(p):
-			before[p] = _fix_before[p]
-	_fixes.append({"before": before, "changed": changed})
-	_undo_btn.disabled = false
-	_report_reload(_reload.apply(changed), "Fix")
+func _apply_fix(before: Dictionary, ok: bool) -> void:
+	_check(func() -> Dictionary: return LiveReload.diff(before, _reload.snapshot()),
+		func(changed: Dictionary, errors: Dictionary):
+			if not changed.is_empty():
+				var old := {}
+				for p in changed:
+					if before.has(p):
+						old[p] = before[p]
+				_fixes.append({"before": old, "changed": changed})
+				_report_reload(_reload.apply(changed, errors), "Fix")
+			_end_turn(ok))
+
+
+## Compile-checks changed files on a thread, so the game keeps running meanwhile (Drayton, Dec 24
+## 2026: it froze for a couple of seconds as each fix went in). find_changes also runs on the thread
+## and returns the files as LiveReload.diff does; then_apply gets them and the compile errors on the
+## main thread. Everything that would start other work waits until then (_working).
+func _check(find_changes: Callable, then_apply: Callable) -> void:
+	_busy_since = Time.get_ticks_msec()
+	_activity = "Checking the fix"
+	_set_busy(true, "Checking the fix...")
+	_stop_btn.disabled = true
+	_check_thread = Thread.new()
+	_check_thread.start(func():
+		var changed: Dictionary = find_changes.call()
+		_checked.call_deferred(changed, _reload.check_scripts(changed.keys()), then_apply))
+
+
+func _checked(changed: Dictionary, errors: Dictionary, then_apply: Callable) -> void:
+	_check_thread.wait_to_finish()
+	_check_thread = null
+	then_apply.call(changed, errors)
 
 
 func _undo() -> void:
-	if _fixes.is_empty() or _claude.busy:
+	if _fixes.is_empty() or _working():
 		return
 	var last: Dictionary = _fixes.pop_back()
 	var undone := _reload.restore(last.before, last.changed)
-	_undo_btn.disabled = _fixes.is_empty()
-	_report_reload(_reload.apply(undone), "Undo")
+	_check(func() -> Dictionary: return undone,
+		func(changed: Dictionary, errors: Dictionary):
+			_report_reload(_reload.apply(changed, errors), "Undo")
+			_set_busy(false)
+			_pip.set_state(""))
 	if _claude.session_id != "":
 		const NOTE := "[I undid your last fix: the files are back as they were.] "
 		if not _entry.text.begins_with(NOTE):
@@ -371,7 +414,7 @@ func _undo() -> void:
 # then commits just those files, rebases onto the remote branch and pushes.
 
 func _request_push() -> void:
-	if _claude.busy or _push_thread != null:
+	if _working() or _push_thread != null:
 		return
 	if not _ensure_claude():
 		return
@@ -465,6 +508,11 @@ func _report_reload(r: Dictionary, what: String) -> void:
 		names.append(str(p).get_file())
 	if not names.is_empty():
 		_say("[color=#%s]%s live: %s[/color]" % [C_GOOD.to_html(false), what, ", ".join(names)])
+	if not r.needs_restart.is_empty():
+		var own: Array = []
+		for p in r.needs_restart:
+			own.append(str(p).get_file())
+		_say_dim("%s changed this console's own scripts (%s): stop the game and press F5 to get it." % [what, ", ".join(own)])
 	if not r.needs_floor.is_empty():
 		var files: Array = []
 		for p in r.needs_floor:

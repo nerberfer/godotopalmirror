@@ -99,6 +99,18 @@ var roof: Node3D         # outside it: ceilings (so their tops never bake as flo
 var props: Node3D        # torches and braziers
 var theme: Dictionary
 var rng := RandomNumberGenerator.new()
+var heights := false     # Noah's look: the upper half of the rooms comes from RuinHeights
+var mine := false        # ... and the whole room from RuinMine (the Amethyst floors)
+var mine_noise: FastNoiseLite = null
+var works := false       # ... or its stones, conduits and water from RuinWorks (the Grotto floors)
+var laid := {}           # (the waterworks) its stones: RuinWorks.put
+var planned = null       # (while RuinMine.plan asks where the great windows go: what RuinHeights.window is told)
+var look_rng := RandomNumberGenerator.new()   # (its own, so a floor keeps its layout in either look)
+var daylight := 1.0      # how much light still comes down the holes in the roofs, and how many rooms have none (RuinLook.DEPTH)
+var shut := 0.0
+var windows: Array = []          # {at, out, fire, group, tall}: the great windows onto halls beyond (RuinHeights.window)
+var sky_holes: Array = []        # {at, out, half, group, to, size}: where daylight falls in through a roof, and at what (RuinHeights)
+var hung: Array = []             # points something hangs from the current room's roof over
 
 var _st := {}             # "kind|texture" -> SurfaceTool (kinds: floor, wall, dark, ceil, rock)
 var _ramp := SurfaceTool.new()        # collision only
@@ -121,7 +133,10 @@ const ROCK_STRAIGHT := 4.4  # caverns: the outline runs straight this far either
 func build() -> void:
 	rng.seed = g.rng.seed + 17
 	_wear.seed = g.rng.seed + 31
+	look_rng.seed = g.rng.seed + 47
 	ruin_base = clampi(ruin_base, 1, 3)
+	mine = heights and _biome() == "amethyst"
+	works = heights and _biome() == "grotto"
 	room_ruin.clear()
 	for si in g.spaces.size():
 		var r := _wear.randf()
@@ -153,9 +168,15 @@ func build() -> void:
 		_ruin = room_ruin[si]
 		_poly = s.poly
 		var cave: bool = s.kind == "cavern"
-		s.wall_tex = _pick(GREEN_WALLS if _biome() == "grotto" else (GEODE_WALLS if _biome() == "amethyst" else WALLS)) if not cave else "Bricks095"
+		s.wall_tex = "Ashlar" if heights and not cave else _pick(GREEN_WALLS if _biome() == "grotto" else (GEODE_WALLS if _biome() == "amethyst" else WALLS)) if not cave else "Bricks095"
+		if mine:
+			s.wall_tex = "Rock030"
 		s.floor_tex = group_floor[top.call(top, si)]
 		_use(s)
+		if heights:
+			s.height = maxf(s.height, float(RuinHeights.TALL.get(String(s.kind), 0.0)))
+			if String(s.kind) in RuinHeights.LOFTY:
+				s["lofty"] = true
 		match String(s.kind):
 			"nave": _nave(s)
 			"great": _great(s)
@@ -166,6 +187,7 @@ func build() -> void:
 			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
 			"swing", "root_slide", "stones": RuinGrotto.build(self, s)
 			"hub_hall", "hub_course": RuinHub.build(self, s)
+			"practice": RuinArena.build(self, s)
 			_: _chamber(s)
 		if String(theme.get("id", "")) == "sandstone":
 			RuinSandstone.hang_shared(self, s)
@@ -176,6 +198,7 @@ func build() -> void:
 		for f: Callable in _later:          # (now everything standing has claimed its floor)
 			f.call()
 		_later.clear()
+		hung.clear()
 		_poly = PackedVector2Array()
 	for li in g.links.size():
 		var l: Dictionary = g.links[li]
@@ -224,11 +247,18 @@ func _clear(p: Vector3, r: float) -> bool:
 
 
 func _s(kind: String) -> SurfaceTool:
-	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind == "rock" else ("wood" if kind == "wood" else _room.wall))
+	var tex: String = _room.floor if kind in ["floor", "flow"] else ("Rock030" if kind in ["rock", "crag"] else ("wood" if kind in ["wood", "beam", "prop", "timber"] else ("Slab" if kind in ["slab", "block", "mass"] and heights and not mine else _room.wall)))
 	var key := _group + "|" + kind + "|" + tex
 	if not _st.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if mine and tex == "Rock030":
+			st.set_color(Color(0.8, 0.8, 0.8))       # (RuinMine.facets)
+			st.set_uv(Vector2.ZERO)
+		if works:
+			st.set_color(Color.WHITE)
+			if kind in ["slab", "block", "mass"]:
+				st.set_meta("works", RuinWorks.hand(self))       # (drawn as rough stones: RuinWorks.put)
 		if kind == "ceil":
 			st.set_meta("smooth", [])                # vaults and domes shade smoothly, not in strips
 		_st[key] = st
@@ -241,7 +271,19 @@ func _biome() -> String:
 
 ## `grp`: whose surface it is (moss and crystal are placed by their height over that room's own floor).
 func _mat(kind: String, tex: String, grp := "") -> Material:
-	if kind != "wood" and tex != "MONOLITH":
+	if heights and kind == "floor":
+		var what := "cobble" if _biome() == "grotto" else ("dust" if mine else ("slabs" if grp.begins_with("l") or (grp.begins_with("s") and String(g.spaces[int(grp.substr(1))].kind) in ["nave", "chamber"]) else "paving"))
+		if not _mats.has(what):
+			_mats[what] = RuinLook.ground(what)
+			_mats[what].set_meta("occludes", true)
+		return _mats[what]
+	if kind in ["prop", "timber"]:
+		return RuinMine.wood_mat()
+	if works and kind not in ["wood", "beam"]:
+		return RuinWorks.mat(kind, tex)
+	if kind.begins_with("gem"):
+		return RuinMine.gem_mat()
+	if kind not in ["wood", "beam"] and tex != "MONOLITH":
 		if _biome() == "grotto":
 			return _green_mat(kind, tex, grp)
 		if _biome() == "amethyst":
@@ -250,11 +292,11 @@ func _mat(kind: String, tex: String, grp := "") -> Material:
 	if _mats.has(key):
 		return _mats[key]
 	var file := TEX + "rock_Rock030.png" if tex == "MONOLITH" else TEX + ("floor_" if kind == "floor" else ("rock_" if kind == "rock" or tex.begins_with("Rock") else "wall_")) + tex + ".png"
-	if kind == "wood":
+	if kind in ["wood", "beam"]:
 		file = "res://assets/textures/props/wood.png"            # (timber built in code: RuinBlocks)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(file)
-	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9}   # Rock030 is the darkest stone: lift it
+	var shade := {"floor": 0.95, "wall": 1.0, "rock": 1.3, "dark": 0.82, "ceil": 0.85, "kit": 1.0, "rib": 0.9, "slab": 1.15, "block": 1.1}   # Rock030 is the darkest stone: lift it
 	var v: float = shade.get(kind, 1.0) if not tex.begins_with("Rock") else 1.3
 	m.albedo_color = Color(v, v, v)
 	if tex == "MONOLITH":                                  # the hanging platforms: the dark cave rock, dressed and pale with sand
@@ -269,10 +311,12 @@ func _mat(kind: String, tex: String, grp := "") -> Material:
 		m.normal_enabled = true
 		m.normal_texture = load(nfile)
 		m.normal_scale = 0.6                                   # gentle: torchlight skims these walls
-	if kind in ["kit", "block", "wood"]:
+	if kind in ["kit", "block", "slab", "wood", "beam"]:
 		m.vertex_color_use_as_albedo = true                  # the kit's baked crevice shading; RuinBlocks' top/side/underside shading
-	if kind == "wood":
+	if kind in ["wood", "beam"]:
 		m.uv1_scale = Vector3.ONE                            # (the wood texture is a metre a repeat)
+		if mine:
+			m.albedo_color = RuinMine.wood_mat().albedo_color
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -316,10 +360,15 @@ func _geode_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
 	m.set_shader_parameter("stone_n", load(TEX + stone + "_n.png"))
 	m.set_shader_parameter("crust", load(GEODE + "crust.png"))
 	m.set_shader_parameter("split", load(GEODE + "split.png"))
-	m.set_shader_parameter("shaded", kind in ["kit", "block"])
+	m.set_shader_parameter("shaded", kind in ["kit", "block", "slab"])
 	m.set_shader_parameter("tint", Vector3(0.62, 0.52, 0.68) if kind == "floor" else (Vector3(1.15, 0.96, 1.28) if stone == "rock_Rock030" else Vector3(0.72, 0.6, 0.8)))
 	m.set_shader_parameter("floor_y", 1000.0 if is_nan(foot) else foot)          # (a sloping hallway: whole all the way up)
 	m.set_shader_parameter("open", 0.5 if kind in ["wall", "rock", "ceil", "dark"] else 0.0)
+	if mine:                                                 # (bare rock: its crystal is RuinMine's own)
+		m.set_shader_parameter("tint", Vector3(1.7, 1.42, 1.9))
+		m.set_shader_parameter("shaded", true)
+		m.set_shader_parameter("sat", 0.35)
+		m.set_shader_parameter("open", 0.0)
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	_mats[key] = m
@@ -339,7 +388,7 @@ func _green_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
 	m.set_shader_parameter("stone_n", load(TEX + stone + "_n.png"))
 	for t in ["moss", "patches", "creeper"]:
 		m.set_shader_parameter(t, load(GROWTH + t + ".png"))
-	var made := kind in ["kit", "block"]
+	var made := kind in ["kit", "block", "slab"]
 	m.set_shader_parameter("shaded", made)
 	m.set_shader_parameter("sat", 0.55)
 	m.set_shader_parameter("tint", Vector3(0.5, 0.5, 0.36) if kind == "floor" else Vector3(0.52, 0.6, 0.48))
@@ -348,6 +397,8 @@ func _green_mat(kind: String, tex: String, grp: String) -> ShaderMaterial:
 	m.set_shader_parameter("moss_wall", 0.05 if made else 0.24)
 	m.set_shader_parameter("floor_y", -1000.0 if is_nan(foot) else foot)
 	m.set_shader_parameter("creep", 0.55 if kind in ["wall", "rock"] else 0.0)
+	if heights:
+		m.set_shader_parameter("tint", Vector3(0.42, 0.47, 0.45))
 	if kind in ["wall", "rock", "floor"]:
 		m.set_meta("occludes", true)
 	_mats[key] = m
@@ -450,7 +501,13 @@ func _commit() -> void:
 		var tex := key.get_slice("|", 2)
 		if _st[key].has_meta("smooth"):
 			_emit_smooth(_st[key])
-		((high if kind == "ceil" or kind == "rib" else low).get_or_add(grp, []) as Array).append([_st[key], _flow_mat(tex) if kind == "flow" else _mat(kind, tex, grp), true])
+		if kind == "pane":                      # a hole in a roof: closed, and hooks glance off it (Player._fire_hook)
+			CorridorBuilder._commit(roof, [[_st[key], null, true]]).add_to_group("NoHook")
+			continue
+		# (RuinHeights: what you see up there is slab, mass and crag, what you bump into is hull)
+		var mat := _flow_mat(tex) if kind == "flow" else (null if kind == "hull" else _mat({"mass": "block", "crag": "rock", "rock_look": "rock"}.get(kind, kind), tex, grp))
+		((high if kind in ["ceil", "rib", "slab", "beam", "mass", "crag", "hull", "timber", "gem"] else low).get_or_add(grp, []) as Array).append([_st[key], mat,
+				kind not in ["slab", "mass", "crag", "rock_look", "prop", "gem_look"]])
 	for grp: String in low:
 		var holder := Node3D.new()
 		holder.name = grp
@@ -477,9 +534,14 @@ func _commit() -> void:
 		var holder := Node3D.new()
 		holder.name = grp
 		roof.add_child(holder)
-		CorridorBuilder._commit(holder, high[grp])
+		var body := CorridorBuilder._commit(holder, high[grp])
+		if heights:                             # (or the daylight over a roof came through its joints as rows of bright specks)
+			for mi in body.get_children():
+				if mi is MeshInstance3D:
+					(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	CorridorBuilder._commit(solid, [[_ramp, null, true]])
 	# kit pieces: one MultiMesh per room / hallway, piece and stone
+	RuinWorks.commit(self)
 	for key: String in _inst:
 		var grp := key.get_slice("|", 0)
 		var piece := key.get_slice("|", 1)
@@ -493,7 +555,8 @@ func _commit() -> void:
 			mm.set_instance_transform(i, xs[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex, grp))
+		var own: Material = null if tex == "IRON" else (RuinMine.stuff(piece) if mine else (RuinWorks.stuff_of(piece) if works else null))
+		mmi.material_override = own if own != null else (_iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex, grp)))
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():
@@ -535,6 +598,10 @@ func _mesh(piece: String) -> Mesh:
 		if piece.begins_with("boulder_") or piece.begins_with("rock_cluster_"):
 			_hulls[piece] = _stone_hulls(_faces[piece])
 		n.free()
+		if mine:
+			RuinMine.swap(self, piece)
+		elif works and RuinWorks.kit(self, piece) != null:
+			_meshes[piece] = RuinWorks.kit(self, piece)
 	return _meshes[piece]
 
 
@@ -593,6 +660,8 @@ func _kit(piece: String, xf: Transform3D, collide = "mesh") -> Array:
 			piece += "_" + RUIN_NAMES[stage] + ("" if n_var == 1 else "_" + "abcdefgh"[_wear.randi() % n_var])
 			if _wear.randf() < 0.5:                 # seen from the other side (the pieces are symmetric front to back)
 				xf.basis = xf.basis * Basis(Vector3.UP, PI)
+	if mine and piece in RuinMine.SKIPPED or works and piece in RuinWorks.SKIPPED:
+		return [piece, xf]
 	_mesh(piece)
 	_inst.get_or_add(_group + "|" + piece + "|" + String(_room.wall), []).append(xf)
 	if collide is String and collide == "mesh" and _hulls.has(piece):
@@ -649,16 +718,40 @@ static func _upright(at: Vector3, yaw: float = 0.0, sy: float = 1.0) -> Transfor
 ## A whole pillar from the kit, any height: base, stretched shaft, then a capital or a
 ## break. kind "pier" (clustered) or "column". top = the height of the capital's top.
 func _pillar(kind: String, at: Vector3, top: float, broken: bool = false, yaw: float = 0.0) -> void:
+	if heights and kind == "pier":
+		_claim(at, 1.1)
+		fog_blockers.append([Vector2(at.x, at.z), 0.8])
+		if not mine:
+			RuinHeights.pier(self, at, top, broken, yaw)
+		elif broken:
+			RuinMine.prop(self, at, top, 0.6, true, yaw)
+		elif g.spaces[int(_group.substr(1))].kind == "nave":
+			return                                 # (RuinMine.nave stands it, up to its gallery)
+		else:
+			RuinMine.crib(self, at, top, false)
+		var box := BoxShape3D.new()
+		box.size = Vector3(RuinHeights.PIER, top, RuinHeights.PIER)
+		_bodies.append([box, Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * top * 0.5)])
+		return
 	var r := 0.62 if kind == "pier" else 0.42
 	var shaft_top := top - 0.58
 	if broken:
 		shaft_top = maxf(top - 1.2, 0.8)
-	_kit(kind + "_base", _upright(at, yaw), "none")
+	if mine:
+		RuinMine.prop(self, at, shaft_top + (0.5 if broken else 0.58), 0.52, broken, yaw)
+	elif works:
+		RuinWorks.pier(self, at, shaft_top + (0.7 if broken else 0.58), broken, yaw, 0.92)
+	else:
+		_kit(kind + "_base", _upright(at, yaw), "none")
 	var shaft_h := shaft_top - 0.56
-	if shaft_h > 0.05:
+	if mine or works:
+		pass
+	elif shaft_h > 0.05:
 		var mesh_h := maxf(_mesh(kind + "_shaft").get_aabb().end.y, 0.01)   # (column_shaft is 0.98 m, not 1: stretch by its real height or it stops short of the capital)
 		_kit(kind + "_shaft", _upright(at + Vector3.UP * 0.56, yaw, shaft_h / mesh_h), "none")
-	if broken:
+	if mine or works:
+		pass
+	elif broken:
 		_kit(kind + "_broken_" + ["a", "b", "c"][rng.randi() % 3], _upright(at + Vector3.UP * shaft_top, rng.randf() * TAU), "none")
 	else:
 		_stage_cap = 1                         # it carries an arch or a bridge: chipped at most
@@ -948,6 +1041,9 @@ func _floor_poly(poly: PackedVector2Array, y: float) -> void:
 ## Walls along an outline in bands: bands = [[height, inset], ...] from the floor up; inset
 ## leans the wall inward (caverns), jitter roughens it. Doorways leave the lowest band open.
 func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, kind: String = "wall") -> Array:
+	if mine:
+		RuinMine.walls(self, s, float(bands[-1][0]))
+		return []
 	var poly: PackedVector2Array = s.poly
 	var y0: float = s.center.y
 	var c := Vector2(s.center.x, s.center.z)
@@ -1023,6 +1119,8 @@ func _walls(s: Dictionary, bands: Array, jitter: float = 0.0, seg: float = 1.0, 
 			var bk := Vector3(cols[k][bi].x, minf(lo_k, hi_k), cols[k][bi].z)
 			var bj := Vector3(cols[j][bi].x, minf(lo_j, hi_j), cols[j][bi].z)
 			quad(st, bk, bj, cols[j][bi + 1], cols[k][bi + 1])
+	if works and kind == "wall" and jitter == 0.0:
+		RuinWorks.walls(self, s, float(bands[-1][0]))
 	return cols
 
 
@@ -1106,6 +1204,13 @@ var details: Dictionary = {}
 var braziers: Array = []     # [apex (on the vault), drop (m)]: hung once the vault is built
 var _hang_pending := []
 var _sconces: Dictionary = {}   # group -> wall torches' iron sconces
+var _stands := {}                # (new look) group -> its fire stands
+var _shackles := {}              # (new look) group -> shackles, where a torch has burnt out
+var floor_fires: Array = []      # (new look) [foot of the stand, point on the stone behind, out of it, group]
+var post_fires: Array = []       # (new look) [top of a stair's end post, group]
+var lamps := {}                  # (the mine and the waterworks) group -> its lanterns and their arms: [place, is an arm]
+var gem_lights: Array = []       # (the mine) [where a giant crystal shines, its thickness, group]
+var hearths: Array = []          # (new look) [chest spot at the head of a grand stair, a fire either side of it, group]
 
 ## Fallen stone, put in once the level's collision exists (so it lands on real floor):
 ## heaps under the terrace edges marked in rubble_routes, stepped so they climb to the top,
@@ -1298,7 +1403,7 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		if crowded:
 			continue
 		placed.append(at)
-		lit.append([at, out, surf, String(t[3])])
+		lit.append([at, out, surf, String(t[3]), h])
 	# the more ruined the room, the more of its torches have burnt out (an empty sconce
 	# stays on the wall); at least half of them, and never the last one, still burn
 	var by_grp := {}
@@ -1320,42 +1425,84 @@ func _place_torches(space: PhysicsDirectSpaceState3D) -> void:
 		var grp := String(lit[k][3])
 		if dark.has(k):
 			var side0 := Vector3.UP.cross(out).normalized()
-			_sconces.get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
+			(_shackles if heights else _sconces).get_or_add(grp, []).append(Transform3D(Basis(side0, Vector3.UP, out), surf))
 			continue
-		var tch = TORCH_SCENE.instantiate()
-		props.add_child(tch)
-		tch.global_position = at
-		details.get_or_add(grp, []).append(tch)
-		# these rooms are tall: the light carries up the walls and into the vault and fades out
-		# gradually (a short range ends in a hard line partway up the wall)
-		var lt := tch.get_node("OmniLight3D") as OmniLight3D
-		lt.omni_range = 12.0
-		lt.omni_attenuation = 1.9
-		lt.distance_fade_enabled = true            # switched off beyond 30 m from the player
-		lt.distance_fade_begin = 24.0
-		lt.distance_fade_length = 6.0
-		(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
-		var fs := tch.get_node("Sprite3D") as Sprite3D
-		fs.modulate = theme.flame
-		fs.texture = FLAME_TEX
-		fs.position.y = 0.1                       # sitting on the cage's coals
-		fs.visibility_range_end = 34.0            # the flame goes with its light
+		var tch := _flame(at, grp)
+		if mine or works:
+			RuinMine.light_up(self, tch, surf, out, grp)
+			continue
+		if heights and _stand(tch, surf, out, float(lit[k][4]), grp):
+			continue
 		# the iron sconce: plate on the wall, shaft, and the spiked cage the flame sits in
 		var side := Vector3.UP.cross(out).normalized()
 		_sconces.get_or_add(grp, []).append(Transform3D(Basis(side, Vector3.UP, out), surf))
+	if mine or works:                         # (on the floor by the chest, and on a stair's end posts)
+		for q in hearths:
+			for p: Vector3 in [q[1], q[2]]:
+				RuinMine.light_up(self, _flame(p, q[3]), p, Vector3.ZERO, q[3])
+		for f in post_fires:
+			RuinMine.light_up(self, _flame(f[0], f[1]), f[0], Vector3.ZERO, f[1])
+		RuinMine.hang_lamps(self)
+	for q in ([] if mine or works else hearths):
+		for p: Vector3 in [q[1], q[2]]:
+			_low_fire(_flame(p, q[3]), p + Vector3.UP * RuinIrons.STAND_H)
+			_stands.get_or_add(q[3], []).append(Transform3D(Basis(Vector3.UP, look_rng.randf() * TAU), p))
+	for f in ([] if mine or works else post_fires):
+		_low_fire(_flame(f[0], f[1]), Vector3(f[0]) + Vector3.UP * RuinIrons.CUP_H)
+		RuinIrons.put(self, RuinIrons.stand(false), [Transform3D(Basis(), f[0])], f[1])
+	for grp: String in _stands:
+		RuinIrons.put(self, RuinIrons.stand(true), _stands[grp], grp)
+	for grp: String in _shackles:
+		RuinIrons.put(self, RuinIrons.shackles(), _shackles[grp], grp)
 	for grp: String in _sconces:
-		var xs: Array = _sconces[grp]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _mesh("torch_sconce")
-		mm.instance_count = xs.size()
-		for i in xs.size():
-			mm.set_instance_transform(i, xs[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = _iron_kit_mat()
-		props.add_child(mmi)
-		details.get_or_add(grp, []).append(mmi)
+		RuinIrons.put(self, _mesh("torch_sconce"), _sconces[grp], grp)
+
+
+func _flame(at: Vector3, grp: String) -> Node3D:
+	var tch: Node3D = TORCH_SCENE.instantiate()
+	props.add_child(tch)
+	tch.global_position = at
+	details.get_or_add(grp, []).append(tch)
+	# these rooms are tall: the light carries up the walls and into the vault and fades out
+	# gradually (a short range ends in a hard line partway up the wall)
+	var lt := tch.get_node("OmniLight3D") as OmniLight3D
+	lt.omni_range = 12.0
+	lt.omni_attenuation = 1.9
+	lt.distance_fade_enabled = true            # switched off beyond 30 m from the player
+	lt.distance_fade_begin = 24.0
+	lt.distance_fade_length = 6.0
+	(tch.get_node("OmniLight3D") as OmniLight3D).light_color = theme.torch
+	var fs := tch.get_node("Sprite3D") as Sprite3D
+	fs.modulate = theme.flame
+	fs.texture = FLAME_TEX
+	fs.position.y = 0.1                       # sitting on the cage's coals
+	fs.visibility_range_end = 34.0            # the flame goes with its light
+	return tch
+
+
+## The new look's torches stand on the floor on an iron stand, a step out from what they were to hang on, so they light the sand and
+## the foot of the stone and leave the rest dark. False where there is no floor for one: it hangs on the wall as before.
+func _stand(tch: Node3D, surf: Vector3, out: Vector3, h: float, grp: String) -> bool:
+	var top := surf + out * 0.75
+	var hit := solid.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * (h + 0.4), 1))
+	if hit.is_empty() or hit.normal.y < 0.9:
+		return false
+	_stands.get_or_add(grp, []).append(Transform3D(Basis(Vector3.UP, look_rng.randf() * TAU), hit.position))
+	floor_fires.append([hit.position, surf, out, grp])
+	var was := _group
+	_group = grp
+	_claim(hit.position, 0.4)                 # (no fallen stone on it)
+	_group = was
+	_low_fire(tch, hit.position + Vector3.UP * RuinIrons.STAND_H)
+	return true
+
+
+func _low_fire(tch: Node3D, rim: Vector3) -> void:
+	tch.global_position = rim + Vector3.UP * 0.1
+	var lt := tch.get_node("OmniLight3D") as OmniLight3D
+	lt.position.y = 0.35
+	lt.omni_range = 10.0
+	lt.omni_attenuation = 2.0
 
 
 ## Tall vaults are out of the torches' reach: hang one or two iron braziers from the crown
@@ -1494,11 +1641,45 @@ func _caved_bay(c: Vector3, ax: Vector3, ac: Vector3, x0: float, x1: float, W: f
 
 
 
+## Is this room's roof whole (the new look)? Never the first room's, or a pit's: one fire bowl leaves a boss in the dark.
+func sealed() -> bool:
+	var i := int(_group.substr(1))
+	return i != g.start and g.spaces[i].kind != "pit" and hash([_group, g.rng.seed, "sealed"]) % 1000 < int(shut * 1000.0)
+
+
+## What shows through a hole in a vault: the floors of the ruin over it, drawn by the way you look.
+func sky_mat() -> ShaderMaterial:
+	if mine or works:
+		return RuinMine.sky_mat(self) if mine else RuinWorks.sky_mat(self)
+	if not _mats.has("sky"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/world/ruin_sky.gdshader")
+		m.set_shader_parameter("tone", Vector3(0.6, 0.64, 0.52) if _biome() != "grotto" else Vector3(0.42, 0.72, 0.56))
+		m.set_shader_parameter("day", daylight)
+		m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Ashlar.png"))
+		m.set_shader_parameter("noise", load("res://assets/textures/geode/split.png"))
+		_mats["sky"] = m
+	return _mats["sky"]
+
+
+## A great window's material (RuinHeights.window): cold light falling into the hall beyond, or fire at its far end.
+func far_mat(fire: bool) -> ShaderMaterial:
+	var key := "far_fire" if fire else "far"
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/world/far_hall.gdshader")
+		m.set_shader_parameter("stone", load("res://assets/textures/ruin/wall_Ashlar.png"))
+		m.set_shader_parameter("haze", RuinLook.FAR["fire" if fire else _biome()])
+		m.set_shader_parameter("fire", 1.0 if fire else 0.0)
+		_mats[key] = m
+	return _mats[key]
+
+
 var _void_bands := []        # [centre, across, half width]: chasm drops (no rubble falls there)
 
 
 func _broken_ceiling(top: Vector3, floor_y: float, r: float) -> void:
-	# beyond the hole: darkness (no sky, no daylight anywhere in the game); the broken edge
+	# beyond the hole: darkness (the old look has no sky or daylight anywhere; the new one's holes are RuinHeights); the broken edge
 	# of the vault catches the brazier and torch light, so the hole still reads
 	var sky := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -1558,7 +1739,7 @@ func _nave(s: Dictionary) -> void:
 	var ac := ax.cross(Vector3.UP)                               # across
 	var L: float = s.length
 	var W: float = s.width
-	var spring: float = s.height * 0.62                          # where the vault starts
+	var spring: float = s.height * 0.62 + (0.7 if heights else 0.0)       # where the vault starts
 	_floor_poly(s.poly, y)
 	# shallow alcoves in the outer walls, in bays without a doorway: set into the wall (the
 	# wall is cut away behind each panel, its face flush with the wall)
@@ -1577,7 +1758,8 @@ func _nave(s: Dictionary) -> void:
 				if int(s.get("mezz", 0)) != 0 and (p - c).dot(ax * float(s.mezz)) > L * 0.5 - RuinGraph.NAVE_MEZZ_D - 2.2:
 					continue                                   # (the mezzanine would cut across it)
 				alcoves.append([p, -ac * side, rng.randf() < 0.6])
-				s.insets.append([Vector2(p.x, p.z), 2.1, Vector2(ax.x, ax.z), 6.0])
+				if not (mine or works):
+					s.insets.append([Vector2(p.x, p.z), 2.1, Vector2(ax.x, ax.z), 6.0])
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [RuinGraph.TIER_H + DOOR_H, 0.0], [spring, 0.0]])     # (the middle band: doorways on a mezzanine)
 	for al in alcoves:
 		var p: Vector3 = al[0]
@@ -1590,7 +1772,7 @@ func _nave(s: Dictionary) -> void:
 	# the arch's own span, so nothing is stretched)
 	var bay: float = s.bay
 	var nb := int(floor((L - 2.0) / bay))
-	var pier_top := spring - ARCH_H                              # the arch above reaches the springing
+	var pier_top := RuinHeights.pier_top(spring) if heights else spring - ARCH_H       # the arch above reaches the springing
 	var off: float = W * 0.5 - s.aisle
 	var arch_basis := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
 	for e: float in [-1.0, 1.0]:                                # (a mezzanine and its stair, or the dais)
@@ -1603,7 +1785,7 @@ func _nave(s: Dictionary) -> void:
 	var n_fall: int = [0, 1 if _wear.randf() < 0.3 else 0, _wear.randi_range(1, 2), _wear.randi_range(2, 3)][_ruin]
 	var mid_k := []                # piers well clear of the ends (a mezzanine and its stair may be built there)
 	for k in range(1, nb):
-		if absf(-nb * bay * 0.5 + k * bay) <= L * 0.5 - 12.0:
+		if absf(-nb * bay * 0.5 + k * bay) <= L * 0.5 - 12.0 and (not heights or RuinHeights.has_pier(k, nb)):
 			mid_k.append(k)
 	for i in n_fall:
 		if mid_k.is_empty():
@@ -1614,11 +1796,18 @@ func _nave(s: Dictionary) -> void:
 		for sd: int in [-1, 1]:
 			if both or sd == one:
 				fallen_at[Vector2i(sd, k)] = true
+	var standing := {}             # Vector2i(side, k) -> does its pier still stand (nothing where a doorway kept it away)
 	for side: float in [-1.0, 1.0]:
 		var row := []
 		for k in nb + 1:
 			var p := c + ax * (-nb * bay * 0.5 + k * bay) + ac * side * off
-			if not _clear(p, 0.7):
+			if heights and not RuinHeights.has_pier(k, nb):
+				# (one stands in for a neighbour that a doorway keeps away)
+				var near := [k - 1, k + 1].any(func(j: int) -> bool: return not _clear(p + ax * (j - k) * bay, -0.3))
+				if not near:
+					row.append([p, true])
+					continue
+			if not _clear(p, 0.7 if not heights else -0.3):
 				row.append([p, true])          # no pier here: the arches either side go too
 				continue
 			if fallen_at.has(Vector2i(int(side), k)):
@@ -1632,6 +1821,11 @@ func _nave(s: Dictionary) -> void:
 			elif k % 2 == 1 and k < nb and pier_top > TORCH_H + 0.6:   # not the end piers: the end wall has its own pair
 				_torch(p - ac * side * 0.62, -ac * side)       # matching pairs: the same piers on both arcades
 			row.append([p, broken])
+		if heights:
+			for k in row.size():
+				if not row[k][1] or row[k].size() > 2:
+					standing[Vector2i(int(side), k)] = not row[k][1]
+			continue
 		for k in row.size() - 1:
 			if not (row[k][1] or row[k + 1][1]):
 				var mid: Vector3 = (row[k][0] + row[k + 1][0]) * 0.5
@@ -1639,7 +1833,14 @@ func _nave(s: Dictionary) -> void:
 				if (k >= 1 and row[k - 1].size() > 2) or (k + 2 < row.size() and row[k + 2].size() > 2):
 					_force_stage = 2 + _wear.randi() % 2
 				_kit("arch_arcade", Transform3D(arch_basis, mid + Vector3.UP * pier_top))
-	_barrel_vault(c, ax, ac, L, W, spring, bay, y)
+	if heights:
+		RuinHeights.nave_window(self, s, spring)
+		if mine:
+			RuinMine.nave(self, s, spring, standing)
+		else:
+			RuinHeights.nave(self, s, spring, standing)
+	else:
+		_barrel_vault(c, ax, ac, L, W, spring, bay, y)
 	# a mezzanine one level up across one end (half the naves, chosen with the floor plan:
 	# doorways at the top of its stair, RuinGraph._nave_door), or else the kit's dais (the old
 	# altar step): something to climb, mantle and fight round
@@ -1679,13 +1880,13 @@ func _barrel_vault(c: Vector3, ax: Vector3, ac: Vector3, L: float, W: float, spr
 			var mid := c + ax * (x0 + x1) * 0.5
 			_broken_ceiling(mid + Vector3.UP * (spring + crown), y, minf(W * 0.28, 3.2))
 			_caved_bay(c, ax, ac, x0, x1, W, spring, rise_k, n_arc)
-			continue
+		var st := _s("pane" if broken_bays.has(b) else "ceil")       # (over a hole: nothing you see, and no way out)
 		for i in n_arc:
 			var p0 := arch_pt(float(i) / n_arc, W, rise_k)
 			var p1 := arch_pt(float(i + 1) / n_arc, W, rise_k)
 			var a0 := c + ac * p0.x + Vector3.UP * (spring + p0.y)
 			var a1 := c + ac * p1.x + Vector3.UP * (spring + p1.y)
-			quad(_s("ceil"), a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
+			quad(st, a0 + ax * x0, a1 + ax * x0, a1 + ax * x1, a0 + ax * x1)
 	for b in sections + 1:
 		var x := -L * 0.5 + b * (L / sections)
 		var foot_l := c + ax * x - ac * W * 0.5 + Vector3.UP * spring
@@ -1810,6 +2011,13 @@ func _great(s: Dictionary) -> void:
 				continue
 			var inward := -ac * side
 			_kit("window_tall", Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), wp + inward * 0.05), "none")
+	if heights:
+		var ribs_at := []
+		for k in range(1, nb):
+			ribs_at.append(-nb * bay * 0.5 + k * bay)
+		RuinHeights.hall(self, s, spring, ribs_at, [])
+		RuinHeights.hall_windows(self, s, spring)
+		return
 	_barrel_vault(c, ax, ac, L, W, spring, bay * 0.5, y)
 	_hang_pending[-1].append(true)             # its vault braziers burn big: the hall's middle was black
 
@@ -1898,6 +2106,8 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		var u := split + CHEST_CLEAR + CHEST_HALF
 		if u <= far - 0.8:                      # (a shallow mezzanine has no room for it: no rule there)
 			chest_spots[_group] = at.call(u, float(fc[0]), th)
+			if heights:
+				hearths.append([at.call(u, float(fc[0]), th), at.call(u, float(fc[0]) - 2.2, th), at.call(u, float(fc[0]) + 2.2, th), _group])
 	for f in flights:
 		# (a great hall's stair, as ruined as the hall) a few steps gone from the middle of a
 		# flight: a short jump up from the stone below the gap to the stone above it, and low
@@ -1913,7 +2123,7 @@ func _terrace(c: Vector3, fa: Vector3, split: float, far: float, W: float, th: f
 		var mid: Vector3 = at.call(split - run * 0.5, f[0])
 		nospawn.append([Vector2(mid.x, mid.z), maxf(run, f[1]) * 0.6])
 		_keep.get_or_add(_group, []).append([mid, fa, run * 0.5 + 0.6, float(f[1]) * 0.5 + 0.4])    # (no fallen stone on the stair)
-		for sd: float in [-1.0, 1.0]:                              # torches flanking the stair foot
+		for sd: float in ([] if heights else [-1.0, 1.0]):         # torches flanking the stair foot (the new look's stand on its posts)
 			_torch(at.call(split, f[0] + sd * (f[1] * 0.5 + 0.9)), -fa, 2.0)
 	var n_bal := int(floor(W / 2.0))
 	var gaps := []
@@ -2090,9 +2300,14 @@ func _chasm(s: Dictionary) -> void:
 		_floor_poly(poly, y)
 	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [spring, 0.0]])
 	# the chasm's sides, falling away into the dark
-	for half: float in [-1.0, 1.0]:
+	if mine:
+		for half: float in [-1.0, 1.0]:
+			RuinMine.cliff(self, at.call(half * gh, -hw), at.call(half * gh, hw), at.call(half * gh, hw, -D), at.call(half * gh, -hw, -D), -ax * half)
+			RuinMine.cliff(self, at.call(-gh, half * hw), at.call(gh, half * hw), at.call(gh, half * hw, -D), at.call(-gh, half * hw, -D), -ac * half)
+		RuinMine.blades(self, c, ax, ac, gh, hw)
+	for half: float in ([] if mine else [-1.0, 1.0]):
 		quad_out(_s("wall"), at.call(half * gh, -hw), at.call(half * gh, hw), at.call(half * gh, hw, -D), at.call(half * gh, -hw, -D), at.call(half * (gh + 5.0), 0, -D * 0.5))
-	for sd: float in [-1.0, 1.0]:
+	for sd: float in ([] if mine else [-1.0, 1.0]):
 		quad_out(_s("wall"), at.call(-gh, sd * hw), at.call(gh, sd * hw), at.call(gh, sd * hw, -D), at.call(-gh, sd * hw, -D), at.call(0, sd * (hw + 5.0), -D * 0.5))
 	# the bridge: 4 m spans from lip to lip, each joint on a pier from the deep. The spans
 	# meeting either side are always whole; in a broken bridge some middle spans have
@@ -2157,6 +2372,15 @@ func _chasm(s: Dictionary) -> void:
 				if not on_ledge:
 					_torch(at.call(u, sd * hw), -ac * sd)
 	_void_bands.append([c, ax, gh])
+	if heights:
+		var ribs_at := []
+		var n := maxi(roundi(L / 8.0), 3)
+		for k in range(1, n):
+			ribs_at.append(L * (float(k) / n - 0.5))
+		RuinHeights.hall(self, s, spring, ribs_at, [-gh * 0.55, 0.0, gh * 0.55])
+		RuinHeights.hall_windows(self, s, spring)
+		_void_bands.clear()
+		return
 	_barrel_vault(c, ax, ac, L, W, spring, 4.2, y)
 	_void_bands.clear()
 	# braziers hung low over the chasm: they light the bridge and the chasm's lips (the only
@@ -2200,7 +2424,7 @@ func _chasm_ledges(s: Dictionary, at: Callable, ac: Vector3, gh: float, hw: floa
 	if rng.randf() < CHASM_PATH_BOTH:
 		sides = [-1.0, 1.0]
 	for sd: float in sides:
-		var style := "ledge_stone" if rng.randf() < 0.5 else "ledge_timber"
+		var style := "ledge_stone" if rng.randf() < 0.5 and not mine else "ledge_timber"
 		var halves := []
 		var mid := 0.0
 		for attempt in 400:
@@ -2280,8 +2504,15 @@ func _half_len(plan: Array) -> float:
 
 ## A whole great pier, base to capital (top = the capital's foot, absolute height).
 func _great_pier(at: Vector3, top: float) -> void:
-	_kit("great_pier_base", Transform3D(Basis(), at), "none")
 	var shaft_h := top - at.y - 1.1
+	if mine:
+		RuinMine.crib(self, at, top - at.y, false)
+		shaft_h = 0.0
+	elif works:
+		RuinWorks.pier(self, at, top - at.y, false, 0.0, 2.2)
+		shaft_h = 0.0
+	else:
+		_kit("great_pier_base", Transform3D(Basis(), at), "none")
 	if shaft_h > 0.05:
 		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, shaft_h, 1)), at + Vector3.UP * 1.1), "none")
 	_kit("great_pier_capital", Transform3D(Basis(), Vector3(at.x, top, at.z)), "none")
@@ -2301,10 +2532,16 @@ const GREAT_R := 1.18            # a great pier shaft's half width
 func _fallen_great_pier(p: Vector3, into: Vector3, along: Vector3) -> void:
 	var heap := _wear.randf() < HEAP_CHANCE
 	var stump := _wear.randf_range(1.4, 2.0) if heap else _wear.randf_range(2.0, 4.0)   # shaft left above the base
-	_kit("great_pier_base", Transform3D(Basis(), p), "none")
-	_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, stump, 1)), p + Vector3.UP * 1.1), "none")
 	var brk: String = ["great_pier_broken_a", "great_pier_broken_b", "great_pier_broken_c"][_wear.randi() % 3]
-	_kit(brk, Transform3D(Basis(Vector3.UP, _wear.randf() * TAU), p + Vector3.UP * (1.1 + stump)), "none")
+	var turned := _wear.randf() * TAU
+	if mine:
+		RuinMine.crib(self, p, 2.2 + stump, true)
+	elif works:
+		RuinWorks.pier(self, p, 2.2 + stump, true, turned, 2.2)
+	else:
+		_kit("great_pier_base", Transform3D(Basis(), p), "none")
+		_kit("great_pier_shaft", Transform3D(Basis().scaled(Vector3(1, stump, 1)), p + Vector3.UP * 1.1), "none")
+		_kit(brk, Transform3D(Basis(Vector3.UP, turned), p + Vector3.UP * (1.1 + stump)), "none")
 	var h := 1.1 + stump + 1.1                          # (what you stand on: below the break's slanting crown)
 	_claim(p, 1.6)
 	fog_blockers.append([Vector2(p.x, p.z), 1.0])
@@ -2429,6 +2666,8 @@ func _straight_flight(foot: Vector3, up: Vector3, right: Vector3, width: float, 
 				_kit("stair_rail", Transform3D(Basis(right, Vector3.UP, -up), foot + up * (k * run) + x + Vector3.UP * ((k + 1) * rise)))
 				_claim(foot + up * (k * run) + x, 0.6)
 			_kit("stair_newel", Transform3D(Basis(right, Vector3.UP, -up), foot + x))
+			if heights:
+				post_fires.append([foot + x + Vector3.UP * _mesh("stair_newel").get_aabb().end.y, _group])
 			_claim(foot + x, 0.7)
 
 
@@ -2466,6 +2705,7 @@ func _rotunda(s: Dictionary) -> void:
 	var hole := 0.0
 	var rings := 8
 	var dome_h := R * 0.55
+	var dome := []
 	var prev := []
 	for ri in rings + 1:
 		var t := float(ri) / rings
@@ -2475,15 +2715,22 @@ func _rotunda(s: Dictionary) -> void:
 		for k in poly.size():
 			var dir := (poly[k] - Vector2(c.x, c.z)).normalized()
 			ring.append(Vector3(c.x + dir.x * rr, y + hh, c.z + dir.y * rr))
-		if ri > 0:
+		dome.append(ring)
+		if ri > 0 and not heights:
 			for k in ring.size():
 				var j := (k + 1) % ring.size()
 				quad(_s("ceil"), prev[k], prev[j], ring[j], ring[k])
 		prev = ring
-	if true:                                 # a dome is always beyond the column torches' reach
-		braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5), _group])
+	if heights:
+		_later.append(RuinHeights.dome.bind(self, s, dome, 2))
+		RuinHeights.round_windows(self, s, 0.0, spring)
+	# a dome is always beyond the column torches' reach
+	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5) if not heights else spring + dome_h - 7.5, _group])
 	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
 	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
+	if mine:                                                         # (or what they dug all this for)
+		RuinMine.prize(self, c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5))
+		return
 	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
 
 
@@ -2521,11 +2768,12 @@ func _pit(s: Dictionary, si: int) -> void:
 	var R: float = s.r
 	var poly: PackedVector2Array = s.poly
 	var n := poly.size()
-	var spring := depth + DOOR_H + 2.5
+	var spring := depth + DOOR_H + (2.5 if not heights else 8.0)
 	_floor_poly(poly, y)
 	_walls(s, [[0.0, 0.0], [depth, 0.0], [depth + DOOR_H, 0.0], [spring, 0.0]])
 	# a low dome, as the rotunda's
 	var dome_h := R * 0.5
+	var dome := []
 	var prev := []
 	for ri in 9:
 		var t := ri / 8.0
@@ -2535,10 +2783,14 @@ func _pit(s: Dictionary, si: int) -> void:
 		for k in n:
 			var dir := (poly[k] - Vector2(c.x, c.z)).normalized()
 			ring.append(Vector3(c.x + dir.x * rr, y + hh, c.z + dir.y * rr))
-		if ri > 0:
+		dome.append(ring)
+		if ri > 0 and not heights:
 			for k in ring.size():
 				quad(_s("ceil"), prev[k], prev[(k + 1) % n], ring[(k + 1) % n], ring[k])
 		prev = ring
+	if heights:
+		_later.append(RuinHeights.dome.bind(self, s, dome, 2))
+		RuinHeights.round_windows(self, s, depth, spring)
 	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), spring + dome_h - depth - 1.5, _group])   # hung down into the pit
 	# the wall's faces: face k runs from corner k to k + 1
 	var face := func(k: int) -> Array:                         # [middle xz, along, inward]
@@ -2682,7 +2934,19 @@ func _cavern(s: Dictionary) -> void:
 	_floor_poly(s.poly, y)
 	var top := _rock_walls(s, H * 0.85)
 	var apex := c + Vector3.UP * (H + rng.randf_range(0.5, 2.0))
-	for k in top.size():
+	if heights:
+		var even := []                                                       # the walls' top without its jags, or they run up the roof as pleats
+		for k in top.size():
+			var sum := Vector3.ZERO
+			for j in range(-5, 6):
+				sum += top[posmod(k + j, top.size())]
+			even.append(sum / 11.0)
+		var rings := []
+		for t: float in [0.0, 0.2, 0.42, 0.7, 1.0]:                          # (a little rounder than the plain cone)
+			rings.append(range(top.size()).map(func(k: int) -> Vector3:
+				return (top[k] as Vector3).lerp(even[k], minf(t * 3.0, 1.0)).lerp(apex, t) + Vector3.UP * sin(t * PI) * 0.7))
+		_later.append(RuinHeights.dome.bind(self, s, rings, 0, true))
+	for k in top.size() if not heights else 0:
 		var j := (k + 1) % top.size()
 		tri_toward(_s("rock"), top[k], top[j], apex, c + Vector3.UP)        # the rock roof, facing down into the cave
 	if apex.y - y >= 7.0:                    # cave torches sit round the walls, far from the roof's middle
@@ -2828,6 +3092,8 @@ func _rock_collar(p: Vector3, col_r: float) -> void:
 ## heaped round their feet. False if there's no clear line for it.
 func _buried_arcade(c: Vector3, R: float, dir: Vector3) -> bool:
 	var spring: float = _wear.randf_range([0.0, 1.0, 0.4, -0.5][_ruin], [0.0, 1.8, 1.4, 0.6][_ruin])
+	if mine:
+		spring = 3.4                                           # (a row of props still holding up nothing: tall enough to fight under)
 	var side := dir.cross(Vector3.UP)
 	for tries in 8:
 		var mid := c + side * R * 0.2
@@ -2845,8 +3111,9 @@ func _buried_arcade(c: Vector3, R: float, dir: Vector3) -> bool:
 		if ok:
 			var yaw := atan2(-dir.z, dir.x)
 			for p: Vector3 in cols:
-				_pillar("column", p + Vector3.DOWN * (3.2 - spring), 3.2, false, yaw)
-				_rock_collar(p, 0.5)
+				_pillar("column", p + Vector3.DOWN * maxf(3.2 - spring, 0.0), maxf(spring, 3.2), false, yaw)
+				if not mine:
+					_rock_collar(p, 0.5)
 			for i in 2:
 				var m: Vector3 = (cols[i] + cols[i + 1]) * 0.5
 				_kit("arch_arcade", Transform3D(Basis(dir, Vector3.UP, dir.cross(Vector3.UP)), m + Vector3.UP * spring))
@@ -2934,7 +3201,7 @@ func _rock_walls(s: Dictionary, top_h: float) -> Array:
 				for e in [al - RuinGraph.DOOR_W * 0.5, al + RuinGraph.DOOR_W * 0.5]:
 					if e > 0.05 and e < len - 0.05:
 						cuts.append(e)
-		var n := maxi(int(ceil(len / 0.6)), 1)
+		var n := maxi(int(ceil(len / (1.35 if mine else 0.6))), 1)          # (hewn in bigger facets)
 		for m in n:
 			cuts.append(len * m / n)
 		cuts.sort()
@@ -2952,20 +3219,30 @@ func _rock_walls(s: Dictionary, top_h: float) -> Array:
 	if rows[rows.size() - 1] < top_h - 0.01:
 		rows.append(top_h)
 	var grid := []
+	_rock_most = []
 	var flat := []           # per column: inside a doorway opening (for cutting)
 	for p: Vector2 in pts:
 		var inward := (c - p).normalized()
 		var col := []
+		var least := -INF                          # (the mine's rougher rock never steps back as it rises, nor leans in fast, or you could mantle onto a shelf and through it)
+		var last_v := 0.0
 		for v: float in rows:
 			var calm := clampf((_frame_dist(s, p, v) - ROCK_BAND) / ROCK_EASE, 0.0, 1.0)
 			calm = calm * calm * (3.0 - 2.0 * calm)
 			var f := v / top_h
 			var lean := 3.6 * pow(f, 1.5)                                       # the walls close in overhead
 			var wpos := Vector3(p.x, y0 + v, p.y)
-			var rough := noise.get_noise_3dv(wpos) * 1.6 + noise.get_noise_3dv(wpos * 2.7) * 0.5
+			var rough := _roughness(wpos)
 			if v < 0.6:
 				rough = absf(rough) * 0.5                                       # meet the floor: only bulge inward
-			var q := p + inward * (lean + rough) * calm
+			var inset := (lean + rough) * calm
+			if mine and v < 6.5:
+				inset = maxf(minf(inset, least + (v - last_v) * 0.45) if is_finite(least) else inset, least)
+				least = inset
+				last_v = v
+				if v <= 3.0:
+					_rock_most.append([p, inset])
+			var q := p + inward * inset
 			col.append(Vector3(q.x, y0 + v, q.y))
 		grid.append(col)
 	var np := pts.size()
@@ -2977,7 +3254,10 @@ func _rock_walls(s: Dictionary, top_h: float) -> Array:
 		for r in rows.size() - 1:
 			if in_door and rows[r + 1] <= DOOR_H + 0.001:
 				continue
-			quad(st, grid[k][r], grid[j][r], grid[j][r + 1], grid[k][r + 1])
+			if mine:
+				RuinMine.facets(st, grid[k][r], grid[j][r], grid[j][r + 1], grid[k][r + 1], Vector3(c.x, y0 + rows[r], c.y), (k + r) % 2 == 0)
+			else:
+				quad(st, grid[k][r], grid[j][r], grid[j][r + 1], grid[k][r + 1])
 	var top := []
 	for col in grid:
 		top.append(col[col.size() - 1])
@@ -2985,17 +3265,28 @@ func _rock_walls(s: Dictionary, top_h: float) -> Array:
 
 
 var _rock_noise: FastNoiseLite
+var _rock_most := []                           # (the mine) [a point on the outline, how far in the rock comes over it]
 var _rock_top := 1.0
+
+
+func _roughness(p: Vector3) -> float:
+	return _rock_noise.get_noise_3dv(p) * 1.6 + _rock_noise.get_noise_3dv(p * 2.7) * (0.5 if not mine else 0.3) + (_rock_noise.get_noise_3dv(p * 5.3) * 1.3 if mine else 0.0)
 
 
 ## How far in from the outline point p the cavern's rock wall stands at height v (the same
 ## lean and noise _rock_walls built it with).
 func _rock_inset(s: Dictionary, p: Vector2, v: float) -> float:
+	if mine:                                   # (the furthest its rougher rock comes in round there, up to 3 m)
+		var most := 0.0
+		for q: Array in _rock_most:
+			if p.distance_squared_to(q[0]) < 4.0:
+				most = maxf(most, q[1])
+		return most
 	var calm := clampf((_frame_dist(s, p, v) - ROCK_BAND) / ROCK_EASE, 0.0, 1.0)
 	calm = calm * calm * (3.0 - 2.0 * calm)
 	var lean := 3.6 * pow(clampf(v / _rock_top, 0.0, 1.0), 1.5)
 	var wpos := Vector3(p.x, float(s.center.y) + v, p.y)
-	var rough := _rock_noise.get_noise_3dv(wpos) * 1.6 + _rock_noise.get_noise_3dv(wpos * 2.7) * 0.5
+	var rough := _roughness(wpos)
 	if v < 0.6:
 		rough = absf(rough) * 0.5
 	return (lean + rough) * calm
@@ -3034,8 +3325,10 @@ func _chamber(s: Dictionary) -> void:
 	var y: float = s.center.y
 	var H: float = s.height
 	_floor_poly(s.poly, y)
-	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H, 0.0]])
-	var idx := Geometry2D.triangulate_polygon(s.poly)
+	_walls(s, [[0.0, 0.0], [DOOR_H, 0.0], [H + 0.7, 0.0]])       # (on past its ceiling: a hallway's vault is higher, and showed a gap)
+	var idx := Geometry2D.triangulate_polygon(s.poly) if not mine else PackedInt32Array()
+	if mine:
+		RuinMine.lid(self, s.poly, y + H)
 	for k in range(0, idx.size(), 3):
 		var a: Vector2 = s.poly[idx[k]]
 		var b: Vector2 = s.poly[idx[k + 1]]
@@ -3067,6 +3360,7 @@ func _hall(l: Dictionary) -> void:
 	var walked := 0.0
 	var next_torch := rng.randf_range(4.0, 7.0)
 	var torch_side := 1.0
+	var next_set := 1.6 if mine else 0.5                    # (the mine: how far along its next timber set stands; the waterworks: its next ring of stones)
 	# the doorways at either end: the hallway starts and ends square to them, so its floor and
 	# walls meet the room's edge exactly (no wedge-shaped gap where the hallway curves away)
 	var end_n := [Vector3.ZERO, Vector3.ZERO]
@@ -3138,7 +3432,7 @@ func _hall(l: Dictionary) -> void:
 		var r: Vector3 = rights[i]
 		var hw_l: float = hws_l[i]
 		var hw_r: float = hws_r[i]
-		var cur := {"fl": p - r * hw_l, "fr": p + r * hw_r,
+		var cur := {"p": p, "fl": p - r * hw_l, "fr": p + r * hw_r,
 			"wl": p - r * hw_l + Vector3.UP * HALL_SPRING, "wr": p + r * hw_r + Vector3.UP * HALL_SPRING, "arc": []}
 		for k in n_arc + 1:
 			var a := arch_pt(float(k) / n_arc, RuinGraph.HALL_W, 0.6)
@@ -3149,21 +3443,72 @@ func _hall(l: Dictionary) -> void:
 			var run := Vector2(p.x - prev.p.x, p.z - prev.p.z).length()
 			quad(_ramp, prev.fl, prev.fr, cur.fr, cur.fl)                  # what you walk on
 			quad(_s("floor"), prev.fl, prev.fr, cur.fr, cur.fl)            # (under the kit steps on a flight: no gap can open beside them)
-			quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
-			quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
-			for k in n_arc:
-				quad(_s("ceil"), prev.arc[k], prev.arc[k + 1], cur.arc[k + 1], cur.arc[k])
+			if mine:
+				cur.ring = RuinMine.ring(self, cur, r, smoothstep(0.0, 1.6, minf(from_start[i], along - from_start[i])))
+				RuinMine.tunnel(self, prev.ring, cur.ring, i)
+			elif works:
+				cur.ring = RuinWorks.ring(cur, r, smoothstep(0.0, 1.6, minf(from_start[i], along - from_start[i])))
+				for k in cur.ring.size() - 1:
+					quad(_s("wall"), prev.ring[k], cur.ring[k], cur.ring[k + 1], prev.ring[k + 1])
+			else:
+				quad(_s("wall"), prev.fl + Vector3.DOWN * 0.6, cur.fl + Vector3.DOWN * 0.6, cur.wl, prev.wl)
+				quad(_s("wall"), prev.fr + Vector3.DOWN * 0.6, prev.wr, cur.wr, cur.fr + Vector3.DOWN * 0.6)
+				for k in n_arc:
+					quad(_s("ceil"), prev.arc[k], prev.arc[k + 1], cur.arc[k + 1], cur.arc[k])
 			walked += Vector3(p - prev.p).length()
 			if walked > next_torch and i < path.size() - 2:
 				_torch(p + r * torch_side * hw, -r * torch_side, 2.2)            # on the hallway wall
 				torch_side = -torch_side
 				next_torch = walked + rng.randf_range(8.0, 11.0)
-			if i % 5 == 0:
+			if mine:
+				if walked > next_set and along - from_start[i] > 1.4:
+					next_set = walked + 3.6
+					RuinMine.hall_set(self, p, r, hw_l, hw_r)
+			elif works:
+				if walked > next_set and along - from_start[i] > 0.5:
+					next_set = walked + 1.12
+					var rib := int(walked / 1.12) % 4 == 0
+					RuinWorks.line(RuinWorks.hand(self), cur.ring, r.cross(Vector3.UP), 1.6 if not rib else 1.2, 0.24 if rib else 0.08)
+			elif i % 5 == 0:
 				arch_band(_s("rib"), cur.wl, cur.wr, 0.5, -0.22, 0.6, n_arc)     # transverse ribs
-		cur.p = p
+		if i == 0 and mine:
+			cur.ring = RuinMine.ring(self, cur, r, 0.0)
+		elif i == 0 and works:
+			cur.ring = RuinWorks.ring(cur, r, 0.0)
+		if i == 0 or i == path.size() - 1:
+			_hall_end(cur, rights[i], rights[i].cross(Vector3.UP) * (-1.0 if i == 0 else 1.0))
 		prev = cur
 	for f in l.get("flights", []):
 		_flight_in_hall(path, f, RuinGraph.HALL_W + 0.3)
+
+
+## The wall a hallway ends in, round the doorway's frame: a hallway is wider and higher than the door, and a small room's walls
+## turn away beside it, so you saw out past them (Drayton, Dec 24 2026: "weird generation sometimes"). cut: the hallway's section
+## there; inward: into the hallway, so this stands just off the room's own wall.
+func _hall_end(cut: Dictionary, right: Vector3, inward: Vector3) -> void:
+	var st := _s("wall")
+	var p: Vector3 = cut.p + inward * 0.05
+	var at := []                                         # [across, bottom, top] over the end, left to right
+	var arc: Array = cut.arc
+	var us := [-RuinGraph.DOOR_W * 0.5 - 0.001, -RuinGraph.DOOR_W * 0.5, RuinGraph.DOOR_W * 0.5, RuinGraph.DOOR_W * 0.5 + 0.001]
+	for q: Vector3 in arc:
+		us.append((q - cut.p).dot(right))
+	for k in range(1, ARCH_CUTS):
+		us.append(RuinGraph.DOOR_W * (float(k) / ARCH_CUTS - 0.5))
+	us.sort()
+	for u: float in us:
+		var top := HALL_SPRING
+		for k in arc.size() - 1:
+			var a: float = (arc[k] - cut.p).dot(right)
+			var e: float = (arc[k + 1] - cut.p).dot(right)
+			if u >= a and u <= e and e > a:
+				top = lerpf(arc[k].y, arc[k + 1].y, (u - a) / (e - a)) - cut.p.y
+		at.append([u, (RuinMine.DOOR_TOP if mine else door_arch_y(u) + 0.08) if absf(u) <= RuinGraph.DOOR_W * 0.5 else -0.6, top + 0.05])
+	for k in at.size() - 1:
+		var a: Array = at[k]
+		var e: Array = at[k + 1]
+		if e[0] - a[0] > 0.002:
+			quad(st, p + right * a[0] + Vector3.UP * a[1], p + right * e[0] + Vector3.UP * e[1], p + right * e[0] + Vector3.UP * e[2], p + right * a[0] + Vector3.UP * a[2])
 
 
 ## Slide a point along a doorway's normal (n, pointing out of the room) onto the room's

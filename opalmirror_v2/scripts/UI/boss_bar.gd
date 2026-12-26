@@ -121,7 +121,7 @@ func _draw_marks(y: int) -> void:
 			_draw_eye(Vector2(x, y), k, boss.boss_mark_color)
 			continue
 		draw_rect(Rect2(x, y, pw, 4), Color(0, 0, 0, 0.8))
-		draw_rect(Rect2(x + 1, y + 1, pw - 2, 2), boss.boss_mark_color.darkened(0.65))
+		draw_rect(Rect2(x + 1, y + 1, pw - 2, 2), Color.WHITE if i == boss.boss_mark_hot else boss.boss_mark_color.darkened(0.65))
 		draw_rect(Rect2(x + 1, y + 1, roundf((pw - 2) * k), 2), boss.boss_mark_color)
 
 

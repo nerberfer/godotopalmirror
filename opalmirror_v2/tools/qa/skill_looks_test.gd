@@ -57,8 +57,12 @@ func _process(_d: float) -> bool:
 		p._dash_dir = Vector3.FORWARD
 		var home: Vector3 = p.global_position
 		p.global_position = _toads[0].global_position + Vector3.UP * 0.5
+		var built: int = _toads[0].looks._meshes.size()
 		p.skill_fx._phase()
 		p.global_position = home
+		var blur: Array = _toads[0].looks._blur
+		_ok(_toads[0].looks._meshes.size() == built, "Phantom builds no meshes mid-dash, whatever pose the enemy is in (each rebuild froze the game)")
+		_ok(blur.all(func(b): return b[2].size() == blur[0][2].size()), "and never copies its own copies")
 		p._dash_t = 0.0
 		p._phantom = false
 		game.dev_perks = {}
@@ -121,7 +125,7 @@ func _perks() -> void:
 			if f.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f])
 	var T: Script = game.tree.get_script()
-	var all: Array = T.ENCORE_NOTABLES + [T.ENCORE_KEY] + T.FUSIONS.values()
+	var all: Array = T.COMBO_NOTABLES + [T.COMBO_KEY] + T.FUSIONS.values()
 	for group in [T.STATUS, T.MOVES, T.CLASSES]:
 		for k in group:
 			all += group[k].notables + group[k].keys

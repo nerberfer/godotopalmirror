@@ -34,7 +34,7 @@ const PIXEL_SCALE := 2           # pixels per HUD pixel it is drawn at: the worl
 const MAX_SCREEN := 0.42         # never longer than this fraction of the screen height (point blank)
 
 ## Length in metres: SIZE_MIN at x1, SIZE_MAX at SIZE_TOP, a little more past it.
-## Drayton, Dec 15 2026: scale up slowly, so colour and size take long strings and Encore to climb
+## Drayton, Dec 15 2026: scale up slowly, so colour and size take long strings to climb
 ## (the multiplier gains ~0.1 a link: gold ~x2.8 is about 18 links, opal x3.6 about 26).
 const SIZE_MIN := 0.5
 const SIZE_MAX := 1.3

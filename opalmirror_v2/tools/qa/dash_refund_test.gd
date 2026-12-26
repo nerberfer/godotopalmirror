@@ -36,6 +36,7 @@ func _dash() -> float:
 	p.melee._last_move = ""
 	p.health_component.clear_invuln()
 	p.stamina = 2.0
+	p._calm = -99.0                                  # (as in a fight: no regen between fights to add to it)
 	Input.action_press("sprint")
 	await _frames(3)
 	Input.action_release("sprint")

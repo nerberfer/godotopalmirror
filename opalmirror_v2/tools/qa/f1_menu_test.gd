@@ -95,6 +95,8 @@ func _process(_d: float) -> bool:
 			_check(_game.floor_hurt, "the opal chest can be lost")
 			m._opal.button_pressed = true
 			_check(not _game.floor_hurt, "and restored")
+			_check(get_first_node_in_group("Dungeon").ruin_builder.heights, "a floor has the new look")
+			_check(_button(m._pages["Player"], "New") == null and _button(m._pages["Player"], "Old") == null, "no look switch")
 			print("PASS" if _fails == 0 else "%d FAILED" % _fails)
 			quit(1 if _fails else 0)
 			return true

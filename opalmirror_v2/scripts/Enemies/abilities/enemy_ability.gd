@@ -33,10 +33,10 @@ const BREAKER_COLOR := Color(1.0, 0.2, 0.14)
 var alone := false
 
 ## Wind-up tiers (Drayton, Dec 12 2026): fixed, not scaled to the weapon, chosen against every
-## weapon's beat (0.85-1.3 s) and the counter.
+## weapon's beat (MeleeCombo.beat_time: 0.88-1.16 s) and the counter.
 const WIND_QUICK := 0.9          # ~one sickle beat: cheap pack attacks only (scarab dive)
 const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you're in, then dodge
-const WIND_HEAVY := 2.0          # 1.5 mace beats: big hits and breakers
+const WIND_HEAVY := 1.75         # 1.5 mace beats: big hits and breakers (2.0 until the weapons sped up, Dec 24 2026)
 const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
 const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
 ## State to return to afterwards.

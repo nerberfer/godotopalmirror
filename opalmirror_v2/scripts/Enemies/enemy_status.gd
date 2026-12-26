@@ -442,7 +442,7 @@ func _thread() -> void:
 ## White Heat: your streak is up, so its fire deals double and burns white.
 func white_hot() -> bool:
 	var p := e.player
-	return Game.perk("white_heat") and p != null and is_instance_valid(p) and p.melee.live_streak() >= STREAK_HOT
+	return Game.perk("white_heat") and p != null and is_instance_valid(p) and p.melee.live_count() >= STREAK_HOT
 
 
 ## What its burn deals over `time` s: the burn amplifier, White Heat while your streak is up, Boiling Blood.
@@ -573,7 +573,7 @@ func say(id: String, again: float = SAY_CD) -> void:
 ## Firestorm (a burning source passes its burn), Lightning Rod and Blood Circuit. Then, if `dst` is charged, the arc jumps on to the nearest
 ## other charged enemy within ARC_RANGE (+ the arc-reach amplifier) that this chain hasn't hit.
 ## `hit` counts the chain's hits per enemy (Storm: twice). Conductor: the root arc may also jump to
-## uncharged enemies, 1 jump for every 3 links of the streak. Shock damage % applies to each hit.
+## uncharged enemies, 1 jump for every 3 combo. Shock damage % applies to each hit.
 static var _extra_jumps := 0
 static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, col: Color = C_CHARGE, depth: int = 0) -> void:
 	var passes := STORM_PASSES if prop("storm") else 1
@@ -582,7 +582,7 @@ static func arc(src: Enemy, dst: Enemy, dmg: float, p: Player, hit: Dictionary, 
 	if depth == 0:
 		_extra_jumps = 0
 		if prop("conductor") and p != null and is_instance_valid(p) and p.melee != null:
-			_extra_jumps = int(p.melee.streak / 3)
+			_extra_jumps = p.melee.live_count() / 3
 		if Game.perk("spark_gap"):
 			_extra_jumps += 1
 	hit[dst] = int(hit.get(dst, 0)) + 1

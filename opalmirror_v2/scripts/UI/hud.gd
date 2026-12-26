@@ -104,6 +104,14 @@ var _chest_screen: ChestScreen
 const SymbolScreen := preload("res://scripts/UI/symbol_screen.gd")
 var _symbol_screen: SymbolScreen  # the last floor's chest: your path's symbol
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+const PracticeScreen := preload("res://scripts/UI/practice_screen.gd")
+const LessonScreen := preload("res://scripts/UI/lesson_screen.gd")
+const PracticeAsk := preload("res://scripts/UI/practice_ask.gd")
+const ClassScreen := preload("res://scripts/UI/class_screen.gd")
+var _practice_screen: PracticeScreen
+var _lesson_screen: LessonScreen
+var _practice_ask: PracticeAsk   # the hub's mirror, before you ever practiced
+var _class_screen: ClassScreen    # the hub's mirror
 var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
@@ -120,10 +128,6 @@ var _combo_pop_tw: Tween
 var _str_hits := 0
 var _str_mult := 1.0
 var _str_flawless := 0
-var _last_double := false         # the last Encore loop was a Full Circle
-var _circle_pop: Label
-var _circle_tw: Tween
-var _str_encores := 0
 
 
 ## The low-health edge glow's pulse, and the gold flash of the XP ring as a level is banked (once: Drayton,
@@ -194,7 +198,25 @@ func _ready() -> void:
 	_run_log.visibility_changed.connect(func():
 		if Game.hub and not _run_log.visible and _menu_open and not _pause_panel.visible:
 			_close_pause())
-	if Game.sandbox or Game.dev_run:                 # developer runs (main menu dev tool, any floor) get the F1 menu too
+	if Game.hub:
+		_class_screen = ClassScreen.new()
+		add_child(_class_screen)
+		_class_screen.visibility_changed.connect(func():
+			if not _class_screen.visible and _menu_open:
+				_close_pause())
+		_practice_ask = PracticeAsk.new()
+		add_child(_practice_ask)
+		_practice_ask.closed.connect(_close_pause)
+		_practice_ask.anyway.connect(_class_screen.open)
+	if not Game.practice.is_empty():
+		_practice_screen = PracticeScreen.new()
+		_lesson_screen = LessonScreen.new()
+		for page: CanvasLayer in [_practice_screen, _lesson_screen]:
+			add_child(page)
+			page.visibility_changed.connect(func():
+				if not page.visible and _menu_open and not _pause_panel.visible and not _death_panel.visible:
+					_close_pause())
+	elif Game.sandbox or Game.dev_run:               # developer runs (main menu dev tool, any floor) get the F1 menu too
 		_sandbox_ui = SandboxUI.new()
 		add_child(_sandbox_ui)
 		_sandbox_ui.closed.connect(func(): _menu_open = false)
@@ -352,6 +374,36 @@ func set_course(secs: float, best: float) -> void:
 	_floor_bar.course = secs
 	_floor_bar.course_best = best
 	_floor_bar.refresh()
+
+
+## The practice arena's stations; from the pause and end screens they open on top of them.
+func show_practice() -> void:
+	_open_page(_practice_screen.open)
+
+
+## With `lesson` picked, or the one that is next.
+func show_lessons(lesson: String = "") -> void:
+	_open_page(_lesson_screen.open.bind(lesson))
+
+
+func _open_page(open: Callable) -> void:
+	_menu_open = true
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	open.call()
+
+
+## The hub's mirror.
+func show_classes() -> void:
+	if _menu_open:
+		return
+	_menu_open = true
+	get_tree().paused = true
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if PracticeAsk.due():
+		_practice_ask.open()
+	else:
+		_class_screen.open()
 
 
 ## The hub's book.
@@ -808,22 +860,13 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
-	# "ENCORE xN", popped just above the reticle when a loop begins
-	_encore_pop = _label("", Game.FONT_BODY, C_ENCORE)
-	_encore_pop.custom_minimum_size = Vector2(120, 0)
-	_place(_encore_pop, Vector2(0.5, 0.5), Vector2(10, -4))
-	_encore_pop.modulate.a = 0.0
-	root.add_child(_encore_pop)
-	_ignore_mouse(_encore_pop)
-	# "Full Circle!": under the reticle, big, punched in (an Encore loop that used all three moves)
-	_circle_pop = _label("Full Circle!", Game.FONT_TITLE, C_ENCORE)
-	_circle_pop.custom_minimum_size = Vector2(160, 0)
-	_circle_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_circle_pop, Vector2(0.5, 0.5), Vector2(-80, 16))
-	_circle_pop.pivot_offset = Vector2(80, 8)
-	_circle_pop.modulate.a = 0.0
-	root.add_child(_circle_pop)
-	_ignore_mouse(_circle_pop)
+	# "5 combo!", popped just above the reticle at a milestone
+	_mile_pop = _label("", Game.FONT_BODY, C_MILE)
+	_mile_pop.custom_minimum_size = Vector2(120, 0)
+	_place(_mile_pop, Vector2(0.5, 0.5), Vector2(10, -4))
+	_mile_pop.modulate.a = 0.0
+	root.add_child(_mile_pop)
+	_ignore_mouse(_mile_pop)
 	# the per-hit popup just below and right of the reticle
 	_combo_pop = _label("", Game.FONT_SMALL, C_STYLE_DIM)
 	_combo_pop.custom_minimum_size = Vector2(120, 0)
@@ -862,7 +905,6 @@ func _update_style(delta: float) -> void:
 	sp.hits = _str_hits                              # the last string's own numbers
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
-	sp.encores = _str_encores
 	sp.score = _str_score
 	sp.queue_redraw()
 
@@ -934,7 +976,6 @@ func _flush_string() -> void:
 	_str_hits = 0
 	_str_mult = 1.0
 	_str_flawless = 0
-	_str_encores = 0
 	if _combo_list:
 		_combo_list.clear_rows()
 
@@ -954,15 +995,14 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		if _arcs:
 			_arcs.flawless_burst()                   # a gold diamond out from the crosshair
 	var special := not tags.is_empty()
-	# a special reads as two links: the movement that set it up, then the attack it fired
-	if "Encore" in tags:                             # (the count comes from encore(): a double adds two)
-		_combo_list.add_row(("Encore x%d  Full Circle" if _last_double else "Encore x%d") % _str_encores, true, false, false, true)
+	# a counter reads as two links, the dodge or block that set it up, then the attack it fired; so does a grapple.
+	# A move that dodged nothing isn't a link (MeleeCombo._earned): its strike is one opal row
 	var moved: Array = tags.filter(func(t): return t in ["Dash", "Jump", "Slide", "Grapple", "Blink", "Ward"])
 	if counter != "":
 		# a counter: the dodge (or perfect block) that set it up, then the attack, both in the counter colour
 		_combo_list.add_row(COUNTER_NAMES.get(counter, "Counter"), true, false, true, false, 1, true)
-	elif not moved.is_empty():
-		_combo_list.add_row(moved[0], true, false, true)
+	elif "Grapple" in moved:
+		_combo_list.add_row("Grapple", true, false, true)
 	_combo_list.add_row(move + ("  Counter" if counter != "" else "") + ("  Charged" if "Charged" in tags else ""),
 			special, finisher, false, false, grade, counter != "")
 	var text := "Combo x%d" % count
@@ -989,36 +1029,28 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
 
 
-## An Encore loop began: "Encore xN" pops beside the reticle like the hit text (just above it,
-## a size bigger, Encore's colour), the crosshair ripples pink and the screen edges flash it.
-const C_ENCORE := Color(1.0, 0.7, 0.86)
-var _encore_pop: Label
-var _encore_tw: Tween
-func encore(n: int, double: bool = false) -> void:
-	_str_encores = n
-	_last_double = double
-	if _encore_pop == null:
+## The combo reached a milestone: "5 combo!" pops beside the reticle like the hit text (just above it, a size
+## bigger, in pink) with a chime and a burst out of the crosshair, and joins the list. `nth`: how many this combo has reached.
+const C_MILE := Color(1.0, 0.7, 0.86)
+var _mile_pop: Label
+var _mile_tw: Tween
+func milestone(n: int, nth: int = 1) -> void:
+	if _combo_list:
+		_combo_list.add_row("%d combo" % n, true, false, false, true)
+	if _mile_pop == null:
 		return
-	_encore_pop.text = "Encore x%d" % n
-	if double and _circle_pop:                     # Full Circle: punched in under the reticle
-		if _circle_tw:
-			_circle_tw.kill()
-		_circle_pop.modulate.a = 1.0
-		_circle_pop.scale = Vector2.ONE * 1.6
-		_circle_tw = create_tween().set_parallel(true)
-		_circle_tw.tween_property(_circle_pop, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_circle_tw.tween_property(_circle_pop, "modulate:a", 0.0, 0.5).set_delay(0.9)
-		Sfx.play("perfect_block", -2.0, 1.25)
-	if _encore_tw:
-		_encore_tw.kill()
-	_encore_pop.modulate.a = 1.0
-	_encore_pop.offset_top = -4.0
-	_encore_pop.offset_bottom = -4.0
-	_encore_tw = create_tween().set_parallel(true)
-	_encore_tw.tween_property(_encore_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
-	_encore_tw.tween_property(_encore_pop, "offset_top", -8.0, 1.1)
+	_mile_pop.text = "%d combo!" % n
+	Sfx.play("perfect_block", -2.0, 1.25)
+	if _mile_tw:
+		_mile_tw.kill()
+	_mile_pop.modulate.a = 1.0
+	_mile_pop.offset_top = -4.0
+	_mile_pop.offset_bottom = -4.0
+	_mile_tw = create_tween().set_parallel(true)
+	_mile_tw.tween_property(_mile_pop, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	_mile_tw.tween_property(_mile_pop, "offset_top", -8.0, 1.1)
 	if _arcs:
-		_arcs.encore_burst(double)                 # out from the centre (the edge flash read as a hit)
+		_arcs.milestone_burst(nth % 2 == 0)               # out from the centre (the edge flash read as a hit)
 
 
 ## A combo step started on the beat (streak > 0): the crosshair ring ripples out.
@@ -1113,6 +1145,9 @@ func _build_menus() -> void:
 	_death_panel.list.add("Return to the Hub", Game.go_hub)
 	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
+	if not Game.practice.is_empty():
+		_death_panel.list.add("Choose Another Fight", show_practice)
+		_death_panel.list.add("Lessons", show_lessons)
 	_death_panel.list.add("Quit", func(): get_tree().quit())
 
 	_pause_panel = PauseScreen.new()
@@ -1120,7 +1155,14 @@ func _build_menus() -> void:
 	_settings = SettingsPanel.new()
 	add_child(_settings)
 	_pause_panel.list.add("Resume", _close_pause)
-	if not Game.hub:
+	if not Game.practice.is_empty():
+		if Game.practice.foe != "":
+			_pause_panel.list.add("Restart Lesson" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
+		_pause_panel.list.add("Lessons", show_lessons)
+		_pause_panel.list.add("Choose a Fight", show_practice)
+		if Game.island:
+			_pause_panel.list.add("Return to the Arena", Game.practice_leave)
+	elif not Game.hub:
 		_pause_panel.list.add("Restart Run", Game.restart_run)
 	var settings_btn := _pause_panel.list.add("Settings", _settings.open)
 	if Game.hub:

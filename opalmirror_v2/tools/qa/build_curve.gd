@@ -106,7 +106,7 @@ func _build(fl: int, strong: bool) -> String:
 		plan += [[t.clusters[want[0]][-1]], [t.clusters[want[1]][-1]], [fusion], t.clusters[want[0]], t.clusters[want[1]], moves[0], cls, moves[1]]
 	else:
 		plan += [cls, moves[0], moves[1]]
-	plan += [t.clusters.encore, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
+	plan += [t.clusters.combo, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
 	for group: Array in plan:
 		RB.learn(group)
 	game.floor_num = 1

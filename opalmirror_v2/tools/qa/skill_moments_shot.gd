@@ -3,11 +3,11 @@ extends SceneTree
 ## enemy), one row each and a column per moment in time. QA_SHOW: which (default all, below), QA_AT: seconds after it
 ## happens (default 0.1,0.25,0.5), QA_OUT the file.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 -s tools/qa/skill_moments_shot.gd
-const ALL := "earthshaker,skyfall,searing_encore,sanguine_encore,avalanche,sweeping_slide,conflagration,contagion,undertow," \
+const ALL := "earthshaker,skyfall,searing_crescendo,sanguine_crescendo,avalanche,sweeping_slide,conflagration,contagion,undertow," \
 		+ "executioner,flashpoint,brittle_bones,retribution,meat_hook,chain_gang,absolute_zero,bottomless,capacitor,overcharge," \
 		+ "standing_ovation,steady_hands,white_heat"
 const EVERY := 60
-const LOOK_DOWN := {"earthshaker": -0.42, "searing_encore": -0.3, "sanguine_encore": -0.3, "sweeping_slide": -0.3, "undertow": -0.2}
+const LOOK_DOWN := {"earthshaker": -0.42, "searing_crescendo": -0.3, "sanguine_crescendo": -0.3, "sweeping_slide": -0.3, "undertow": -0.2}
 var _f := 0
 var _sheet: Image
 var _show: PackedStringArray
@@ -88,8 +88,8 @@ func _go(id: String, p, a, b) -> void:
 	match id:
 		"earthshaker": M.crack(par, feet, 3.0)
 		"skyfall": M.crack(par, a.floor_point(), 4.0)
-		"searing_encore": M.ring(par, feet, 4.0, M.FIRE)
-		"sanguine_encore": M.ring(par, feet, 4.0, M.BLOOD)
+		"searing_crescendo": M.ring(par, feet, 4.0, M.FIRE)
+		"sanguine_crescendo": M.ring(par, feet, 4.0, M.BLOOD)
 		"avalanche": M.ring(par, a.floor_point(), 4.0, M.ICE)
 		"sweeping_slide": M.sweep(par, feet, p._look_flat(), 2.8, 60.0)
 		"conflagration": M.crawl(par, a.floor_point(), b.floor_point())
@@ -151,7 +151,7 @@ func _go(id: String, p, a, b) -> void:
 				a.status.add_poison(8, 0.1)
 			for j in 2 if id == "numbing_venom" else 5:
 				a.apply_chill(0.3, 4.0)
-		"standing_ovation": get_first_node_in_group("HUD").encore(3, true)
+		"standing_ovation": get_first_node_in_group("HUD").milestone(20, 2)
 		"steady_hands": get_first_node_in_group("HUD").beat_held()
 		"white_heat":
 			a.apply_burn(50.0, 5.0)

@@ -36,5 +36,5 @@ script = ExtResource("am")
 
 [node name="OmniLight3D" type="OmniLight3D" parent="."]
 light_color = Color(0.75, 0.45, 1, 1)
-light_energy = 1.2
-omni_range = 3.0
+light_energy = 2.2
+omni_range = 4.5

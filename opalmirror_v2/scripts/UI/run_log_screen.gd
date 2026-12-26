@@ -240,11 +240,9 @@ func _details(run: Dictionary) -> String:
 	if String(run.get("killer", "")) != "":
 		out.append(_bb(C_END.died, "Killed by %s" % run.killer))
 	var links := int(run.get("best_links", 0))
-	var loops := int(run.get("best_encore", 0))
 	var rows := [["Time", clock(float(run.get("time", 0)))], ["Level", int(run.get("level", 1))], ["Kills", int(run.get("kills", 0))],
 			["Max health", int(run.get("max_health", 0))], ["Damage taken", int(run.get("damage_taken", 0))], ["Coins left", int(run.get("coins", 0))],
-			["Best combo", "%d damage" % int(run.get("best_string", 0))], ["Longest combo", "%d hit%s" % [links, "" if links == 1 else "s"]],
-			["Most Encores", "x%d" % loops if loops > 0 else "none"]]
+			["Best combo", "%d damage" % int(run.get("best_string", 0))], ["Longest combo", "x%d" % links if links > 0 else "none"]]
 	var cells := ""
 	for r: Array in rows:
 		cells += "[cell expand=3]%s[/cell][cell expand=2]%s[/cell]" % [_bb(C_DIM, r[0]), r[1]]

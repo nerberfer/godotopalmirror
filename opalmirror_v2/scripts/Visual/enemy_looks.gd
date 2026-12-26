@@ -14,6 +14,16 @@ const NODE_NAME := "EnemyLook"
 const EXPOSED := preload("res://shaders/enemy/exposed.gdshader")
 const EXPOSED_LINE := preload("res://shaders/enemy/exposed_line.gdshader")
 const EXPOSED_NAME := "EnemyLookExposed"
+const GLOW := preload("res://shaders/enemy/kill_glow.gdshader")
+const GLOW_BODY := preload("res://shaders/enemy/kill_glow_body.gdshader")
+const GLOW_NAME := "EnemyLookGlow"
+const GLOW_LAYERS := [[2.0, 0.34, Color("e8604c")], [3.5, 0.20, Color("d8402f")], [5.5, 0.13, Color("cc2e24")],
+		[8.0, 0.08, Color("b8221e")], [11.0, 0.05, Color("a01a1a")]]     # [pixels out, strength, colour]
+const FLARE := 0.28                # s the glow flares as it catches
+const BURST := 0.32                # s the light takes to fly outward as the promised hit lands
+const BURST_SPREAD := 1.8          # ...to this many times further out
+const READY_AGAIN := 1.5           # s before the same enemy's glow makes its sound again
+const DOOM_NEAR := 6.0             # m: only what your next swing could be meant for glows
 const PULSE := 1.2                 # s from one high of the Exposed pulse to the next
 const EXPOSED_IN := 0.08           # s it takes to come up
 const EASE := 5.0                  # looks fade in and out in about 0.2 s
@@ -31,7 +41,8 @@ const C_SEAM := Color(0.74, 0.55, 0.96)
 
 static var _meshes := {}           # [hull mesh, its rest transform] -> the mesh with CUSTOM0
 
-static var _warm := {}             # model scenes whose meshes are built
+static var _warm := {}             # enemy scenes whose meshes are built
+static var _rests := {}            # [enemy scene, path of the mesh in the model] -> its rest transform
 
 var e: Enemy
 var model: EnemyModel
@@ -55,6 +66,13 @@ var _tag: EnemyTag
 var _exposed_mats: Array = []      # [edge light, outer line]
 var _exposed_nodes: Array = []
 var _exposed_k := 0.0
+var _glow_mats: Array = []
+var _glow_nodes: Array = []
+var _doom := 0.0                   # how brightly the glow says the next hit kills
+var _flare := 0.0
+var burst := false                 # the hit it promised landed
+var _out := 0.0
+var _ready_was := -99.0            # when the glow last made its sound (s)
 var _exposed_t := 0.0              # s into the pulse
 
 
@@ -63,17 +81,21 @@ static func attach(enemy: Enemy, m: EnemyModel) -> EnemyLooks:
 	l.e = enemy
 	l.model = m
 	enemy.add_child(l)
-	if not _warm.has(m.scene):
-		_warm[m.scene] = true          # build this kind's meshes now, as the floor loads (10-50 ms), not at the first hit
+	if not _warm.has(enemy.scene_file_path):
+		_warm[enemy.scene_file_path] = true          # build this kind's meshes now, as the floor loads (10-50 ms), not at the first hit
 		for mi in l._solid():
 			_with_rest(_hull(mi), l._rest_of(mi))
 	return l
 
 
 func _process(delta: float) -> void:
-	if e.is_dead or model == null or not is_instance_valid(model):
+	if model == null or not is_instance_valid(model):
+		return
+	if e.is_dead:
+		_glow_out(delta)
 		return
 	_exposed_step(delta)
+	_glow_step(delta)
 	_blur_step(delta)
 	var st := e.status
 	var elite := not e.elite_traits.is_empty()
@@ -217,6 +239,91 @@ func _exposed_step(delta: float) -> void:
 ## How strongly it shows as Exposed now (0..1); for QA.
 func exposed_shown() -> float:
 	return _exposed_k if not _exposed_nodes.is_empty() and (_exposed_nodes[0] as MeshInstance3D).visible else 0.0
+
+
+# ---------------- the kill glow: your next hit kills it ----------------
+
+## Not on a floor boss (it has its bar) or a training dummy.
+func _glow_step(delta: float) -> void:
+	if e.boss or e.dummy:
+		return
+	var on := e.shield_hits <= 0 and doomed()
+	if on and _doom <= 0.0:
+		_flare = 1.0
+		var now := Time.get_ticks_msec() * 0.001
+		if now - _ready_was > READY_AGAIN:
+			Sfx.play_at("kill_ready", e.center())
+		_ready_was = now
+	_doom = move_toward(_doom, 1.0 if on else 0.0, delta * (14.0 if on else 7.0))
+	_flare = move_toward(_flare, 0.0, delta / FLARE)
+	if _glow_nodes.is_empty():
+		if _doom <= 0.0:
+			return
+		_glow_nodes = _copies(_glow_mat(GLOW_BODY, 3), 0, GLOW_NAME + "Body")          # (after the line round an Exposed one)
+		for i in GLOW_LAYERS.size():
+			var m := _glow_mat(GLOW, 4 + i)
+			m.set_shader_parameter("reach_px", GLOW_LAYERS[i][0])
+			m.set_shader_parameter("alpha", GLOW_LAYERS[i][1])
+			m.set_shader_parameter("light", GLOW_LAYERS[i][2])
+			_glow_mats.append(m)
+			_glow_nodes += _copies(m, 0, GLOW_NAME + str(i) + "_")
+	for n in _glow_nodes:
+		(n as MeshInstance3D).visible = _doom > 0.0
+	if _doom > 0.0:
+		for m in _glow_mats:
+			m.set_shader_parameter("strength", _doom)
+			m.set_shader_parameter("flare", _flare * _flare)
+
+
+## It died glowing: to your hit (`burst`, set by Player) the light flies outward; to anything else it just goes out.
+func _glow_out(delta: float) -> void:
+	if _glow_nodes.is_empty():
+		return
+	_out += delta / (BURST if burst else BURST * 0.3)
+	if _out >= 1.0:
+		drop_glow()
+		return
+	var wide := 1.0 - pow(1.0 - _out, 2.0)
+	for m in _glow_mats:
+		m.set_shader_parameter("strength", pow(1.0 - _out, 1.6) * (1.3 if burst else 1.0))
+		m.set_shader_parameter("flare", 0.5 * pow(1.0 - _out, 6.0) if burst else 0.0)
+		m.set_shader_parameter("spread", BURST_SPREAD * wide if burst else 0.0)
+
+
+## The body can outlive its enemy (EnemyModel plays the death out): the glow may not.
+func _exit_tree() -> void:
+	drop_glow()
+
+
+## The body is about to be cut up or melt (EnemyModel): nothing may be left on it.
+func drop_glow() -> void:
+	for n in _glow_nodes:
+		if is_instance_valid(n):
+			(n as Node).free()
+	_glow_nodes.clear()
+
+
+static func _glow_mat(sh: Shader, order: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.render_priority = order
+	return m
+
+
+## It glows now, so you have seen the promise.
+func glowing() -> bool:
+	return _doom > 0.3
+
+
+## Your next hit would kill it (MeleeCombo.next_blow). One you haven't hurt yet says so only while you aim at it in
+## reach, or a strong build would light up a whole swarm for as long as it is near.
+func doomed() -> bool:
+	if e.player != null and is_instance_valid(e.player) and e.player.melee.promised(e):
+		return true                                      # (you clicked on its glow: it stays until that hit lands)
+	return e.player != null and is_instance_valid(e.player) and e.collision_layer != 0 \
+			and e.global_position.distance_to(e.player.global_position) < DOOM_NEAR + e.body_radius \
+			and (e.health_component.health < e.health_component.MaxHealth - 0.5 or e.player.melee.aimed_at() == e) \
+			and e.damage_from(e.player.melee.next_blow(e)) >= e.health_component.health
 
 
 # ---------------- the glass shell ----------------
@@ -518,7 +625,10 @@ func end() -> void:
 	if "splitting" in e.elite_traits:
 		FX.burst(e.get_parent(), e.center(), C_SEAM, 16, 4.0, 0.1, -2.0, 0.4)
 	for n in find_all():
-		(n as Node).free()
+		if not (n in _glow_nodes and glowing()):         # (the kill glow bursts, or fades: _glow_out)
+			(n as Node).free()
+	if not glowing():
+		_glow_nodes.clear()
 	_nodes.clear()
 	_glass_nodes.clear()
 	_ghosts.clear()
@@ -595,7 +705,7 @@ func _copies(mat: Material, order: int, node_name := NODE_NAME) -> Array:
 		if mi.skin:
 			o.skin = mi.skin
 			o.skeleton = NodePath("../" + String(mi.skeleton))
-		mi.add_child(o)
+		mi.add_child(o, true)          # (readable names: _solid and find_all know a copy by its name, and Godot renames a second one)
 		out.append(o)
 		if mi.is_visible_in_tree() or not model.visible:
 			var box: AABB = mesh.get_meta("rest")
@@ -603,8 +713,12 @@ func _copies(mat: Material, order: int, node_name := NODE_NAME) -> Array:
 	return out
 
 
-## Where a mesh's own space sits in the EnemyModel's (a skinned mesh's vertices are in its skeleton's).
+## Where a mesh's own space sits in the EnemyModel's (a skinned mesh's vertices are in its skeleton's), as it stood when
+## the first enemy of this kind was made: posed parts move, and every new pose would build all the meshes again (40-160 ms).
 func _rest_of(mi: MeshInstance3D) -> Transform3D:
+	var key := [e.scene_file_path, model.get_path_to(mi)]
+	if _rests.has(key):
+		return _rests[key]
 	var n: Node3D = mi
 	if mi.skin and mi.get_node_or_null(mi.skeleton) is Node3D:
 		n = mi.get_node(mi.skeleton) as Node3D
@@ -612,6 +726,7 @@ func _rest_of(mi: MeshInstance3D) -> Transform3D:
 	while n != null and n != model:
 		t = n.transform * t
 		n = n.get_parent() as Node3D
+	_rests[key] = t
 	return t
 
 

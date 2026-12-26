@@ -438,6 +438,11 @@ sandbox_menu={
 3d_physics/layer_3="enemies"
 3d_physics/layer_4="pickups"
 
+[navigation]
+
+world/map_use_async_iterations=false
+world/region_use_async_iterations=false
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

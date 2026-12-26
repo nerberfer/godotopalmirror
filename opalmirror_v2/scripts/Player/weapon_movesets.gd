@@ -1728,7 +1728,7 @@ static func mark_for(head: String, shape: String) -> String:
 
 const MOVESETS := {
 	"hatchet": {
-		"tempo": 0.4, "beat": 0.8,   # balanced
+		"tempo": 0.5, "beat": 0.95,   # balanced
 		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		"air_hang": true,
 		"charge": true,              # hold attack to charge any step (MeleeCombo.CHARGE_*)
@@ -1742,15 +1742,15 @@ const MOVESETS := {
 				"dmg": 1.5, "knock": 1.4, "stop": 0.12, "blood": 1.6, "lunge": 2.2, "heavy": true, "pitch": 0.95},
 		],
 		"dash": {"shape": "running_cut", "wind": 0.08, "active": 0.08, "follow": 0.09, "hold": 0.18, "ret": 0.2,
-			"dmg": 1.2, "knock": 0.9, "stop": 0.08, "blood": 1.2, "heavy": true, "pitch": 1.05},
+			"dmg": 1.15, "knock": 0.9, "stop": 0.08, "blood": 1.2, "heavy": true, "pitch": 1.05},
 		"slide": {"shape": "hock", "wind": 0.07, "active": 0.07, "follow": 0.08, "hold": 0.18, "ret": 0.18,
 			"dmg": 0.95, "knock": 0.3, "stop": 0.07, "blood": 1.0, "stagger": 0.5, "pitch": 0.92},
 		"air": {"shape": "felling", "wind": 0.14, "active": 0.08, "follow": 0.1, "hold": 0.18, "ret": 0.22,
-			"dmg": 1.35, "knock": 1.0, "stop": 0.1, "blood": 1.4, "heavy": true, "hang": true, "pitch": 0.85},
+			"dmg": 1.25, "knock": 1.0, "stop": 0.1, "blood": 1.4, "heavy": true, "hang": true, "pitch": 0.85},
 	},
 
 	"maul": {   # shown as "Mace"
-		"tempo": 0.5, "beat": 1.05,   # heavy, slow beat, but a snappier swing than the light weapons
+		"tempo": 0.74, "beat": 1.0,   # one-handed: the slowest beat, but not by much
 		"sweet": [0.45, 0.85], "jam": 0.2,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Impact: crush and scatter groups. Cross smash (a diagonal forehand, right shoulder -> low
 		# left) -> Haymaker (drawn back right, flat across to the far left) -> Earthshaker (heaved up
@@ -1758,28 +1758,28 @@ const MOVESETS := {
 		# overhead is the finisher, so it reads as the big one.
 		"air_hang": false,
 		"chain": [
-			{"shape": "cross_smash", "wind": 0.38, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
-				"dmg": 1.0, "knock": 0.3, "stop": 0.13, "blood": 1.4, "lunge": 1.5, "heavy": true,
-				"shockwave": [2.4, 0.55], "sfx": "whoosh_heavy", "pitch": 0.9},
+			{"shape": "cross_smash", "wind": 0.3, "active": 0.1, "follow": 0.14, "hold": 0.25, "ret": 0.3,
+				"dmg": 1.0, "knock": 0.3, "stop": 0.1, "blood": 1.4, "lunge": 1.5, "heavy": true,
+				"shockwave": [2.4, 0.55], "sfx": "whoosh_heavy", "pitch": 1.05},
 			{"shape": "wide", "wind": 0.26, "active": 0.14, "follow": 0.14, "hold": 0.25, "ret": 0.3,
-				"dmg": 1.15, "knock": 0.9, "stop": 0.11, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true,
-				"sfx": "whoosh_heavy", "pitch": 1.0},
+				"dmg": 1.15, "knock": 0.9, "stop": 0.095, "blood": 1.3, "lunge": 1.2, "heavy": true, "pierce": true,
+				"sfx": "whoosh_heavy", "pitch": 1.12},
 			{"shape": "earthshaker", "wind": 0.26, "active": 0.12, "follow": 0.16, "hold": 0.0, "ret": 0.32,
 				"dmg": 1.3, "knock": 2.0, "stop": 0.14, "blood": 1.5, "heavy": true, "pierce": true,
 				"shockwave": [2.6, 1.0, true], "sfx": "whoosh_heavy", "pitch": 0.75},
 		],
 		"dash": {"shape": "battering", "wind": 0.06, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.25,
-			"dmg": 0.8, "knock": 2.6, "stop": 0.1, "blood": 0.8, "stagger": 0.8, "heavy": true,
+			"dmg": 0.95, "knock": 2.6, "stop": 0.1, "blood": 0.8, "stagger": 0.8, "heavy": true,
 			"sfx": "whoosh_thrust", "pitch": 0.7},
 		"slide": {"shape": "rise", "wind": 0.12, "active": 0.1, "follow": 0.12, "hold": 0.2, "ret": 0.28,
-			"dmg": 1.1, "knock": 0.6, "stop": 0.11, "blood": 1.2, "stagger": 0.6, "heavy": true, "launch": 5.5,
+			"dmg": 1.0, "knock": 0.6, "stop": 0.11, "blood": 1.2, "stagger": 0.6, "heavy": true, "launch": 5.5,
 			"sfx": "whoosh_heavy", "pitch": 1.1},
 		"air": {"shape": "meteor_drop", "wind": 0.2, "active": 0.1, "follow": 0.14, "hold": 0.2, "ret": 0.3,
-			"dmg": 1.2, "knock": 1.2, "stop": 0.13, "blood": 1.4, "heavy": true, "shockwave": [3.0, 0.7],
+			"dmg": 1.15, "knock": 1.2, "stop": 0.13, "blood": 1.4, "heavy": true, "shockwave": [3.0, 0.7],
 			"sfx": "whoosh_heavy", "pitch": 0.7},
 	},
 	"sickle": {
-		"tempo": 0.42, "beat": 0.7,   # the quickest beat
+		"tempo": 0.5, "beat": 0.82,   # the quickest beat
 		"sweet": [0.65, 1.0], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reaping. Flow: forehand (ends low left) -> backhand (ends high right) -> crescent (from
 		# there, one wide flat sweep across the whole front, ends far left) -> reap (heaved up and
@@ -1805,14 +1805,14 @@ const MOVESETS := {
 			"dmg": 1.1, "knock": 0.3, "stop": 0.06, "blood": 1.0, "lunge": 3.0, "slow": 0.4, "pierce": true,
 			"sfx": "whoosh_light", "pitch": 0.8},
 		"slide": {"shape": "hamstring", "wind": 0.07, "active": 0.08, "follow": 0.07, "hold": 0.15, "ret": 0.15,
-			"dmg": 0.85, "knock": -0.5, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25,
+			"dmg": 0.9, "knock": -0.5, "stop": 0.05, "blood": 0.9, "slow": 0.5, "stagger": 0.25,
 			"sfx": "whoosh_thrust", "pitch": 0.9},
 		"air": {"shape": "fall_reap", "wind": 0.09, "active": 0.09, "follow": 0.08, "hold": 0.12, "ret": 0.18,
-			"dmg": 1.1, "knock": -0.5, "stop": 0.07, "blood": 1.0, "hang": true,
+			"dmg": 1.2, "knock": -0.5, "stop": 0.07, "blood": 1.0, "hang": true,
 			"sfx": "whoosh_heavy", "pitch": 1.1},
 	},
 	"spear": {
-		"tempo": 0.4, "beat": 0.85,   # steady thrusts
+		"tempo": 0.5, "beat": 0.95,   # steady thrusts
 		"sweet": [0.7, 1.0], "jam": 0.45,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Reach: keep them at the tip. Thrusts all go to the centre, so variety comes from the
 		# grip: jab (underhand, from the hip) -> overhand (from the shoulder, down from above)
@@ -1826,23 +1826,23 @@ const MOVESETS := {
 				"dmg": 1.05, "knock": 0.6, "stop": 0.06, "blood": 1.0, "lunge": 0.8, "pierce": true,
 				"sfx": "whoosh_thrust", "pitch": 0.95},
 			{"shape": "spear_cut", "wind": 0.14, "active": 0.085, "follow": 0.1, "hold": 0.0, "ret": 0.25,
-				"dmg": 0.75, "knock": 2.2, "stop": 0.08, "blood": 0.7, "pierce": true,
+				"dmg": 0.95, "knock": 2.2, "stop": 0.08, "blood": 0.7, "pierce": true,
 				"sfx": "whoosh_light", "pitch": 0.8},
 		],
 		"dash": {"shape": "lunge", "wind": 0.05, "active": 0.1, "follow": 0.1, "hold": 0.2, "ret": 0.22,
-			"dmg": 1.4, "knock": 1.0, "stop": 0.09, "blood": 1.4, "pierce": true,
+			"dmg": 1.2, "knock": 1.0, "stop": 0.09, "blood": 1.4, "pierce": true,
 			"sfx": "whoosh_thrust", "pitch": 0.85},
 		"slide": {"shape": "vault_stab", "wind": 0.06, "active": 0.08, "follow": 0.1, "hold": 0.15, "ret": 0.2,
-			"dmg": 0.7, "knock": 0.3, "stop": 0.05, "blood": 0.7, "stagger": 0.4, "pierce": true,
+			"dmg": 0.9, "knock": 0.3, "stop": 0.05, "blood": 0.7, "stagger": 0.4, "pierce": true,
 			"sfx": "whoosh_thrust", "pitch": 1.05},
 		"air": {"shape": "fall_thrust", "wind": 0.08, "active": 0.08, "follow": 0.08, "hold": 0.18, "ret": 0.18,
-			"dmg": 1.1, "knock": 0.6, "stop": 0.06, "blood": 1.0, "hang": true, "pierce": true,
+			"dmg": 1.2, "knock": 0.6, "stop": 0.06, "blood": 1.0, "hang": true, "pierce": true,
 			"sfx": "whoosh_thrust", "pitch": 0.8},
 		"down": {"shape": "stab_down", "wind": 0.05, "active": 0.1, "follow": 0.08, "hold": 0.15, "ret": 0.18,
 			"dmg": 1.15, "knock": 0.3, "stop": 0.06, "blood": 1.1, "pogo": true, "pierce": true},
 	},
 	"pick": {
-		"tempo": 0.4, "beat": 0.9,   # deliberate
+		"tempo": 0.52, "beat": 0.98,   # deliberate
 		"sweet": [0.6, 0.95], "jam": 0.35,   # hit grade: sweet range, x reach (MeleeCombo._grade); jam: closer is always a Glance (spacing test)
 		# Precision. Works up and down like mining: peck (high right -> low centre), cross (high
 		# left -> low centre), pry (low centre -> up and back to high right, where peck starts).
@@ -1859,13 +1859,13 @@ const MOVESETS := {
 				"sfx": "whoosh_heavy", "pitch": 0.85},
 		],
 		"dash": {"shape": "puncture", "wind": 0.06, "active": 0.08, "follow": 0.1, "hold": 0.2, "ret": 0.2,
-			"dmg": 1.2, "knock": 0.6, "stop": 0.08, "blood": 1.1, "expose": true,
+			"dmg": 1.1, "knock": 0.6, "stop": 0.08, "blood": 1.1, "expose": true,
 			"weakspot": true, "shield_break": true, "sfx": "whoosh_thrust", "pitch": 0.9},
 		"slide": {"shape": "ankle", "wind": 0.06, "active": 0.08, "follow": 0.08, "hold": 0.15, "ret": 0.18,
-			"dmg": 0.8, "knock": -0.8, "stop": 0.06, "blood": 0.8, "stagger": 0.9,
+			"dmg": 0.9, "knock": -0.8, "stop": 0.06, "blood": 0.8, "stagger": 0.9,
 			"sfx": "whoosh_thrust", "pitch": 1.2},
 		"air": {"shape": "crown", "wind": 0.1, "active": 0.07, "follow": 0.09, "hold": 0.18, "ret": 0.18,
-			"dmg": 1.1, "knock": 0.5, "stop": 0.07, "blood": 1.0, "hang": true, "weakspot": true,
+			"dmg": 1.2, "knock": 0.5, "stop": 0.07, "blood": 1.0, "hang": true, "weakspot": true,
 			"sfx": "whoosh_heavy", "pitch": 0.75},
 		"down": {"shape": "piton", "wind": 0.05, "active": 0.09, "follow": 0.08, "hold": 0.15, "ret": 0.18,
 			"dmg": 1.1, "knock": 0.3, "stop": 0.07, "blood": 1.0, "pogo": true, "weakspot": true, "shield_break": true,
