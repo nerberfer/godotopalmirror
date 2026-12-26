@@ -3,7 +3,7 @@ extends SceneTree
 ## slide under the portcullis and drop in (holding slide on landing), then floor -> pier ->
 ## platform 1 -> (kick, air dash) platform 2 -> (dash jump) the landing -> out of the doorway,
 ## for every way out of every pit on the floor.
-##   godot --headless --path . -s tools/qa/pit_climb_test.gd [-- seed=N]
+##   godot --headless --path . -s tools/qa/pit_climb_test.gd [-- seed=N biome=grotto]
 ## (pit_test.gd is the hand-placed grey-box the generator's numbers came from.)
 var _f := 0
 var _p: Node = null
@@ -91,6 +91,10 @@ func _physics_process(delta: float) -> bool:
 				for a in OS.get_cmdline_user_args():
 					if a.begins_with("seed="):
 						game.set_meta("ruin_seed", int(a.trim_prefix("seed=")))
+					if a.begins_with("biome="):
+						for i in LevelTheme.THEMES.size():
+							if LevelTheme.THEMES[i].id == a.trim_prefix("biome="):
+								game.sandbox_theme = i
 			if _f == 3:
 				game.start_sandbox()
 			if _f == 60:
@@ -154,11 +158,12 @@ func _physics_process(delta: float) -> bool:
 					elif _act.has("jump") and not _act.has("kick") and not on and not _hold.has("jump") and _p.velocity.y < 1.5 and _p._wall_normal() != Vector3.ZERO:
 						_tap("jump")
 						_act.kick = true
-						(_p.get_node("Head") as Node3D).rotation.y = _yaw_to(p, L[6])      # turn to platform 2
 					elif _act.has("kick") and not _act.has("dash") and _p.velocity.y < 1.0 and not _hold.has("jump"):
 						_tap("sprint")
 						_act.dash = true
 					var p2: Vector3 = L[6]
+					if _act.has("kick") and Vector2(p.x - p2.x, p.z - p2.z).length() > 1.0:
+						(_p.get_node("Head") as Node3D).rotation.y = _yaw_to(p, p2)      # turn to platform 2, and stay on it: rough rock throws you off at any angle
 					if _act.has("dash") and not _hold.has("sprint") and Vector2(p.x - p2.x, p.z - p2.z).length() < 2.0 and h > float(L[7]) + 0.1:
 						Input.action_release("forward")             # over the platform (not below its edge, where you mantle): brake
 						Input.action_press("back")

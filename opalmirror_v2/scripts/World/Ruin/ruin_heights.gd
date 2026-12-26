@@ -972,6 +972,7 @@ static func end_window(b: RuinBuilder, s: Dictionary, e: float, base: float, hal
 static func round_windows(b: RuinBuilder, s: Dictionary, base: float, spring: float) -> void:
 	var poly: PackedVector2Array = s.poly
 	var c := Vector2(s.center.x, s.center.z)
+	var sill := base + 4.4 if base == 0.0 else base + (3.0 if String(s.kind) == "pit" else 1.2)      # (a pit's is over your head on the climb out, or it stops the kick off the wall)
 	var taken := []
 	for k in 3:
 		var best := [2.6, Vector2.ZERO, 0.0, Vector2.ZERO]
@@ -992,7 +993,7 @@ static func round_windows(b: RuinBuilder, s: Dictionary, base: float, spring: fl
 		taken.append(best[1])
 		var half := minf(float(best[2]) * 0.5 - 0.95, 2.6)
 		if half > 0.7:
-			window(b, Vector3(best[1].x, s.center.y, best[1].y), Vector3(best[3].x, 0, best[3].y), half, base + 4.4 if base == 0.0 else base + 1.2, spring - 0.8, false)
+			window(b, Vector3(best[1].x, s.center.y, best[1].y), Vector3(best[3].x, 0, best[3].y), half, sill, spring - 0.8, false)
 
 
 ## How far a great or chasm hall's vault rises over its springing, v from its middle (what hangs in it is measured from this).

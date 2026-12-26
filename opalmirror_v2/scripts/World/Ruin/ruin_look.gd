@@ -1,8 +1,8 @@
 class_name RuinLook
 extends RefCounted
-## The new look of the Sandstone and Grotto floors (Noah's pictures, Drayton Dec 24 2026): everything but the stone overhead, which
+## The look of the Sandstone, Grotto and Amethyst floors (Noah's pictures, Drayton Dec 24 2026): everything but the stone overhead, which
 ## is RuinHeights. Pale light falling through the holes in the vaults, haze, golden sand or cobbles and grass, a dithered finish.
-## On when Game.settings.new_look is (F1: Look); the old look builds as it always did.
+## Every floor of a biome in BIOMES has it (RuinBuilder.heights); a floor of any other biome builds in the old look.
 
 const BIOMES := ["sandstone", "grotto", "amethyst"]
 

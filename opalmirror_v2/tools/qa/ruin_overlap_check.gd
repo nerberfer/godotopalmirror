@@ -2,7 +2,7 @@
 ## anything it shouldn't: structure (piers, stairs, walls' kit pieces, the dais...) or
 ## stone from a different fall. Stones of one fall may touch each other, and a heap may
 ## lean on the wall or stump it was built against.
-##   godot --headless --path . -s tools/qa/ruin_overlap_check.gd [-- floors=60 ruin=3]   (QA_LOOK=new, QA_BIOME=amethyst: another look or biome)
+##   godot --headless --path . -s tools/qa/ruin_overlap_check.gd [-- floors=60 ruin=3]   (QA_LOOK=old, QA_BIOME=amethyst: another look or biome)
 extends SceneTree
 
 const SHRINK := 0.06        # (bevels, and stones meant to rest on each other: a touch isn't an overlap)
@@ -31,7 +31,7 @@ func _init() -> void:
 		b.theme = LevelTheme.THEMES.filter(func(t: Dictionary) -> bool: return t.id == biome)[0]
 		PropMesh.set_theme(b.theme)
 		b.ruin_base = ruin
-		b.heights = OS.get_environment("QA_LOOK") == "new"
+		b.heights = OS.get_environment("QA_LOOK") != "old"
 		b.build()
 		var deb := {}
 		for d in b.debris_log:

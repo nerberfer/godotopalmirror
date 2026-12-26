@@ -1,7 +1,7 @@
 extends SceneTree
 ## Nothing gets out of a floor: balls the size of a player's head bounce about every room from its doorways, and none may fly off
 ## into the open. Prints each way out (RuinHeights' broken roofs had many: Drayton, Dec 24 2026).
-## Env: QA_FLOOR=1  QA_SEEDS=4  QA_FROM=0  QA_LOOK=old (the old look)  QA_BALLS=3000 (bounces a room)
+## Env: QA_FLOOR=1  QA_SEEDS=4  QA_FROM=0  QA_BALLS=3000 (bounces a room)
 ## Usage: godot --headless --path . -s tools/qa/look_leak_check.gd
 const R := 0.3
 var _f := 0
@@ -23,7 +23,6 @@ func _physics_process(_d: float) -> bool:
 	if _game == null or _f < 4:
 		return false
 	if _f == 4:
-		_game.settings.new_look = OS.get_environment("QA_LOOK") != "old"
 		_seed = 7300 + int(_env("QA_FROM", 0))
 		_last = _seed + int(_env("QA_SEEDS", 4))
 		_load()

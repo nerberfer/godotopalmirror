@@ -2143,7 +2143,7 @@ func _ready_ruin() -> void:
 	b.roof = roof
 	b.props = entities
 	b.theme = theme
-	b.heights = bool(Game.settings.new_look) and String(theme.get("id", "")) in RuinLook.BIOMES
+	b.heights = String(theme.get("id", "")) in RuinLook.BIOMES
 	if b.heights:
 		var depth := RuinLook.depth(String(theme.id), Game.floor_num)
 		b.daylight = depth.x

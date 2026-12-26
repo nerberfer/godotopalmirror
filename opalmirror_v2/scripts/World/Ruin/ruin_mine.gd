@@ -111,7 +111,8 @@ static func _off_rim(b: RuinBuilder, s: Dictionary, p: Vector3, inward: Vector3)
 	return p
 
 
-## 0 at a doorway's frame, 1 well away from it: the rock is dressed flat round them.
+## 0 at a doorway's frame, 1 well away from it: the rock is dressed flat round them. In a pit it stays nearly flat up the height of the
+## climb out: hanging out over the platforms it left too little to stand on, and threw your kick off the wall aside.
 static func _calm(s: Dictionary, p: Vector2, h: float) -> float:
 	var best := 1.0
 	for d in s.doors:
@@ -124,6 +125,8 @@ static func _calm(s: Dictionary, p: Vector2, h: float) -> float:
 		best = minf(best, smoothstep(0.1, 1.7, off.length()))
 	for q: Vector2 in s.get("plain", []):
 		best = minf(best, maxf(smoothstep(2.2, 3.2, p.distance_to(q)), smoothstep(2.7, 3.6, h)))
+	if String(s.kind) == "pit":
+		best = minf(best, lerpf(0.3, 1.0, maxf(1.0 - smoothstep(0.8, 2.0, h), smoothstep(RuinGraph.PIT_DEPTH + 3.0, RuinGraph.PIT_DEPTH + 5.0, h))))
 	return best
 
 
