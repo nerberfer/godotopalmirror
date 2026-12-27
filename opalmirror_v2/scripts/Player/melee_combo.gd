@@ -598,9 +598,36 @@ func live_count() -> int:
 
 func _clear_count() -> void:
 	combo = 0
+	_spent = false
 	_string_hits = 0
 	_milestones = 0
 	_finishers = 0
+
+
+## Whether the combo on the screen is alive: it has landed a hit and can still go on (a click, a move, a dodge or a perfect
+## block would carry it). The crosshair's lit circle and the lit score panel show it (Drayton, Dec 27 2026). The moment it is
+## lost the HUD hears `combo_over` with the count it had. _spent: that count is over, until a new combo clears it.
+var alive := false
+var _alive_n := 0
+var _spent := false
+
+func _goes_on() -> bool:
+	if _spell_time > 0.0:
+		return _spell_next > 0 or phase == "" and not armed
+	if armed:
+		return not _opener
+	if phase == "":
+		return _guard_wait > 0.0 and _guard_next > 0
+	return not _missed and _can_chain()
+
+
+func _watch_alive() -> void:
+	var now := combo > 0 and not _spent and _goes_on()
+	if alive and (not now or combo < _alive_n):       # (a lower count: lost and begun again between two looks)
+		_spent = combo > 0 and not now
+		player.get_tree().call_group("HUD", "combo_over", _alive_n)
+	alive = now
+	_alive_n = combo if now else 0
 
 
 func _milestone_every() -> int:
@@ -1272,6 +1299,8 @@ func drop_combo() -> void:
 func carry_counter() -> void:
 	if not (armed and _counter_pending):
 		_counter("", false)
+	if streak > 0:
+		_spent = false
 	_counter_kind = "carry"
 
 
@@ -1390,6 +1419,8 @@ func _counter(ctx: String, label: bool = true) -> void:
 	elif phase != "" and _can_chain():
 		next = step_i + 1
 	_prime(ctx, next)
+	if next > 0:
+		_spent = false                               # a dodge or block saves even a combo a mistimed click had ended
 	_counter_t = 0.0
 	_counter_pending = true
 	if label:
@@ -1661,6 +1692,7 @@ func _start_step() -> void:
 # ---------------- per frame ----------------
 
 func _physics_process(delta: float) -> void:
+	_watch_alive()
 	_update_swing_cam()
 	for id in _word.keys():
 		_word[id] -= delta

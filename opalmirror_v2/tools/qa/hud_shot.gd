@@ -45,6 +45,7 @@ func _process(_d: float) -> bool:
 			hud._on_coins(1145)
 			hud.set_blood(12.0, 30.0)
 			hud.combo_string_start()
+			get_first_node_in_group("Player").melee.alive = true     # (lit, as while it is going)
 			hud.combo_hit(1, "Forehand", [], false, 1.12, 2, "")
 			hud.combo_hit(3, "Passing cut", ["Dash", "Counter"], false, 1.3, 1, "dash", 1.3)
 			hud.combo_hit(5, "Fall reap", ["Jump"], false, 1.5, 0, "")

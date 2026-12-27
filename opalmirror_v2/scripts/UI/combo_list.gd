@@ -3,7 +3,7 @@ class_name ComboList
 ## The last combo string, in the bottom-right corner: one line per landed step, newest at the
 ## bottom (the list is pinned to the bottom edge), right-aligned, with a gem per step (hollow
 ## for a move, gold for a Flawless hit) and a line joining them. Specials are opal, the finisher pale gold. It stays up until the next
-## string starts, dimming a little once the string is over.
+## string starts; the HUD darkens it the moment the combo is over (HUD._update_style).
 
 const Art := preload("res://scripts/UI/hud_art.gd")
 const ROW := 10.0                 # px between rows
@@ -11,8 +11,6 @@ const MAX_ROWS := 8               # two rounds of a four-step chain
                                   # past that the newest
                                   # links show under a faded "+N earlier", clear of the panel above
 const DOT_X := 3.0                # dot centre, from the right edge
-const HOLD := 2.5                 # s after the last hit before the list dims...
-const DIM := 0.6                  # ...to this
 const C_PLAIN := Color(0.93, 0.9, 0.84)
 const C_SPECIAL := Color(0.62, 0.9, 1.0)
 const C_FINISH := Color(1.0, 0.92, 0.68)
@@ -22,7 +20,6 @@ const C_COUNTER := Color(0.66, 1.0, 0.78) # a counter: the dodge or perfect bloc
 const C_LINE := Color(0.62, 0.6, 0.56, 0.7)
 
 var _rows: Array = []             # [text, color]
-var _age := 0.0
 
 
 func clear_rows() -> void:
@@ -41,17 +38,7 @@ func add_row(text: String, special: bool, finisher: bool, move := false, milesto
 	elif grade == 2:
 		c = c.lightened(0.35)
 	_rows.append([text, c, move or milestone, grade])
-	_age = 0.0
-	modulate.a = 1.0
 	queue_redraw()
-
-
-func _process(delta: float) -> void:
-	if _rows.is_empty():
-		return
-	_age += delta
-	if _age > HOLD:
-		modulate.a = move_toward(modulate.a, DIM, delta)
 
 
 func _draw() -> void:

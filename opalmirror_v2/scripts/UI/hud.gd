@@ -808,6 +808,15 @@ func beat_held() -> void:
 		_arcs.held()
 
 
+## The combo was lost at `n` (MeleeCombo._watch_alive): the lit circle shatters, and from OVER_SOUND_FROM on a note falls.
+const OVER_SOUND_FROM := 3
+func combo_over(n: int) -> void:
+	if _arcs:
+		_arcs.combo_over(n)
+	if n >= OVER_SOUND_FROM:
+		Sfx.play("combo_over")
+
+
 ## A timed click (or a move on the beat) continued the string: the run of misses is over.
 func beat_ok() -> void:
 	_timing_misses = 0
@@ -889,6 +898,7 @@ func _build_style(root: Control) -> void:
 	_timing_hint.hide()
 
 
+const C_COMBO_OVER := Color(0.5, 0.52, 0.6, 0.6)
 func _update_style(delta: float) -> void:
 	if _style_box == null:
 		return
@@ -907,6 +917,10 @@ func _update_style(delta: float) -> void:
 	sp.flawless = _str_flawless
 	sp.score = _str_score
 	sp.queue_redraw()
+	# lit while the combo is alive, dark the moment it is over (Drayton, Dec 27 2026)
+	var light := Color.WHITE if m.alive else C_COMBO_OVER
+	sp.modulate = sp.modulate.lerp(light, minf(delta * 14.0, 1.0))
+	_combo_list.modulate = sp.modulate
 
 
 ## The first health lost on a floor: the opal chest is gone (the floor bar's gem loses its opal colour).

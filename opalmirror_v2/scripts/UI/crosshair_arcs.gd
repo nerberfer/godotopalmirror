@@ -10,6 +10,7 @@ extends Control
 ##                 and fades over the click window. After that, a faint opal outline while a
 ##                 dash/jump/slide still counts; a primed special is a bright opal ring that
 ##                 shrinks around as its time runs out.
+##   lit circle - stays on while the combo is alive, shatters when it is lost (MeleeCombo.alive).
 
 const RADIUS := 13.0
 const WIDTH := 1.75
@@ -97,7 +98,28 @@ const GRAND_R := 62.0
 var _burst_grand := false
 
 
-## Steady Hands: a click off the beat that didn't break the string. The target circle cracks in pieces, and holds.
+## The combo is alive (MeleeCombo.alive; Drayton, Dec 27 2026: "a better indicator of if the combo is alive or not"): the
+## target circle stays lit the whole time, brighter and thicker as the count grows. When the combo is lost it shatters
+## and the pieces fall away. Breaking only ever means lost.
+const C_ALIVE := Color(1.0, 0.86, 0.5)
+const ALIVE_A := Vector2(0.6, 0.9)            # its strength at 1 combo, and at ALIVE_FULL
+const ALIVE_W := Vector2(0.7, 1.1)
+const ALIVE_FULL := 10.0
+const ALIVE_TRACK := 0.3                      # x that, under the blue ring running down (it must read first)
+const OVER_TIME := 0.6
+const OVER_FALL := 15.0                       # px the pieces drop
+const C_OVER := Color(0.62, 0.58, 0.56)       # the pieces go cold
+var _alive := false
+var _count := 0
+var _over := 0.0
+var _over_n := 0
+func combo_over(n: int) -> void:
+	_over = 1.0
+	_over_n = n
+
+
+## Steady Hands: a click off the beat that didn't break the string. The lit circle swells in gold and settles (it used to
+## crack in pieces, which read as the combo breaking: Drayton, Dec 27 2026).
 const HELD_TIME := 0.5
 const C_HELD := Color(1.0, 0.92, 0.68)
 var _held := 0.0
@@ -153,6 +175,9 @@ func _process(delta: float) -> void:
 	_ripple = maxf(_ripple - delta * 3.0, 0.0)
 	_burst = maxf(_burst - delta / BURST_TIME, 0.0)
 	_held = maxf(_held - delta / HELD_TIME, 0.0)
+	_over = maxf(_over - delta / OVER_TIME, 0.0)
+	_alive = m != null and m.alive
+	_count = int(m.combo) if m != null else 0
 	_flawless = maxf(_flawless - delta / FLAWLESS_TIME, 0.0)
 	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
@@ -163,6 +188,14 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _alive:
+		var grown := clampf((_count - 1) / (ALIVE_FULL - 1.0), 0.0, 1.0)
+		var lc := C_ALIVE
+		lc.a = lerpf(ALIVE_A.x, ALIVE_A.y, grown) * (ALIVE_TRACK if _ring.get("mode", "") == "armed" else 1.0)
+		draw_arc(centre, RING_TO, 0.0, TAU, 40, Color(0.05, 0.03, 0.05, lc.a * 0.6), lerpf(ALIVE_W.x, ALIVE_W.y, grown) + 1.0, false)   # (a dark edge, to read on bright enemies)
+		draw_arc(centre, RING_TO, 0.0, TAU, 40, lc, lerpf(ALIVE_W.x, ALIVE_W.y, grown), false)
+	if _over > 0.0:
+		_draw_shatter()
 	if _miss > 0.0:
 		# the target circle, and the ring where it was when you clicked: early = still outside it,
 		# late = already shrunk inside it (so you can see which way to adjust)
@@ -180,14 +213,10 @@ func _draw() -> void:
 		gc.a = 0.85 * _miss
 		draw_arc(centre, gr, 0.0, TAU, 32, gc, RING_W * 1.2, false)
 	if _held > 0.0:
-		var apart := 2.6 * sin(minf((1.0 - _held) * 2.2, 1.0) * PI)       # knocked apart, and back together
+		var swell := sin(minf((1.0 - _held) * 1.6, 1.0) * PI)
 		var hc := C_HELD
 		hc.a = 0.95 * minf(_held * 2.5, 1.0)
-		for i in 5:
-			var a0 := TAU * i / 5.0 + 0.35 * sin(i * 2.7)
-			var a1 := TAU * (i + 1) / 5.0 + 0.35 * sin((i + 1) % 5 * 2.7) - 0.16
-			var out := Vector2.from_angle((a0 + a1) * 0.5) * apart * (0.7 + 0.3 * (i % 2))
-			draw_arc(centre + out, RING_TO + 1.0, a0, a1, 10, hc, RING_W * 2.0, false)
+		draw_arc(centre, RING_TO + 2.5 * swell, 0.0, TAU, 40, hc, 1.0 + 0.6 * swell, false)
 	if _burst > 0.0:
 		var far := GRAND_R if _burst_grand else BURST_R
 		var k := 1.0 - _burst
@@ -275,6 +304,23 @@ func _draw() -> void:
 			_segments(HAND_ARC, int(round(hand_max)), hand, col, C_HAND_PART)
 		else:
 			_fill(HAND_ARC, hand / hand_max, col)
+
+
+## The circle in uneven pieces: knocked outward, then tumbling down as they go cold. A short combo's are fainter.
+func _draw_shatter() -> void:
+	var t := 1.0 - _over
+	var c := C_ALIVE.lerp(C_OVER, minf(t * 2.5, 1.0))
+	c.a = minf(_over * 2.0, 1.0) * lerpf(0.6, 1.0, clampf((_over_n - 1) / 3.0, 0.0, 1.0))
+	for i in 6:
+		var a0 := TAU * i / 6.0 + 0.3 * sin(i * 2.7)
+		var a1 := TAU * (i + 1) / 6.0 + 0.3 * sin((i + 1) % 6 * 2.7) - 0.2
+		var mid := Vector2.from_angle((a0 + a1) * 0.5)
+		var out := mid * (1.5 + 5.0 * (1.0 - (1.0 - t) * (1.0 - t))) * (0.8 + 0.35 * (i % 2))
+		var at := centre + mid * RING_TO + out + Vector2.DOWN * OVER_FALL * t * t * (0.75 + 0.2 * (i % 3))
+		draw_set_transform(at, t * 2.2 * (1.0 if i % 2 == 0 else -1.0))
+		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, Color(0.05, 0.03, 0.05, c.a * 0.6), 2.2, false)
+		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, c, 1.2, false)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## The timing ring; a second, fainter ring outside it when the next timed hit is the finisher.

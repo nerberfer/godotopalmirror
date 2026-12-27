@@ -146,4 +146,19 @@ for i in range(TICK_STEPS):
 save(out + "/combo_on_beat.wav", on_beat(), 0.7)
 save(out + "/combo_miss.wav", miss(), 0.8)
 save(out + "/glance_thunk.wav", glance_thunk(), 0.85)
+
+
+def over():
+    # the combo is lost (Drayton, Dec 27 2026: a soft falling note): one mellow hollow note sliding down a fifth, D to G
+    # (the dungeon music's key), slowing as it settles, with a little breath on top
+    n = int(SR * 0.6)
+    t = np.arange(n) / SR
+    f = 196.0 * 2 ** (7 / 12 * np.exp(-t / 0.09))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    body = (np.sin(ph) + 0.35 * np.sin(2 * ph) * np.exp(-t / 0.12) + 0.12 * np.sin(3 * ph) * np.exp(-t / 0.06)) * env(n, 0.012, 0.17)
+    air = np.convolve(rng.standard_normal(n), np.ones(12) / 12, mode="same") * env(n, 0.02, 0.07) * 0.35
+    return (body + air) * np.clip((0.6 - t) / 0.08, 0, 1)
+
+
+save(out + "/combo_over.wav", over(), 0.75)
 print("ok")

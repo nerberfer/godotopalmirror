@@ -79,6 +79,7 @@ const SOUNDS := {
 	"groove_stab": [[F + "combat/groove_stab.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
+	"combo_over": [[F + "combat/combo_over.wav"], -9.0, 0.0],        # a combo of 3 or more was lost: a soft falling note
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
 	"shield_bash": [[F + "combat/shield_bash.wav"], -1.0, 0.05],
 	"reflect": [[F + "combat/reflect.wav"], -1.0, 0.04],
