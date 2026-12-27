@@ -12,7 +12,8 @@ const ICE := Color(0.55, 0.85, 1.0)
 const LOOK := 1.5                # s before they notice you
 const APART := 2.6               # m between enemies that start side by side
 const LASTING := 1.0e6
-const CHAIN := 6.0               # m between the dummies you have to dash, jump or slide between
+const CHAIN := 4.5               # m between the dummies you have to dash, jump or slide between...
+const CHAIN_TURN := 35.0         # ...and how far to either side the two stand, deg
 const ROOM := 11.0               # no enemy of the guided fight stands further out than this
 const MANY := 5                  # at most this many of an ordinary enemy at once
 
@@ -271,8 +272,9 @@ func _line_up(p: Player) -> void:
 	var gap := CHAIN if want[1] == DUMMY else APART
 	if (home + on * gap).length() > ROOM:              # (no room there)
 		on = -home.normalized()
+	var turn := CHAIN_TURN if want[1] == DUMMY else 30.0
 	for i in want.size() - 1:
-		var at := home + on.rotated(Vector3.UP, deg_to_rad(30.0 - 60.0 * i)) * gap + Vector3.UP * RuinArena.FOES.y
+		var at := home + on.rotated(Vector3.UP, deg_to_rad(turn - 2.0 * turn * i)) * gap + Vector3.UP * RuinArena.FOES.y
 		_add(want[i + 1], at)
 		if not first:
 			_dust(at)

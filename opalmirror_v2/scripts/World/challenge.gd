@@ -28,7 +28,7 @@ const LIST := [
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
-		"how": "As the ring closes, dash, jump or slide to the next one. Then {attack}", "says": "Too far to walk", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
+		"how": "As the ring closes, dash, jump or slide to the next one. {attack} up close", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
 		"how": "Dash, jump or slide just before it hits you. Then {attack}", "says": "It wakes", "foes": ["sentry"], "lesson": true},
 	{"id": "block", "name": "Perfect Block", "goal": "Land 2 counters from a block", "n": 2, "pic": "strike",
@@ -41,6 +41,7 @@ const OLD := {"dash": "moves", "jump": "moves", "slide": "moves"}
 const KEYS := {"dash": "sprint", "jump": "jump", "slide": "slide", "attack": "attack", "block": "block"}
 const DODGE_CUE := 0.35          # s before a hit that a dodge or a perfect block starts to count
 const FAR := 3.2                 # m from an enemy's body: out of your reach
+const NEAR := 0.9                # m past your reach that a strike out of a dash, jump or slide still gets to
 const WARN := 1.6                # s before a hit the coach names the answer
 const STAY := 1.4                # s from the end of one to the next
 const CUE_WIDE := 200.0          # a longer line under the crosshair is two, clear of the panel
@@ -53,6 +54,8 @@ var done := false
 var opened := false              # it was the last one you needed to fight the enemies
 var _hit := {}                   # the ones this combo has reached, for "chain"
 var _hit_in := -1                # which combo
+var _since := 0.0                # s since the last of them
+var _walked := 0.0               # s the coach still says why one didn't count
 var _alive := false              # the combo was, a moment ago
 var _player: Player
 var _panel: MissionPanel
@@ -121,6 +124,7 @@ func start(id: String, player: Player) -> void:
 	var m: MeleeCombo = player.melee
 	m.landed.connect(_on_landed)
 	m.cast.connect(_on_cast)
+	m.swept.connect(_sweep)
 	player.damaged.connect(_on_hurt)
 	_show()
 
@@ -153,6 +157,8 @@ func _show() -> void:
 func _process(delta: float) -> void:
 	visible = not get_parent()._menu_open
 	if visible and not get_tree().paused:
+		_since += delta
+		_walked = maxf(_walked - delta, 0.0)
 		var alive: bool = _player.melee.alive
 		if _alive and not alive and not done and def.id in ["beat", "chain"]:
 			_hit.clear()                               # (one combo or nothing: gone as the crosshair's circle shatters)
@@ -164,6 +170,7 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- the coach
 
+const WALKED := 3.0
 const LIT := 0.22                # s a cue stays lit after its moment
 
 func _show_cue(delta: float) -> void:
@@ -197,10 +204,14 @@ func _coach() -> Array:
 	var m := _player.melee
 	var ring := m.ring_state()
 	var mode := String(ring.mode)
+	if mode == "armed" and def.id == "chain" and _to_next() > float(Game.stats.reach) + NEAR:
+		return ["Get close to the next one first", false]      # (a strike that falls short loses the combo)
 	if mode == "armed":
 		return ["{attack} to counter" if def.id in ["dodge", "block"] else "{attack} before the ring runs out", true]
 	if def.id in ["dodge", "block"]:
 		return _coach_dodge()
+	if _walked > 0.0:
+		return ["Don't walk to it: dash ({dash}), jump ({jump}) or slide ({slide})", false]
 	if m.phase in ["", "glance"]:
 		if def.id == "hook":
 			return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
@@ -253,6 +264,15 @@ func _foe() -> Enemy:
 	return best
 
 
+## How far the nearest one this combo hasn't reached is.
+func _to_next() -> float:
+	var best := INF
+	for e in get_tree().get_nodes_in_group("Enemy"):
+		if e is Enemy and not _hit.has(e):
+			best = minf(best, Vector2(e.global_position.x - _player.global_position.x, e.global_position.z - _player.global_position.z).length() - e.body_radius)
+	return best
+
+
 ## How far you stand from its body.
 func _apart() -> float:
 	var e := _foe()
@@ -278,21 +298,35 @@ func _on_landed(hit: Dictionary) -> void:
 			_add(hit.counter == "block")
 
 
-## The first one starts it; each of the others counts only when a dash, jump, slide or grapple brought you there.
+## The first one starts it. Each of the others counts if you have dashed, jumped, slid or grappled since the one before, whichever
+## strike of the combo then hits it; one you only walked to doesn't, and the line under the crosshair says why.
 func _reached(hit: Dictionary) -> void:
 	if done:
 		return
 	if hit.combo != _hit_in or int(hit.count) <= 1:
 		_hit.clear()
 	_hit_in = hit.combo
-	for e in hit.foes:
-		if not _hit.has(e) and (_hit.is_empty() or hit.move != ""):
-			_hit[e] = true
-			count = _hit.size() - 1
-			_add(true)
-			return
-	count = _hit.size()
-	_show()
+	_sweep(hit.foes)
+	if not done:
+		count = _hit.size()
+		_show()
+
+
+## Whoever a strike of this combo hits, also after its first contact (MeleeCombo.swept).
+func _sweep(who: Array) -> void:
+	if def.id != "chain" or done:
+		return
+	for e in who:
+		if _hit.has(e) or done:
+			continue
+		if not _hit.is_empty() and _player.melee.move_ago() > _since:
+			_walked = WALKED
+			continue
+		_hit[e] = true
+		_since = 0.0
+		_walked = 0.0
+		count = _hit.size() - 1
+		_add(true)
 
 
 func _on_cast(combo: int) -> void:

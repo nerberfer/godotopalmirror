@@ -140,7 +140,8 @@ func _skills() -> void:
 	_check("another way of striking doesn't count", not ch.done and ch.count == 0)
 
 
-## The three dummies with real input: `by` is the ability it uses to get to the next, "" to walk. True once it is done.
+## The three dummies with real input, as someone new would: three hits on the first, on to the next on the beat with `by` ("" walks), then a
+## click a quarter of a second after the line under the crosshair lights up. [done, how many, after how long, how often it lost the combo]
 func _cross(head: String, by: String, most := 30.0) -> Array:
 	_g.practice_challenge("chain", "guardian", head)
 	await _ticks(20)
@@ -151,12 +152,18 @@ func _cross(head: String, by: String, most := 30.0) -> Array:
 	var eye := p.get_node("Head") as Node3D
 	var best := 0
 	var last := -1
+	var hits := 0
+	var lit := 0
+	var lost := 0
+	var was := 0
 	var t := 0
 	Input.action_press("forward")
 	while t < int(most * 60.0) and not ch.done:
 		await physics_frame
 		t += 1
 		best = maxi(best, ch.count)
+		lost += 1 if ch.count < was else 0
+		was = ch.count
 		p.stamina = 3.0
 		var to = null
 		for f in foes:
@@ -164,6 +171,8 @@ func _cross(head: String, by: String, most := 30.0) -> Array:
 				to = f
 		if to == null:
 			continue
+		if hits < 3 and ch._hit.size() == 1:
+			to = foes[0]
 		var way: Vector3 = to.global_position - p.global_position
 		var far: float = Vector2(way.x, way.z).length() - to.body_radius
 		var landing: bool = m.phase in ["wind", "active"]
@@ -176,9 +185,13 @@ func _cross(head: String, by: String, most := 30.0) -> Array:
 		else:
 			Input.action_press("forward")
 		if m.armed:
-			if far < float(_g.stats.reach) + 1.4:
+			lit = lit + 1 if ch._coach()[1] else 0
+			if far < 1.3:
+				Input.action_release("forward")
+			if lit > 15:
 				m.press()
 			continue
+		lit = 0
 		if m.phase == "":
 			if close:
 				m.press()
@@ -187,7 +200,8 @@ func _cross(head: String, by: String, most := 30.0) -> Array:
 		var now: int = m._string_serial * 1000 + m._string_hits * 20 + m.step_i
 		if m.phase in ["active", "follow", "hold"] and m._contact_known and m.beat_in() <= 0.0 and now != last and m.combo > 0:
 			last = now
-			if by == "":
+			hits += 1
+			if by == "" or hits < 3:
 				m.press()
 				continue
 			eye.rotation.y = atan2(-way.x, -way.z)
@@ -198,17 +212,31 @@ func _cross(head: String, by: String, most := 30.0) -> Array:
 			t += 2
 			Input.action_release(key)
 	Input.action_release("forward")
-	return [ch.done, maxi(best, ch.count), t / 60.0]
+	return [ch.done, maxi(best, ch.count), t / 60.0, lost]
 
 
 func _between() -> void:
+	_g.practice_challenge("chain", "guardian")
+	await _ticks(20)
+	var ch = _place().challenge
+	var foes: Array = _place().foes
+	ch._player.melee.landed.emit(_hit({"foes": [foes[0]]}))
+	ch._player.melee._last_move_ago = 99.0
+	ch._since = 1.0
+	ch._player.melee.landed.emit(_hit({"count": 2, "foes": [foes[1]]}))
+	_check("one you walked to doesn't count, and the coach says why", ch.count == 1 and "Don't walk" in ch._coach()[0], ch._coach()[0])
+	ch._player.melee._last_move_ago = 0.5
+	ch._player.melee.landed.emit(_hit({"count": 3, "foes": [foes[1]]}))
+	_check("one you dashed to does, whichever strike hits it", ch.count == 2)
+	ch._player.melee.swept.emit([foes[2]])
+	_check("not two for one dash", ch.count == 2)
 	var only := OS.get_environment("CHALLENGE_WEAPON")
 	for head: String in load("res://scripts/Items/item_db.gd").HEADS:
 		if only != "" and head != only:
 			continue
 		for by: String in ["dash", "jump", "slide"]:
 			var got: Array = await _cross(head, by)
-			_check("%s: a %s gets from one dummy to the next" % [head, by], got[0], "%d of 3 after %.1f s" % [got[1], got[2]])
+			_check("%s: a %s gets from one dummy to the next" % [head, by], got[0] and got[3] == 0, "%d of 3 after %.1f s, combo lost %d times" % [got[1], got[2], got[3]])
 		var walked: Array = await _cross(head, "", 15.0)
 		_check("%s: walking doesn't" % head, not walked[0] and walked[1] <= 1, "%d of 3" % walked[1])
 
