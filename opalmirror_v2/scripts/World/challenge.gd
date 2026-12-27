@@ -2,7 +2,7 @@ class_name Challenge
 extends CanvasLayer
 ## One skill of the practice arena's guided fight, the player's combat tutorial (Drayton, Dec 26 2026, picked "One guided fight": the
 ## twelve lessons were "redundant" and "might overwhelm the player", and never forced movement into a combo). LIST is that fight in order:
-## a still dummy, more of them too far apart to walk between, then it wakes, then a real one. Practice changes who stands there and goes
+## a still dummy (each movement strike by itself, then in a combo), more of them too far apart to walk between, then it wakes, then a real one. Practice changes who stands there and goes
 ## on to the next; mission_panel.gd shows the one you are on, and a line under the crosshair says what to press next and lights up at the
 ## moment it counts (_coach). Each is finished for good (Game.challenge_done); the last one opens the arena's enemies (left()).
 ## The combo reports what lands (MeleeCombo.landed, cast).
@@ -17,14 +17,16 @@ const MissionPanel := preload("res://scripts/UI/mission_panel.gd")
 const LIST := [
 	{"id": "beat", "name": "Rhythm", "goal": "Hit 5 times in a row, in time", "n": 5, "pic": "close",
 		"how": "{attack} each time the ring meets the circle", "foes": ["dummy"], "lesson": true},
-	{"id": "dash", "name": "Dash Strike", "goal": "Strike twice out of a dash", "n": 2, "pic": "move",
-		"how": "As the ring closes, dash ({dash}) instead. Then {attack}", "foes": ["dummy"], "lesson": true},
-	{"id": "jump", "name": "Jump Strike", "goal": "Strike twice out of a jump", "n": 2, "pic": "move",
-		"how": "As the ring closes, jump ({jump}) instead. Then {attack}", "foes": ["dummy"], "lesson": true},
-	{"id": "slide", "name": "Slide Strike", "goal": "Strike twice out of a slide", "n": 2, "pic": "move",
-		"how": "As the ring closes, slide ({slide}) instead. Then {attack}", "foes": ["dummy"], "lesson": true},
+	{"id": "dash", "name": "Dash Strike", "goal": "Strike twice out of a dash", "n": 2, "pic": "armed",
+		"how": "Dash ({dash}) at the dummy. Then {attack}", "foes": ["dummy"], "lesson": true},
+	{"id": "jump", "name": "Jump Strike", "goal": "Strike twice out of a jump", "n": 2, "pic": "armed",
+		"how": "Jump ({jump}) next to the dummy. Then {attack}", "foes": ["dummy"], "lesson": true},
+	{"id": "slide", "name": "Slide Strike", "goal": "Strike twice out of a slide", "n": 2, "pic": "armed",
+		"how": "Run at the dummy and slide ({slide}). Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "hook", "name": "Grapple Strike", "goal": "Strike twice out of a grapple", "n": 2, "pic": "armed",
 		"how": "Aim at the dummy and {block}. It pulls you in: {attack}", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
+	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",
+		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
@@ -36,13 +38,15 @@ const LIST := [
 	{"id": "exam", "name": "Final Fight", "goal": "Defeat them all", "n": 3, "pic": "foe",
 		"how": "Swing in time, and dodge what comes at you", "says": "Now for real", "foes": ["sentry", "scarab", "scarab"]},
 ]
-## Saves from before Dec 26 2026 hold the older lessons: this one counted for these.
-const OLD := {"dash": "moves", "jump": "moves", "slide": "moves"}
+## Older saves: this one counted for these ("moves" until Dec 26 2026; "mix" came a day later).
+const OLD := {"mix": "chain", "dash": "moves", "jump": "moves", "slide": "moves"}
 const KEYS := {"dash": "sprint", "jump": "jump", "slide": "slide", "attack": "attack", "block": "block"}
 const DODGE_CUE := 0.35          # s before a hit that a dodge or a perfect block starts to count
 const FAR := 3.2                 # m from an enemy's body: out of your reach
 const NEAR := 0.9                # m past your reach that a strike out of a dash, jump or slide still gets to
 const WARN := 1.6                # s before a hit the coach names the answer
+const RUN_UP := 1.6              # m from its body: too close to get up to a slide
+const FROM := {"dash": 6.0, "jump": 2.5, "slide": 6.5}      # m from its body a strike out of one still gets to
 const STAY := 1.4                # s from the end of one to the next
 const CUE_WIDE := 200.0          # a longer line under the crosshair is two, clear of the panel
 
@@ -52,6 +56,7 @@ var def: Dictionary
 var count := 0
 var done := false
 var opened := false              # it was the last one you needed to fight the enemies
+var _kinds := {}                 # the strikes "mix" has had
 var _hit := {}                   # the ones this combo has reached, for "chain"
 var _hit_in := -1                # which combo
 var _since := 0.0                # s since the last of them
@@ -204,24 +209,29 @@ func _coach() -> Array:
 	var m := _player.melee
 	var ring := m.ring_state()
 	var mode := String(ring.mode)
-	if mode == "armed" and def.id == "chain" and _to_next() > float(Game.stats.reach) + NEAR:
-		return ["Get close to the next one first", false]      # (a strike that falls short loses the combo)
+	if mode == "armed" and def.id in ["dash", "jump", "slide", "mix", "chain"] and _to_next() > float(Game.stats.reach) + NEAR:
+		return ["Get close to the next one first" if def.id == "chain" else "Get closer first", false]      # (a strike that falls short loses the combo)
+	if mode == "armed" and def.id == "jump" and _over_it():
+		return ["Look down at the dummy", false]
 	if mode == "armed":
 		return ["{attack} to counter" if def.id in ["dodge", "block"] else "{attack} before the ring runs out", true]
 	if def.id in ["dodge", "block"]:
 		return _coach_dodge()
 	if _walked > 0.0:
 		return ["Don't walk to it: dash ({dash}), jump ({jump}) or slide ({slide})", false]
+	var now := m._move_on_beat() and not m._buffered
+	if FROM.has(def.id):
+		return _coach_alone(now)
 	if m.phase in ["", "glance"]:
 		if def.id == "hook":
 			return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
 		return ["{attack} to swing" if _apart() < FAR else "Walk up to the dummy", false]
 	if m._is_last() and not m._can_chain():
 		return ["Wait for the swing to end, then start again", false]
-	var now := m._move_on_beat() and not m._buffered
 	match def.id:
-		"dash", "jump", "slide":
-			return ["As the ring closes: %s ({%s})" % [def.id, def.id], now]
+		"mix":
+			var want := ["dash", "jump", "slide"].filter(func(k): return not _kinds.has(k)).map(func(k): return "%s ({%s})" % [k, k])
+			return ["As the ring closes: " + " or ".join([", ".join(want.slice(0, -1)), want[-1]] if want.size() > 1 else want), now]
 		"chain":
 			return ["To the next one: dash ({dash}), jump ({jump}) or slide ({slide})", now]
 		"cast":
@@ -229,6 +239,22 @@ func _coach() -> Array:
 		"hook":
 			return ["Grapple as the ring meets the circle: {block}", now]
 	return ["Finisher! {attack} as the ring meets the circle" if m._is_last() else "{attack} as the ring meets the circle", mode == "glow"]
+
+
+## A dash, jump or slide by itself: no strike has to come before it (Drayton, Dec 27 2026), so it counts whenever you stand still or run.
+func _coach_alone(on_beat: bool) -> Array:
+	var free: bool = _player.melee.phase == "" or on_beat
+	if _apart() > float(FROM[def.id]):
+		return ["Get closer to the dummy", false]
+	match def.id:
+		"dash":
+			return ["Dash at it: {dash}", free]
+		"jump":
+			return ["Jump: {jump}", free]
+	if _apart() < RUN_UP and _player.melee.phase == "":
+		return ["Step back for a run-up", false]
+	var fast := Vector2(_player.velocity.x, _player.velocity.z).length() > Player.RUN_SPEED * float(Game.stats.move_speed) * 0.6
+	return ["Run at it and slide: {slide}", on_beat or free and fast]
 
 
 ## The Sentry's next hit, and what gets you out of it.
@@ -273,6 +299,16 @@ func _to_next() -> float:
 	return best
 
 
+## You look out over its head (up in a jump beside it): a narrow strike misses it there.
+func _over_it() -> bool:
+	var e := _foe()
+	if e == null:
+		return false
+	var eye: Vector3 = _player.camera.global_position
+	var ahead := Vector2(e.global_position.x - eye.x, e.global_position.z - eye.z).length()
+	return eye.y + tan(_player.camera.rotation.x) * ahead > e.global_position.y + e.body_height
+
+
 ## How far you stand from its body.
 func _apart() -> float:
 	var e := _foe()
@@ -287,7 +323,11 @@ func _on_landed(hit: Dictionary) -> void:
 				count = mini(int(hit.count), def.n) - 1    # (it starts over with the combo)
 			_add(true)
 		"dash", "jump", "slide":
-			_add(hit.timed and hit.move == def.id)
+			_add(hit.move == def.id)                   # (by itself or in a combo)
+		"mix":
+			if hit.timed and hit.move in ["dash", "jump", "slide"] and not _kinds.has(hit.move):
+				_kinds[hit.move] = true
+				_add(true)
 		"hook":
 			_add(hit.move == "grapple")
 		"chain":

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The practice arena's guided fight (scripts/World/challenge.gd), its skills taken by a bot that swings on the beat and moves on it.
-##   part 1: rhythm and the movement strikes, one after the other in place; the grapple's and the staff's; the coach names each input
+##   part 1: rhythm and the movement strikes, in a combo and each by itself with real input; the grapple's and the staff's; the coach names each input
 ##   part 2: the three dummies, with each weapon and really dashing, jumping or sliding between them; walking never does it
 ##   part 3: the whole fight in a row for each class, the coach against the Sentry, the lessons stand, saves from the older lessons
 ## Counters are told to it rather than fought (counter_test covers those) and the final fight has its enemies felled for it.
@@ -130,14 +130,81 @@ func _run() -> void:
 
 func _skills() -> void:
 	# [skill, what the bot does on every beat ([] = clicks), what the coach must light up for]
-	for c: Array in [["beat", [], ["ring meets"]], ["dash", ["dash"], ["dash (", "ring runs out"]], ["jump", ["jump"], ["jump ("]], ["slide", ["slide"], ["slide ("]],
-			["hook", ["grapple"], ["Grapple as"]], ["cast", [], ["Cast now", "ring runs out"]]]:
+	for c: Array in [["beat", [], ["ring meets"]], ["dash", ["dash"], ["ring runs out"]], ["jump", ["jump"], ["ring runs out"]], ["slide", ["slide"], ["ring runs out"]],
+			["mix", ["dash", "jump", "slide"], ["dash (", "jump (", "slide (", "ring runs out"]], ["hook", ["grapple"], ["Grapple as"]], ["cast", [], ["Cast now", "ring runs out"]]]:
 		var ch = await _play(c[0], c[1], true)
 		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1, "%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
 		_check("%s: the coach says when" % c[0], c[2].all(_said), str(_lit.keys()))
 	_g.player_class = "guardian"
 	var ch = await _play("dash", ["jump"], true, 0.0, 12.0)
 	_check("another way of striking doesn't count", not ch.done and ch.count == 0)
+	ch = await _play("mix", ["jump"], true, 0.0, 12.0)
+	_check("the combo needs all three", not ch.done and ch.count == 1)
+	_g.practice_challenge("mix")
+	await _ticks(12)
+	ch = _place().challenge
+	ch._player.melee.landed.emit(_hit({"move": "dash", "timed": false}))
+	_check("...and each in a combo, not by itself", ch.count == 0)
+	for by: String in ["dash", "jump", "slide"]:
+		var got: Array = await _alone(by)
+		_check("a %s strike counts with no hit before it, first try" % by, got[0] and got[1] == 2, "%d strikes, %.1f s" % [got[1], got[2]])
+
+
+## The movement strike `by` by itself with real input: away from the dummy with no combo going, then what the line under the crosshair says a
+## quarter of a second after it lights up. [done, strikes that took, after how long]
+func _alone(by: String) -> Array:
+	_g.practice_challenge(by, "guardian", OS.get_environment("CHALLENGE_WEAPON"))
+	await _ticks(20)
+	var ch = _place().challenge
+	var p = get_first_node_in_group("Player")
+	var m = p.melee
+	var foe = _place().foes[0]
+	var eye := p.get_node("Head") as Node3D
+	var key: String = {"dash": "sprint", "jump": "jump", "slide": "slide"}[by]
+	var swings := 0
+	var lit := 0
+	var back := false
+	for t in 60 * 25:
+		await physics_frame
+		if ch.done:
+			_stop()
+			return [true, swings, t / 60.0]
+		var way: Vector3 = foe.global_position - p.global_position
+		var far: float = Vector2(way.x, way.z).length() - foe.body_radius
+		eye.rotation.y = atan2(-way.x, -way.z)
+		var says: Array = ch._coach()
+		p.camera.rotation.x = -0.6 if "Look down" in says[0] else 0.0 if not m.armed and m.phase == "" else p.camera.rotation.x
+		lit = lit + 1 if says[1] else 0
+		if m.armed:
+			back = true
+			if lit > 15:
+				m.press()
+				swings += 1
+				lit = 0
+			continue
+		if m.phase != "" or m.alive:                   # (until the combo is over)
+			_stop()
+			lit = 0
+			continue
+		if back and far < 4.0:
+			Input.action_release("forward")
+			Input.action_press("back")
+			continue
+		back = false
+		Input.action_release("back")
+		Input.action_press("forward")
+		if lit > 15:
+			lit = 0
+			Input.action_press(key)
+			await _ticks(3)
+			Input.action_release(key)
+	_stop()
+	return [false, swings, 25.0]
+
+
+func _stop() -> void:
+	Input.action_release("forward")
+	Input.action_release("back")
 
 
 ## The three dummies with real input, as someone new would: three hits on the first, on to the next on the beat with `by` ("" walks), then a
@@ -290,10 +357,10 @@ func _in_a_row(cls: String, line: Array) -> void:
 
 func _whole() -> void:
 	var C: Script = load("res://scripts/World/challenge.gd")
-	await _in_a_row("guardian", ["beat", "dash", "jump", "slide", "chain", "dodge", "block", "exam"])
-	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 8 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
-	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "chain", "dodge", "exam"])
-	await _in_a_row("arcanist", ["beat", "dash", "jump", "slide", "cast", "chain", "dodge", "exam"])
+	await _in_a_row("guardian", ["beat", "dash", "jump", "slide", "mix", "chain", "dodge", "block", "exam"])
+	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 9 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
+	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "mix", "chain", "dodge", "exam"])
+	await _in_a_row("arcanist", ["beat", "dash", "jump", "slide", "mix", "cast", "chain", "dodge", "exam"])
 	_g.go_practice()
 	await _ticks(12)
 	_check("once it is won the arena is empty", _place().challenge == null and _place().foes.is_empty())
@@ -305,7 +372,10 @@ func _whole() -> void:
 	_g.progress.challenges = {"exam": 1}
 	_check("whoever won the older final test is done", C.left() == 0)
 	_g.progress.challenges = {"beat": 1, "moves": 1}
-	_check("the older lessons count for theirs", C.left() == 4 and C.all() == 8 and C.resume() == "chain")
+	_check("the older lessons count for theirs", C.left() == 5 and C.all() == 9 and C.resume() == "mix")
+	_g.progress.challenges = {"beat": 1, "dash": 1, "jump": 1, "slide": 1, "chain": 1}
+	_check("whoever did the three dummies already needn't go back", C.resume() == "dodge")
+	_g.progress.challenges = {"beat": 1, "moves": 1, "mix": 1}
 	_g.go_practice()
 	await _ticks(12)
 	_check("coming back goes on where you were, with all three there", _place().challenge.def.id == "chain" and _place().foes.size() == 3)
@@ -315,7 +385,7 @@ func _whole() -> void:
 
 	_place().lessons.used.emit()
 	var s = get_first_node_in_group("HUD")._lesson_screen
-	_check("the stand is on the skill you are on, and goes no further", s.visible and s.lesson == "chain" and s.reached() == ["beat", "dash", "jump", "slide", "chain"])
+	_check("the stand is on the skill you are on, and goes no further", s.visible and s.lesson == "chain" and s.reached() == ["beat", "dash", "jump", "slide", "mix", "chain"])
 	var whole := true
 	for c: Dictionary in C.LIST:
 		s.lesson = c.id
