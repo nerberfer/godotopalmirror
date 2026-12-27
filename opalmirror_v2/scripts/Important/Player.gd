@@ -322,6 +322,8 @@ var viewmodel: Viewmodel
 @onready var health_component: HealthComponent = $HealthComponent
 
 
+var held := false                # the title screen looks at the hub: you stand there and take no input
+
 func _ready():
 	add_to_group("Player")
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -338,12 +340,9 @@ func _ready():
 	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
-	stamina = _stamina_max()
+	refill()
 	_body_col.shape = _body_col.shape.duplicate()
 	collision_mask |= 64            # vault grates: they stop you, but not spells, hooks or Blink    # resized when low: don't touch the scene's shared shape
-	guard = float(Game.stats.guard_max)
-	hook_charges = int(Game.stats.hook_charges)
-	spell_charges = int(Game.stats.spell_charges)
 	_grapple_vis = GrappleLine.new()
 	add_child(_grapple_vis)
 	Game.stats_changed.connect(_on_stats_changed)
@@ -365,6 +364,14 @@ func _ready():
 	_make_land_mark()
 
 
+## Full stamina and a full offhand bar.
+func refill() -> void:
+	stamina = _stamina_max()
+	guard = float(Game.stats.guard_max)
+	hook_charges = int(Game.stats.hook_charges)
+	spell_charges = int(Game.stats.spell_charges)
+
+
 ## Wheel notches press and release in the same frame, so polling misses them: catch the events.
 ## (_input, not _unhandled_input, so HUD controls can't swallow the wheel; menus free the mouse.)
 func _input(event: InputEvent) -> void:
@@ -377,7 +384,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta):
-	if not alive or get_tree().paused:
+	if not alive or held or get_tree().paused:
 		return
 	_update_shield(delta)
 	_update_grapple(delta)
@@ -424,7 +431,7 @@ func _process(delta):
 ## mouselook to depend on events being forwarded into it.
 func _on_window_input(event: InputEvent) -> void:
 	# the old floor leaves the tree a moment before it's freed (next floor loading)
-	if not is_inside_tree() or not alive or get_tree().paused:
+	if not is_inside_tree() or not alive or held or get_tree().paused:
 		return
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
@@ -459,6 +466,11 @@ func _physics_process(delta):
 		velocity.x = lerp(velocity.x, 0.0, delta * 6.0)
 		velocity.z = lerp(velocity.z, 0.0, delta * 6.0)
 		move_and_slide()
+		return
+	if held:
+		velocity = Vector3(0.0, velocity.y, 0.0)
+		move_and_slide()
+		_was_on_floor = is_on_floor()              # (no landing when you take over)
 		return
 	if legend != null:
 		legend.tick(delta)

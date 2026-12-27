@@ -1050,21 +1050,24 @@ func go_hub() -> void:
 	sandbox = false
 	god = false
 	dev_run = false
-	new_run()
-	hub = true
-	potions = max_potions()
+	enter_hub()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
-## The class you hold in the hub and start the next run as; the save remembers it.
-func pick_class(cls: String) -> void:
-	player_class = cls
+## You as you stand in the hub: your class's kit, nothing else. (The title screen's hall is already there when a save is picked.)
+func enter_hub() -> void:
 	new_run()
 	hub = true
 	potions = max_potions()
 	potions_changed.emit(potions)
 	inventory_changed.emit()
+
+
+## The class you hold in the hub and start the next run as; the save remembers it.
+func pick_class(cls: String) -> void:
+	player_class = cls
+	enter_hub()
 	if slot > 0:
 		progress["class"] = cls
 		_save_progress()

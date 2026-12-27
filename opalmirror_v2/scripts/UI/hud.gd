@@ -1190,6 +1190,13 @@ func _build_menus() -> void:
 		menu.visibility_changed.connect(_hide_hud)
 
 
+## From the title screen into the hub: everything you see while playing comes up softly.
+func fade_in(secs: float, after: float) -> void:
+	for c: Control in [_hud_root, _world_text]:
+		c.modulate.a = 0.0
+		create_tween().tween_property(c, "modulate:a", 1.0, secs).set_delay(after)
+
+
 ## The health bar, minimap and floating text make way for a full-screen menu.
 func _hide_hud() -> void:
 	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible

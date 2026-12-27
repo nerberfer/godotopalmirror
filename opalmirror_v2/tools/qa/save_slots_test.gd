@@ -80,9 +80,16 @@ func _run() -> void:
 	var m = current_scene
 	_check("the title opens on the saves", m._saves.visible and _g.slot == 0)
 	_check("Save 1 says what it holds", m._save_list.rows[0].info.text.begins_with("Floor 6  ·  2 runs  ·  1 win  ·  1 h 15 min"), m._save_list.rows[0].info.text)
+	var hall = get_first_node_in_group("Hub")
+	var pl = get_first_node_in_group("Player")
+	_check("the hub is behind it, nobody playing", hall != null and pl.held and not _g.hub and not m._hud.visible and not pl.camera.current)
 	await _shot("1_saves")
 	m._save_list.rows[0].button.pressed.emit()
+	_check("a pick hands over the hall that stands there, at once", get_first_node_in_group("Hub") == hall and current_scene == hall.get_viewport().get_parent().get_parent() and not pl.held)
 	await _wait(30)
+	await create_timer(1.6).timeout
+	_check("...and the view ends in your eyes, the menu gone", not is_instance_valid(m) and pl.camera.current and pl.viewmodel.visible and pl.viewmodel.offset.y == 0.0 and pl.is_on_floor())
+	_check("its pedestals are this save's", hall.figures.size() == 9 and hall.figures["toad_boss"].tag.text != "" and hall.figures["scarab_boss"].tag.text == "", hall.figures["toad_boss"].tag.text)
 	_check("picking one starts in the hub", _g.slot == 1 and _g.best_floor == 6 and _g.hub and get_first_node_in_group("Hub") != null)
 	_check("its past runs came along", RunLog.runs().size() == 3)
 	await _shot("2_hub")
@@ -96,6 +103,8 @@ func _run() -> void:
 
 	m._save_list.rows[1].button.pressed.emit()
 	await _wait(30)
+	await create_timer(1.0).timeout
+	_check("...with empty pedestals", get_first_node_in_group("Hub").figures.values().all(func(s): return s.tag.text == ""))
 	_check("an empty save starts fresh", _g.slot == 2 and _g.best_floor == 0 and RunLog.runs().is_empty() and not SaveSlots.read(2).is_empty())
 	_g.progress["from_the_future"] = {"x": 1}
 	_g.start_run_as("grappler")

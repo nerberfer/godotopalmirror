@@ -44,6 +44,7 @@ var glides: Array[HubGlide] = []
 var slams: Array[HubSlam] = []
 var _course_tag: ReadableLabel
 var _sizes := {}                 # boss -> its [height, width] in the game, m; every figure waits for all nine
+var _shown := ""                 # what of the save the pedestals show (_done)
 signal _all_measured
 
 
@@ -51,6 +52,8 @@ func _ready() -> void:
 	add_to_group("Hub")
 	_mirrors()
 	_figures()
+	for deg: float in [150.0, 165.0, 185.0]:         # over the pedestals
+		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()
 	_lines()
 	_hazards()
@@ -110,8 +113,33 @@ func take(id: String) -> void:
 
 # ---------------------------------------------------------------- what this save has done
 
-func _figures() -> void:
+## The title screen's hall was built for the save played last; now this one was picked. The pedestals stand behind you as you
+## arrive, so they change one a frame, unseen.
+func show_save() -> void:
+	_say_best()
+	if _done() == _shown:
+		return
+	if _sizes.size() < FIGURES.size():
+		await _all_measured
+	await get_tree().process_frame
+	for st: HubStation in figures.values():
+		st.queue_free()
+	figures.clear()
+	_figures(true)
+
+
+## What the pedestals show of the open save.
+func _done() -> String:
+	return JSON.stringify([Game.progress.get("bosses", {}), Game.progress.get("met", [])])
+
+
+func _figures(one_a_frame := false) -> void:
+	_shown = _done()
 	for i in FIGURES.size():
+		if one_a_frame:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
 		var f: Array = FIGURES[i]
 		var won: Array = []
 		var by: Dictionary = Game.progress.get("bosses", {})
@@ -126,6 +154,8 @@ func _figures() -> void:
 		if not won.is_empty():
 			_lamp(st, Vector3(0, RuinHub.TROPHY_H + 1.5, 1.1), WARM, 1.3, 3.2)
 		figures[f[0]] = st
+		if not met and _sizes.has(f[0]):
+			continue
 		if not met:                                     # (measured all the same, for the shared scale, then gone)
 			var ghost := _figure(f, false, true)
 			ghost.position.y = -60.0
@@ -136,8 +166,6 @@ func _figures() -> void:
 		var seals := HubSeals.new()
 		st.add_child(seals)
 		seals.setup(won, figure)
-	for deg: float in [150.0, 165.0, 185.0]:
-		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 
 
 func _boss_name(boss: String) -> String:
@@ -471,10 +499,7 @@ func _fell(p: Player) -> void:
 		s.mend()
 	p._safe_pos = RuinHub.at(RuinHub.BEGIN, 0.0, Player.FEET)
 	p.void_out(0.0)
-	p.stamina = p._stamina_max()                 # full bars for the next try (Drayton, Dec 24 2026)
-	p.guard = float(Game.stats.guard_max)
-	p.hook_charges = int(Game.stats.hook_charges)
-	p.spell_charges = int(Game.stats.spell_charges)
+	p.refill()                                   # full bars for the next try (Drayton, Dec 24 2026)
 	var way := RuinHub.way(RuinHub.BEGIN)
 	(p.get_node("Head") as Node3D).rotation.y = atan2(-way.x, -way.z)
 
