@@ -70,6 +70,8 @@ func _ready() -> void:
 		if locked():
 			close()
 			get_tree().call_group("HUD", "show_lessons")
+		elif foe == Practice.DUMMY and Challenge.on_dummy() != "":      # (the missions stay up until all are finished)
+			Game.practice_challenge(Challenge.on_dummy(), cls, head)
 		elif Practice.known(foe):
 			Game.practice_fight(foe, many, typical, cls, head))
 

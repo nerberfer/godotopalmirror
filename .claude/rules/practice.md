@@ -7,6 +7,7 @@ paths:
   - "opalmirror_v2/scripts/UI/practice_page.gd"
   - "opalmirror_v2/scripts/UI/practice_ask.gd"
   - "opalmirror_v2/scripts/UI/lesson_screen.gd"
+  - "opalmirror_v2/scripts/UI/mission_panel.gd"
   - "opalmirror_v2/scripts/UI/reticle_icon.gd"
   - "opalmirror_v2/scripts/World/arena_decor.gd"
   - "opalmirror_v2/scripts/World/reticle_sign.gd"

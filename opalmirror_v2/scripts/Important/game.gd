@@ -1154,7 +1154,11 @@ func go_practice() -> void:
 	if not progress.get("practiced", false):
 		progress.practiced = true
 		_save_progress()
-	practice_fight("")
+	var mission := Challenge.upcoming("")              # (they are on until all are finished)
+	if mission != "":
+		practice_challenge(mission)
+	else:
+		practice_fight("")
 
 
 ## `many` of `foe`, as class `cls` with weapon `head` ("" = the ones you have): in starting gear against its floor 1 strength, or
@@ -1198,6 +1202,13 @@ func practice_challenge(id: String, cls: String = "", head: String = "") -> void
 	practice_fight(c.foes[0], 1, false, c.get("cls", cls), head)
 	practice.challenge = id
 	get_meta("practice_last").challenge = id
+
+
+## The arena goes on to mission `id` without starting over; trying again is that one now.
+func practice_goes_on(id: String) -> void:
+	practice.foe = Challenge.of(id).foes[0]
+	practice.challenge = id
+	set_meta("practice_last", {"foe": practice.foe, "many": 1, "typical": false, "challenge": id})
 
 
 ## A lesson this save has finished, for good. (Saves from Dec 24 2026 may hold 2 for the gold medals of that day.)

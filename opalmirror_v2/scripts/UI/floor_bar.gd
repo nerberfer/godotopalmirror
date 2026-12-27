@@ -78,7 +78,7 @@ func _texts() -> Array:
 			return ["", "", "", Art.C_TEXT]
 		return ["Best %s" % Hub.clock(course_best) if course_best > 0.0 else "", Hub.clock(course), "", Art.C_TEXT]
 	if not Game.practice.is_empty():
-		return ["", Challenge.of(Game.practice.get("challenge", "")).get("name", "Practice"), "", Art.C_DIM]
+		return ["", "Practice", "", Art.C_DIM]
 	if sandbox:
 		return ["F1 test menu", "Sandbox", "Tab inventory", Art.C_DIM]
 	var goal := "%d left" % left
@@ -114,7 +114,7 @@ func refresh() -> void:
 
 func _draw() -> void:
 	var s := _texts()
-	if hub and course < 0.0:
+	if hub and course < 0.0 or Game.practice.get("challenge", "") != "":      # (the mission's panel says it)
 		Art.set_heading(_title, "", 0.0, BASE, 0.5)
 		return
 	var mid := size.x * 0.5

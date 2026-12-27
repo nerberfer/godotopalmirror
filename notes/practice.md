@@ -20,13 +20,17 @@
   - One goal each, finished or not (Drayton, Dec 24 2026: "let's remove the gold options and just have the players complete these"; they had silver and gold medals for a few hours). Kept in the save (`challenges`, `Game.challenge_done`). All can be taken in any order, whatever you have killed: they teach floor 1. No power for finishing.
   - They follow "Swing by default, dodge for the payoff" (`combat-combo.md`): plain timed hits first, dodge and block counters against a real Sand Sentry. If those rules change, change these.
   - Always starting gear and floor 1 enemies; you pick class and weapon, except in a class's own. A hit in a lesson heals at once and its enemy never falls; in Crowd and Final Test both can die.
-  - When one ends the lessons open on the next unfinished one.
-  - What lands is told by `MeleeCombo.landed` and `cast`. The goal stays under the lesson's name at the top of the screen.
+  - Mission panel (`scripts/UI/mission_panel.gd`; Drayton, Dec 26 2026: "rather than a big screen popping up between challenges can we have it be more like a mission panel on the left? when the player goes there the missions will always be showing until it is finished"). He picked "Current mission with steps" from three mockups (`/mnt/project-files/mission-panel/`; the others: the full list, a small tracker): number, name, goal, progress, up to three steps with their small pictures, and what is next. Players see "mission" there; the stand is still "Combat Lessons".
+    - Entering the arena starts the first unfinished one (`Game.go_practice`, `Challenge.upcoming`). When one ends the next begins 2.4 s later where you stand, with no menu and no reload (`Practice._challenge_over`, `Game.practice_goes_on`): the dummy stays if the next is on it too, else the new enemies come up 6 m in front of you, and you are healed. The last one opens the enemy menu. After replaying one with none left, the panel just goes.
+    - Picking the Training Dummy while missions are left takes the first unfinished one on the dummy (Claude's pick, so the panel is still up).
+    - The Combat Lessons stand still lists them all with the full text, to take any one or change class and weapon.
+    - A step's third text in `Challenge.LIST` is the panel's: two lines of about 22 letters. The line under the crosshair breaks in two past `CUE_WIDE`, clear of the panel.
+  - What lands is told by `MeleeCombo.landed` and `cast`. The goal and how far you are stand in the panel; the top of the screen stays empty.
   - Its text hangs on the HUD, not on `Practice`: anything in the world is drawn at the world view's size.
   - Test: `tools/qa/challenge_test.gd` (a bot finishes the dummy ones; it did with all five weapons).
 - Test: `tools/qa/practice_test.gd` (every enemy and boss; `PRACTICE_PART=1` and `2` run half each).
 - Keeping the lessons true (Drayton, Dec 24 2026: "make sure we keep this updated as the movement and combat system is refined"). After a change to combat or movement, before pushing it:
-  1. Read every lesson in `Challenge.LIST` (`why`, `steps`, `goal`), not only the obvious one, and ask whether it is still true and still teaches what we want players to do. A test can't tell: when free movement strikes became weaker, every test passed while a lesson still sold them as a bonus.
+  1. Read every lesson in `Challenge.LIST` (`why`, `steps` with their short panel text, `goal`), not only the obvious one, and ask whether it is still true and still teaches what we want players to do. A test can't tell: when free movement strikes became weaker, every test passed while a lesson still sold them as a bonus.
   2. The same for the line under the crosshair (`Challenge._coach`, `_coach_dodge`) and the small pictures (`reticle_icon.gd`, which must look like `crosshair_arcs.gd`).
   3. A new mechanic a player needs gets a lesson or a step; one that is gone loses its own. Lesson ids are saved, so keep the id when a lesson is replaced.
   4. Run `tools/qa/challenge_test.gd` (`CHALLENGE_PART=1`, `2`, `3`), and say in your reply to Drayton what changed in the lessons.

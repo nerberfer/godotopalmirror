@@ -2,7 +2,7 @@ class_name Practice
 extends Node3D
 ## Combat practice (Drayton, Dec 24 2026: the dummy "should be interactable and take the player to a combat practice area. the area can
 ## have a menu that allows you to fight any enemy you've killed before"). A pit (RuinArena) with two stations, the lessons
-## (lesson_screen.gd, Challenge) and the enemies (practice_screen.gd), and a mirror back to the hub. The floor 6 bosses are fought on their own
+## (mission_panel.gd shows the one you are on, lesson_screen.gd lists them, Challenge) and the enemies (practice_screen.gd), and a mirror back to the hub. The floor 6 bosses are fought on their own
 ## island, where a mirror back here comes up once they are down. Each fight starts the scene over (Game.practice_fight), so
 ## nothing is left of the last one. It is a kind of sandbox: no records, loot or kills are kept.
 
@@ -12,6 +12,8 @@ const ICE := Color(0.55, 0.85, 1.0)
 const LOOK := 1.5                # s before they notice you
 const APART := 2.6               # m between enemies that start side by side
 const LASTING := 1.0e6
+const AHEAD := 6.0               # m in front of you that the next mission's enemies stand
+const ROOM := 9.5                # but no further out than this
 const MANY := 5                  # at most this many of an ordinary enemy at once
 
 ## Each ordinary enemy's model and the pose it stands in, for the figure on the enemies' plinth.
@@ -194,12 +196,8 @@ func begin() -> void:
 	p.damaged.connect(func(_a = null): _hurt = true)
 	var id := String(Game.practice.get("challenge", ""))
 	if id != "":
-		challenge = Challenge.new()
-		hud.add_child(challenge)                       # (this node is drawn at the world's size)
-		challenge.start(id, p)
-		challenge.over.connect(_challenge_over)
+		_take(id, p)
 		_stand(challenge.def.foes)
-		hud.show_message(challenge.def.name)
 		return
 	hud.show_message(name_of(foe) + ("" if Game.practice.many < 2 else "  x%d" % Game.practice.many) + ("\n" + RunBuild.text() if Game.practice.typical else ""))
 	if Game.island:
@@ -212,7 +210,16 @@ func begin() -> void:
 		_stand(all)
 
 
-func _stand(all: Array) -> void:
+func _take(id: String, p: Player) -> void:
+	challenge = Challenge.new()
+	hud.add_child(challenge)                           # (this node is drawn at the world's size)
+	challenge.start(id, p)
+	challenge.over.connect(_challenge_over)
+	hud.show_message(challenge.def.name)
+
+
+## `from` and `back`: where the first row stands, and which way the others do.
+func _stand(all: Array, from: Vector3 = RuinArena.FOES, back: Vector3 = Vector3.FORWARD) -> void:
 	var many := all.size()
 	for i in many:
 		var foe: String = all[i]
@@ -220,7 +227,7 @@ func _stand(all: Array) -> void:
 		dungeon.entities.add_child(e)
 		var row := i / 3                           # (three abreast, the others behind them)
 		var wide := mini(many - row * 3, 3)
-		var at := RuinArena.FOES + Vector3((i % 3 - (wide - 1) * 0.5) * APART, 0, -row * APART)
+		var at := from + back.cross(Vector3.UP) * (i % 3 - (wide - 1) * 0.5) * APART + back * row * APART
 		e.global_position = Vector3.ZERO + Vector3(0, 0.05, 0) if foe in dungeon.CENTERED_BOSSES else at
 		if foe == DUMMY:
 			e.make_dummy()
@@ -234,14 +241,42 @@ func _stand(all: Array) -> void:
 			e.killed.connect(func(_e = null): challenge.fell())
 
 
-## To the lessons, with the next one picked, or to the enemies once they are open to you; not over another menu.
+## On to the next mission where you stand (Drayton, Dec 26 2026: no big screen between them). The last one opens the enemies; after
+## one you only took again, with none left, the arena is yours.
 func _challenge_over() -> void:
-	if not is_inside_tree() or hud._menu_open:
+	var p := get_tree().get_first_node_in_group("Player") as Player if is_inside_tree() else null
+	if p == null or not p.alive:                       # (trying again takes the same one)
 		return
-	if challenge.opened:
-		hud.show_practice()
-	else:
-		hud.show_lessons(Challenge.next(challenge.def.id))
+	var last := challenge
+	var id := Challenge.upcoming(last.def.id)
+	last.queue_free()
+	challenge = null
+	if id == "":
+		time = -1.0
+		if last.opened:
+			hud.show_practice()
+		return
+	Game.practice_goes_on(id)
+	p.health_component.heal(p.health_component.MaxHealth)
+	_take(id, p)
+	if last.def.get("lesson", false) and challenge.def.get("lesson", false) and last.def.foes == challenge.def.foes:
+		return                                         # (the same one stays)
+	for n in get_tree().get_nodes_in_group("EnemyShot"):
+		n.queue_free()
+	for e in foes:
+		if is_instance_valid(e) and not e.is_dead:
+			FX.puffs(dungeon, e.global_position + Vector3.UP * 0.8, Color(0.62, 0.52, 0.4), 14)
+			e.remove_from_group("Enemy")
+			e.queue_free()
+	foes.clear()
+	var here := Vector3(p.global_position.x, 0, p.global_position.z)
+	var ahead := -(p.get_node("Head") as Node3D).global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	if (here + ahead * AHEAD).length() > ROOM:         # (a wall there: toward the middle instead)
+		ahead = -here.normalized()
+	_stand(challenge.def.foes, here + ahead * AHEAD + Vector3.UP * RuinArena.FOES.y, ahead)
+	for e in foes:
+		FX.puffs(dungeon, e.global_position + Vector3.UP * 0.8, Color(0.62, 0.52, 0.4), 14)
 
 
 func _process(delta: float) -> void:

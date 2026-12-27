@@ -143,8 +143,9 @@ func _run() -> void:
 		if c[0] == "beat":
 			await _ticks(200)
 			hud = get_first_node_in_group("HUD")
-			_check("then the menu, on the next one", hud._lesson_screen.visible and hud._lesson_screen.lesson == "finish" and paused)
-			paused = false
+			var pl = _place()
+			_check("then the next one, with no menu and on the same dummy", not hud._lesson_screen.visible and not paused and pl.challenge != null \
+					and pl.challenge.def.id == "finish" and pl.challenge.count == 0 and pl.foes.size() == 1 and is_instance_valid(pl.foes[0]) and _g.practice.challenge == "finish")
 	if part in ["", "3"]:
 		await _rest()
 	_g.go_hub()
@@ -158,7 +159,43 @@ func _run() -> void:
 	quit(1 if _fail else 0)
 
 
+## Every mission in a row without leaving: the panel is up the whole time, and each has its own enemies.
+func _in_a_row() -> void:
+	_g.progress.challenges = {}
+	_g.player_class = "guardian"
+	_g.go_practice()
+	await _ticks(12)
+	var hud = get_first_node_in_group("HUD")
+	var place = _place()
+	var went: Array = []
+	var bad: Array = []
+	for i in 10:
+		var ch = place.challenge
+		if ch == null:
+			break
+		went.append(ch.def.id)
+		var there := get_nodes_in_group("Enemy").filter(func(e): return not e.is_dead)
+		if there.size() != ch.def.foes.size() or not there.all(func(e): return e in place.foes and Vector2(e.global_position.x, e.global_position.z).length() < 14.0):
+			bad.append("%s: %d enemies" % [ch.def.id, there.size()])
+		if not ch._panel.is_visible_in_tree() or paused:
+			bad.append("%s: no panel" % ch.def.id)
+		while not ch.done:
+			ch._add(true)
+		if i < 9:
+			await _ticks(160)
+	_check("they follow each other to the last", went == ["beat", "finish", "moves", "dodge", "encore", "block", "range", "circle", "crowd", "exam"] and place == _place(), str(went))
+	_check("each with its own enemies, the panel up", bad.is_empty(), str(bad))
+	await _ticks(160)
+	_check("then the enemies open and the panel is gone", place.challenge == null and hud._practice_screen.visible)
+	paused = false
+	_g.go_practice()
+	await _ticks(12)
+	_check("with all finished the arena is empty", _place().challenge == null and _place().foes.is_empty())
+
+
 func _rest() -> void:
+	await _in_a_row()
+	_g.progress.challenges = {}
 	_g.progress.get_or_add("challenges", {}).erase("beat")
 	var ch
 	_g.practice_challenge("beat")

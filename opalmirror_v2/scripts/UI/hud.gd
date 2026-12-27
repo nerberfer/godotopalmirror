@@ -1157,7 +1157,7 @@ func _build_menus() -> void:
 	_pause_panel.list.add("Resume", _close_pause)
 	if not Game.practice.is_empty():
 		if Game.practice.foe != "":
-			_pause_panel.list.add("Restart Lesson" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
+			_pause_panel.list.add("Restart Mission" if Game.practice.get("challenge", "") != "" else "Restart Fight", Game.restart_run)
 		_pause_panel.list.add("Lessons", show_lessons)
 		_pause_panel.list.add("Choose a Fight", show_practice)
 		if Game.island:

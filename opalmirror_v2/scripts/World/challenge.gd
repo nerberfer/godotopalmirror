@@ -2,69 +2,71 @@ class_name Challenge
 extends CanvasLayer
 ## A lesson in the practice arena (Drayton, Dec 24 2026: "combat challenges that slowly teach the full system", and it "will
 ## effectively be a player combat tutorial"). LIST holds them in the order they build on each other. Each has one goal, and once met it is
-## finished for good (Game.challenge_done). With all of them finished you may fight the enemies here (left()). lesson_screen.gd explains it first; while you
-## take it, a line under the crosshair says what to press next and lights up at the moment it counts (_coach).
+## finished for good (Game.challenge_done). With all of them finished you may fight the enemies here (left()). mission_panel.gd shows it on the left;
+## a line under the crosshair says what to press next and lights up at the moment it counts (_coach).
 ## Practice puts the enemies there and reports a won fight; the combo reports what lands (MeleeCombo.landed, cast).
 
 const Art := preload("res://scripts/UI/hud_art.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
+const MissionPanel := preload("res://scripts/UI/mission_panel.gd")
 
-## why: what it is for. (Ids are saved: "encore" and "circle" taught those once.) steps: [picture (reticle_icon.gd), what you do]; {attack}, {dash}... are the keys (say()).
+## why: what it is for. (Ids are saved: "encore" and "circle" taught those once.) steps: [picture (reticle_icon.gd), what you do, the same in a few words for the panel]; {attack}, {dash}... are the keys (say()).
 ## foes: who is there. cls: only for that class. n: how much of the goal. lesson: you and they can't die.
 ## Words for someone who has never played: "movement ability", never "move" (Drayton: "the word 'move' would make a new player just walk").
 const LIST := [
 	{"id": "beat", "group": "Basics", "name": "Rhythm", "why": "Keep swinging in time and every hit lands harder than the last.",
-		"steps": [["close", "Swing with {attack}. A ring closes in on your crosshair."], ["close", "As the ring meets the circle, {attack} again. Keep going."],
-			["miss", "Red means too early or too late, and your combo starts over."]],
+		"steps": [["close", "Swing with {attack}. A ring closes in on your crosshair.", "{attack} to swing"], ["close", "As the ring meets the circle, {attack} again. Keep going.", "Again as the ring meets the circle"],
+			["miss", "Red means too early or too late, and your combo starts over.", "Red: too early or too late"]],
 		"goal": "Land 12 hits in time", "n": 12, "foes": ["dummy"], "lesson": true},
 	{"id": "finish", "group": "Basics", "name": "Finisher", "why": "The last swing of your weapon's combo is its finisher, and its hardest hit.",
-		"steps": [["close", "Keep the rhythm: {attack} each time the ring meets the circle."], ["double", "A double ring means your next swing is the finisher."],
-			["close", "Keep the rhythm after it: your swings start over and your combo keeps growing."]],
+		"steps": [["close", "Keep the rhythm: {attack} each time the ring meets the circle.", "{attack} as the ring meets the circle"], ["double", "A double ring means your next swing is the finisher.", "Double ring: the finisher is next"],
+			["close", "Keep the rhythm after it: your swings start over and your combo keeps growing.", "Keep the rhythm after it"]],
 		"goal": "Land 3 finishers", "n": 3, "foes": ["dummy"], "lesson": true},
 	{"id": "moves", "group": "Basics", "name": "Movement Strikes", "why": "Strike out of a movement ability (dash, jump or slide) to close in. It hits lighter, unless it dodged an attack.",
-		"steps": [["close", "Swing first, and watch the ring close."], ["move", "As it meets the circle, don't click: dash ({dash}), jump ({jump}) or slide ({slide})."],
-			["armed", "The ring turns blue and runs down. {attack} before it is gone."]],
+		"steps": [["close", "Swing first, and watch the ring close.", "{attack} to swing"], ["move", "As it meets the circle, don't click: dash ({dash}), jump ({jump}) or slide ({slide}).", "As the ring closes, dash, jump or slide"],
+			["armed", "The ring turns blue and runs down. {attack} before it is gone.", "Blue ring: {attack} before it is gone"]],
 		"goal": "Strike once from a dash, a jump and a slide", "n": 3, "foes": ["dummy"], "lesson": true},
 	{"id": "dodge", "group": "Basics", "name": "Dodge and Counter", "why": "Evade an attack with a movement ability at the last moment, then strike back. It hits harder, adds 2 to your combo and returns your stamina.",
-		"steps": [["foe", "Stay near the Sentry until it attacks. Walking away doesn't count."],
-			["strike", "Just before you are hit: jump the ring on the floor ({jump}), slide under the arc ({slide}), dash aside from the eye ({dash})."],
-			["armed", "Your dodge turns the ring blue. {attack} to counter."]],
+		"steps": [["foe", "Stay near the Sentry until it attacks. Walking away doesn't count.", "Stay near the Sentry"],
+			["strike", "Just before you are hit: jump the ring on the floor ({jump}), slide under the arc ({slide}), dash aside from the eye ({dash}).", "Dash, jump or slide just before it hits"],
+			["armed", "Your dodge turns the ring blue. {attack} to counter.", "Blue ring: {attack} to counter"]],
 		"goal": "Land 3 counters after a dodge", "n": 3, "foes": ["sentry"], "lesson": true},
 	{"id": "encore", "group": "Basics", "name": "Keep It Going", "why": "A finisher doesn't end your combo. Stay in time and your swings start over while the combo keeps growing.",
-		"steps": [["double", "Keep the rhythm up to your finisher."], ["close", "As the ring meets the circle after the finisher, {attack} again."],
-			["milestone", "Every 5 combo is a milestone. Some skills and items use it."]],
+		"steps": [["double", "Keep the rhythm up to your finisher.", "Keep the rhythm up to your finisher"], ["close", "As the ring meets the circle after the finisher, {attack} again.", "Swing in time after it too"],
+			["milestone", "Every 5 combo is a milestone. Some skills and items use it.", "Every 5 combo is a milestone"]],
 		"goal": "Reach 10 combo", "n": 10, "foes": ["dummy"], "lesson": true},
 	{"id": "block", "group": "Your class", "name": "Perfect Block", "why": "Raise your shield just before a hit lands to take no damage and strike back.",
-		"steps": [["foe", "Face the Sentry and wait for it to attack."], ["strike", "Hold {block} just before it hits you. Holding it early is only a normal block."],
-			["armed", "The ring turns blue. {attack} to counter."]],
+		"steps": [["foe", "Face the Sentry and wait for it to attack.", "Face the Sentry"], ["strike", "Hold {block} just before it hits you. Holding it early is only a normal block.", "{block} just before it hits"],
+			["armed", "The ring turns blue. {attack} to counter.", "Blue ring: {attack} to counter"]],
 		"goal": "Land 3 counters after a perfect block", "n": 3, "foes": ["sentry"], "lesson": true, "cls": "guardian"},
 	{"id": "hook", "group": "Your class", "name": "Grapple Strike", "why": "Your grapple is a movement ability too: it pulls you to an enemy, ready to strike.",
-		"steps": [["", "Stand back, aim at the dummy and press {block}."], ["armed", "The ring turns blue as you arrive. {attack} to strike."],
-			["move", "It works in a combo too: swing, and as the ring meets the circle grapple instead of clicking."]],
+		"steps": [["", "Stand back, aim at the dummy and press {block}.", "Stand back, aim at the dummy, {block}"], ["armed", "The ring turns blue as you arrive. {attack} to strike.", "Blue ring: {attack} to strike"],
+			["move", "It works in a combo too: swing, and as the ring meets the circle grapple instead of clicking.", "In a combo: {block} as the ring closes"]],
 		"goal": "Land 3 grapple strikes", "n": 3, "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "cast", "group": "Your class", "name": "Spells in a Combo", "why": "A spell cast between two swings hits harder the longer your combo is, and doesn't end it.",
-		"steps": [["close", "Swing at the dummy with {attack}."], ["spell", "While that swing lands, cast with {block}. The ring turns violet and runs down."],
-			["spell", "{attack} before it is gone and the combo goes on. Then cast again."]],
+		"steps": [["close", "Swing at the dummy with {attack}.", "{attack} to swing"], ["spell", "While that swing lands, cast with {block}. The ring turns violet and runs down.", "{block} while it lands"],
+			["spell", "{attack} before it is gone and the combo goes on. Then cast again.", "Violet ring: {attack} before it is gone"]],
 		"goal": "Cast 5 spells between swings", "n": 5, "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "range", "group": "Mastery", "name": "Distance", "why": "A Flawless hit comes from the right distance. It lands heavy and raises your combo's damage faster.",
-		"steps": [["", "Stand so only the far half of your weapon's reach hits."], ["flawless", "A gold diamond means Flawless. Too close only glances."]],
+		"steps": [["", "Stand so only the far half of your weapon's reach hits.", "Hit with the far half of your weapon"], ["flawless", "A gold diamond means Flawless. Too close only glances.", "Gold diamond: Flawless"]],
 		"goal": "Land 5 Flawless hits", "n": 5, "foes": ["dummy"], "lesson": true},
 	{"id": "circle", "group": "Mastery", "name": "Long Combo", "why": "Your damage climbs with every hit of a combo, so a long one is worth keeping.",
-		"steps": [["close", "Watch each ring. Clicking early is the usual mistake."], ["move", "A dash, jump or slide as the ring closes keeps it going too."],
-			["refill", "Need more time? While the ring is blue, use a different one to refill it. Never the same one twice in a row."]],
+		"steps": [["close", "Watch each ring. Clicking early is the usual mistake.", "Don't click before the ring meets the circle"], ["move", "A dash, jump or slide as the ring closes keeps it going too.", "A dash, jump or slide keeps it going"],
+			["refill", "Need more time? While the ring is blue, use a different one to refill it. Never the same one twice in a row.", "Blue ring: a different one refills it"]],
 		"goal": "Reach 20 combo", "n": 20, "foes": ["dummy"], "lesson": true},
 	{"id": "crowd", "group": "Mastery", "name": "Crowd", "why": "Your combo goes on as long as each swing hits someone. It doesn't have to be the same enemy.",
-		"steps": [["foe", "When light glows around an enemy, your next hit will kill it."],
-			["close", "Finish one, then turn to the next before the ring closes."], ["move", "Out of reach? Dash or slide in as the ring closes, then {attack}."]],
+		"steps": [["foe", "When light glows around an enemy, your next hit will kill it.", "A glowing enemy dies to your next hit"],
+			["close", "Finish one, then turn to the next before the ring closes.", "Turn to the next before the ring closes"], ["move", "Out of reach? Dash or slide in as the ring closes, then {attack}.", "Out of reach: dash or slide in"]],
 		"goal": "Defeat all 4", "n": 4, "foes": ["scarab", "burrower", "scarab", "scarab"]},
 	{"id": "exam", "group": "Mastery", "name": "Final Test", "why": "The first floor's enemies, together. No help this time.",
-		"steps": [["close", "Swing in rhythm while nothing threatens you."], ["strike", "Dodge at the last moment, then counter."]],
+		"steps": [["close", "Swing in rhythm while nothing threatens you.", "Swing in rhythm while it is safe"], ["strike", "Dodge at the last moment, then counter.", "Dodge at the last moment, then counter"]],
 		"goal": "Defeat them all", "n": 4, "foes": ["scarab", "sentry", "scarab", "burrower"]},
 ]
 const KEYS := {"dash": "sprint", "jump": "jump", "slide": "slide", "attack": "attack", "block": "block"}
 const DODGE_CUE := 0.35          # s before a hit that a dodge or a perfect block starts to count
 const WARN := 1.6                # s before a hit the coach names the answer
-const STAY := 2.4                # s from the end of one to the menu, with the next picked
+const STAY := 2.4                # s from the end of one to the next
+const CUE_WIDE := 200.0          # a longer line under the crosshair is two, clear of the panel
 
 signal over
 
@@ -74,8 +76,9 @@ var done := false
 var opened := false              # it was the last one you needed to fight the enemies
 var _moves := {}
 var _player: Player
-var _goal: Label
+var _panel: MissionPanel
 var _cue: Label
+var _said := ""                   # what it says now
 var _cue_box: StyleBoxFlat
 var _lit := 0.0                  # s the cue stays lit
 
@@ -125,6 +128,33 @@ static func next(id: String) -> String:
 	return mine[clampi(at + 1, 0, mine.size() - 1)].id
 
 
+## The mission the arena goes on to by itself after `id` ("" = from the top): the next one left() still counts, "" with none left.
+static func upcoming(id: String) -> String:
+	if left() == 0:
+		return ""
+	var own_done := LIST.any(func(c): return c.has("cls") and finished(c.id))
+	var at := LIST.find_custom(func(c): return c.id == id)
+	for i in LIST.size():
+		var c: Dictionary = LIST[posmod(at + 1 + i, LIST.size())]
+		if not finished(c.id) and c.id != id and (not c.has("cls") or c.cls == Game.player_class and not own_done):
+			return c.id
+	return ""
+
+
+## The first unfinished one on the dummy that any class can take, "" with none left: hitting it then counts for something.
+static func on_dummy() -> String:
+	for c: Dictionary in LIST:
+		if left() > 0 and not finished(c.id) and not c.has("cls") and c.foes == [Practice.DUMMY]:
+			return c.id
+	return ""
+
+
+## Its place among the ones for its class (or yours), from 1.
+static func number(id: String) -> int:
+	var who: String = of(id).get("cls", Game.player_class)
+	return LIST.filter(func(c): return c.get("cls", who) == who).find_custom(func(c): return c.id == id) + 1
+
+
 func start(id: String, player: Player) -> void:
 	def = of(id)
 	_player = player
@@ -139,17 +169,11 @@ func start(id: String, player: Player) -> void:
 
 
 func _build() -> void:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", -1)
-	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.grow_vertical = Control.GROW_DIRECTION_END
-	box.offset_top = 19
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(box)
-	_goal = MenuArt.label("", Game.FONT_BODY)
-	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_goal)
+	var then := upcoming(def.id)
+	_panel = MissionPanel.new()
+	add_child(_panel)
+	_panel.setup(def, number(def.id), all(), of(then).name if then != "" else "")
+	_panel.arrive()
 	_cue = MenuArt.label("", Game.FONT_HEAD)
 	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cue.set_anchors_preset(Control.PRESET_CENTER)
@@ -166,11 +190,7 @@ func _build() -> void:
 
 
 func _show() -> void:
-	var left := "  %d / %d" % [count, def.n] if def.n > 1 else ""
-	_goal.text = String(def.goal) + left
-	if def.id == "moves" and not _moves.is_empty() and count < def.n:
-		_goal.text = "Still to strike from: " + " and ".join(["dash", "jump", "slide"].filter(func(k): return not _moves.has(k)))
-	_goal.add_theme_color_override("font_color", MenuArt.C_MARK if done else MenuArt.C_TEXT)
+	_panel.tell(count, _moves, done)
 
 
 func _process(delta: float) -> void:
@@ -190,13 +210,23 @@ func _show_cue(delta: float) -> void:
 		_lit = LIT
 	elif _lit > 0.0:
 		return                                         # (long enough to be seen)
-	if _cue.text != say(c[0]):
-		_cue.text = say(c[0])
-		_cue.reset_size()                              # (it only grows by itself)
+	if _said != say(c[0]):
+		_said = say(c[0])
+		_say_cue(_said)
 	_cue.visible = c[0] != ""
 	_cue.add_theme_color_override("font_color", MenuArt.C_MARK if c[1] else MenuArt.C_TEXT.darkened(0.25))
 	_cue_box.bg_color = Color(0.36, 0.2, 0.03, 0.88) if c[1] else Color(0.03, 0.02, 0.04, 0.6)
 	_cue_box.border_color = MenuArt.C_MARK if c[1] else Color(0, 0, 0, 0)
+
+
+func _say_cue(text: String) -> void:
+	var font := _cue.get_theme_font("font")
+	var fs := _cue.get_theme_font_size("font_size")
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > CUE_WIDE - 16.0:      # (its box's margins)
+		var cut := text.find(" ", text.length() / 2)           # (by hand: an autowrapped label keeps the height of a narrower one)
+		text = text.left(cut) + "\n" + text.substr(cut + 1)
+	_cue.text = text
+	_cue.reset_size()                                  # (it only grows by itself)
 
 
 ## What to press next, and whether this is the moment.
@@ -333,7 +363,7 @@ func _finish() -> void:
 	var before := left()
 	Game.challenge_done(def.id)
 	opened = before > 0 and left() == 0
-	get_tree().call_group("HUD", "show_message", "All lessons finished\nEnemies will fight you now" if opened else "Lesson finished")
+	get_tree().call_group("HUD", "show_message", "All missions finished\nEnemies will fight you now" if opened else "Mission finished")
 	Sfx.play("mirror_awaken")
 	await get_tree().create_timer(STAY, false).timeout
 	over.emit()
