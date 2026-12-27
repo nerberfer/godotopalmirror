@@ -39,7 +39,11 @@ const W_RING := [1.0, 1.3, 1.6]
 const C_RING_FIN := Color(1.0, 0.94, 0.74)
 const FIN_GAP := 1.6                       # px between the finisher's two rings
 const C_MILE := Color(1.0, 0.7, 0.86)       # combo milestones (as in the string list)
-const KEPT_BREATH := 0.9                      # s: one breath of a primed ring that is being held for you
+const KEPT_TURN := 0.8                        # s: one lap of the light round a primed ring that is being held for you
+const KEPT_TAIL := 0.45                       # share of the ring its tail covers
+const C_CLICK := Color(1.0, 0.99, 0.94)       # click now: white hot, thick and swelling, nothing like the lit circle under it
+const CLICK_W := 1.7
+const CLICK_SWELL := 1.5                      # px it starts out wider, settling as the window runs out
 const C_RING_ARMED := Color(0.62, 0.9, 1.0)   # a special is primed (moved on the beat): click to fire
 ## The Arcanist's cast countdown uses Arcane Bolt's colour, so it reads apart from movement opal (Drayton).
 const C_RING_SPELL: Color = ItemDB.ARCANE_BOLT.color
@@ -99,11 +103,12 @@ var _burst_grand := false
 
 
 ## The combo is alive (MeleeCombo.alive; Drayton, Dec 27 2026: "a better indicator of if the combo is alive or not"): the
-## target circle stays lit the whole time, brighter and thicker as the count grows. When the combo is lost it shatters
+## target circle stays lit the whole time, brighter as the count grows. When the combo is lost it shatters
 ## and the pieces fall away. Breaking only ever means lost.
-const C_ALIVE := Color(1.0, 0.86, 0.5)
-const ALIVE_A := Vector2(0.6, 0.9)            # its strength at 1 combo, and at ALIVE_FULL
-const ALIVE_W := Vector2(0.7, 1.1)
+## A thin, quiet bronze: as bright and thick as the click ring it looked stuck on "click now" (Drayton, Dec 27 2026).
+const C_ALIVE := Color(0.93, 0.68, 0.3)
+const ALIVE_A := Vector2(0.55, 0.8)           # its strength at 1 combo, and at ALIVE_FULL
+const ALIVE_W := 0.6
 const ALIVE_FULL := 10.0
 const ALIVE_TRACK := 0.3                      # x that, under the blue ring running down (it must read first)
 const OVER_TIME := 0.6
@@ -192,8 +197,8 @@ func _draw() -> void:
 		var grown := clampf((_count - 1) / (ALIVE_FULL - 1.0), 0.0, 1.0)
 		var lc := C_ALIVE
 		lc.a = lerpf(ALIVE_A.x, ALIVE_A.y, grown) * (ALIVE_TRACK if _ring.get("mode", "") == "armed" else 1.0)
-		draw_arc(centre, RING_TO, 0.0, TAU, 40, Color(0.05, 0.03, 0.05, lc.a * 0.6), lerpf(ALIVE_W.x, ALIVE_W.y, grown) + 1.0, false)   # (a dark edge, to read on bright enemies)
-		draw_arc(centre, RING_TO, 0.0, TAU, 40, lc, lerpf(ALIVE_W.x, ALIVE_W.y, grown), false)
+		draw_arc(centre, RING_TO, 0.0, TAU, 40, Color(0.05, 0.03, 0.05, lc.a * 0.6), ALIVE_W + 1.0, false)   # (a dark edge, to read on bright enemies)
+		draw_arc(centre, RING_TO, 0.0, TAU, 40, lc, ALIVE_W, false)
 	if _over > 0.0:
 		_draw_shatter()
 	if _miss > 0.0:
@@ -266,8 +271,9 @@ func _draw() -> void:
 				c.a = lerpf(0.05, top, k)
 				_streak_ring(lerpf(RING_FROM, RING_TO, k * k * (3.0 - 2.0 * k)), c, w)
 			"glow":                                      # landed: click while it glows
-				c.a = (top + 0.25) * (0.35 + 0.65 * k)
-				_streak_ring(RING_TO, c, w * 1.5)
+				c = c.lerp(C_CLICK, 0.8)
+				c.a = k
+				_streak_ring(RING_TO + CLICK_SWELL * k * k, c, CLICK_W)
 			"move":                                      # a dash/jump/slide still counts
 				var mc := C_RING_ARMED
 				mc.a = 0.22
@@ -291,9 +297,10 @@ func _draw() -> void:
 			"armed":                                     # primed: click before it runs out
 				var ac := C_RING_SPELL if _ring.get("spell", false) else C_RING_ARMED
 				ac.a = top + 0.2
-				if _ring.get("kept", false):         # held through a boss's attacks or till your click fires: breathes, so it doesn't look stuck
-					ac.a *= 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.001 * TAU / KEPT_BREATH)
-				draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
+				if _ring.get("kept", false):         # held for you through a boss's attacks: a light runs round it, so it doesn't look stuck
+					_running_light(ac)
+				else:
+					draw_arc(centre, RING_TO, -PI * 0.5, -PI * 0.5 + TAU * k, 40, ac, RING_W * 1.5, false)
 	if _alpha <= 0.01:
 		return
 	var stam_col := C_STAM.lerp(C_FLASH, _flash / 0.35)
@@ -321,6 +328,18 @@ func _draw_shatter() -> void:
 		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, Color(0.05, 0.03, 0.05, c.a * 0.6), 2.2, false)
 		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, c, 1.2, false)
 	draw_set_transform(Vector2.ZERO)
+
+
+## A faint ring with a light running round it, its tail fading behind.
+func _running_light(c: Color) -> void:
+	var full := c.a
+	c.a = full * 0.25
+	draw_arc(centre, RING_TO, 0.0, TAU, 40, c, RING_W, false)
+	var head := fmod(Time.get_ticks_msec() * 0.001 / KEPT_TURN, 1.0) * TAU
+	var bit := TAU * KEPT_TAIL / 10.0
+	for i in 10:
+		c.a = full * (1.0 - i / 10.0)
+		draw_arc(centre, RING_TO, head - bit * (i + 1), head - bit * i, 4, c, RING_W * 2.0, false)
 
 
 ## The timing ring; a second, fainter ring outside it when the next timed hit is the finisher.

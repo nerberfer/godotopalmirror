@@ -88,6 +88,21 @@ func _run() -> void:
 
 	await _rest()
 	await _combo(3)
+	_m.press()
+	while _m.phase != "wind":
+		await _frames(1)
+	while _m.phase != "active":
+		await _frames(1)
+	_m._prime("dash", _m.step_i + 1)
+	_m.press()
+	var asked := 0
+	while _m.armed:
+		asked += 1 if _m.ring_state().mode == "armed" else 0
+		await _frames(1)
+	_check("a click waiting for the swing to end: no blue ring asking for it again", asked == 0 and _m.phase == "wind")
+
+	await _rest()
+	await _combo(3)
 	while _m.phase != "ret":
 		await _frames(1)
 	_m._counter("", false)
@@ -204,7 +219,17 @@ func _pictures() -> void:
 	_hud.beat_held()
 	await _frames(9)
 	await _shot("3_steady_hands")
-	_m.movement("dash")
+	while _m.phase != "ret":
+		await _frames(1)
+	_hud._arcs._held = 0.0
+	await _shot("3b_window_gone")
+	_m._counter("dash", false)
+	for i in 20:
+		_m.keep_counter()
+		await _frames(1)
+	_m._kept = 1.0
+	await _shot("3c_held")
+	_m._kept = 0.0
 	await _frames(24)
 	await _shot("4_primed")
 	while _m.alive:

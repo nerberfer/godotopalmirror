@@ -889,11 +889,13 @@ func finisher_next() -> bool:
 ## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
 ## swing), "glow" (k 1->0: click window left), "move" (follow-through: a dash/jump/slide still
 ## counts), "armed" (k 1->0: primed time left; "spell": the Arcanist's cast countdown; "kept": a boss's
-## attack chain, or a click waiting for your swing to end, is holding it, so it isn't running out), "not_yet" (a click now is a mistake), or ""
+## attack chain is holding it, so it isn't running out), "not_yet" (a click now is a mistake), or ""
 ## (nothing to show).
 func ring_state() -> Dictionary:
+	if armed and _move_chain or _spell_time > 0.0 and _spell_swing_queued:
+		return {"mode": ""}                          # your click is in, waiting for the swing to end: nothing left to ask for
 	if _spell_time > 0.0:
-		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true, "kept": _spell_swing_queued}   # drawn in Arcane Bolt violet
+		return {"mode": "armed", "k": _spell_time / _spell_arm(), "spell": true}   # drawn in Arcane Bolt violet
 	if not_yet > 0.0:
 		return {"mode": "not_yet"}
 	if _cued_for > 0.0 and phase == "":
@@ -903,7 +905,7 @@ func ring_state() -> Dictionary:
 	if armed:
 		if _kept > 0.0:
 			return {"mode": "armed", "k": 1.0, "kept": true}
-		return {"mode": "armed", "k": clampf(1.0 - _armed_t / _arm_time(), 0.0, 1.0), "kept": _move_chain}
+		return {"mode": "armed", "k": clampf(1.0 - _armed_t / _arm_time(), 0.0, 1.0)}
 	if phase == "wind" and _moveset().get("charge", false) and Input.is_action_pressed("attack") \
 			and _held_s() >= CHARGE_TAP:
 		return {"mode": ""}                          # holding into a charge: only the charge ring closes
@@ -1257,8 +1259,8 @@ func keep_primed() -> void:
 		_kept = KEPT_FOR
 
 
-## s left of the primed step being held for you (keep_counter, keep_primed: called every frame): its ring breathes
-## instead of standing still, which looked stuck (Drayton, Dec 22 2026).
+## s left of the primed step being held for you (keep_counter, keep_primed: called every frame): its ring is a light
+## running round instead of standing still, which looked stuck (Drayton, Dec 22 and 27 2026).
 const KEPT_FOR := 0.1
 var _kept := 0.0
 
