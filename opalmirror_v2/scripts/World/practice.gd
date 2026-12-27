@@ -2,7 +2,7 @@ class_name Practice
 extends Node3D
 ## Combat practice (Drayton, Dec 24 2026: the dummy "should be interactable and take the player to a combat practice area. the area can
 ## have a menu that allows you to fight any enemy you've killed before"). A pit (RuinArena) with two stations, the lessons
-## (mission_panel.gd shows the one you are on, lesson_screen.gd lists them, Challenge) and the enemies (practice_screen.gd), and a mirror back to the hub. The floor 6 bosses are fought on their own
+## (a guided fight: Challenge, mission_panel.gd, and lesson_screen.gd to begin it) and the enemies (practice_screen.gd), and a mirror back to the hub. The floor 6 bosses are fought on their own
 ## island, where a mirror back here comes up once they are down. Each fight starts the scene over (Game.practice_fight), so
 ## nothing is left of the last one. It is a kind of sandbox: no records, loot or kills are kept.
 
@@ -12,8 +12,8 @@ const ICE := Color(0.55, 0.85, 1.0)
 const LOOK := 1.5                # s before they notice you
 const APART := 2.6               # m between enemies that start side by side
 const LASTING := 1.0e6
-const AHEAD := 6.0               # m in front of you that the next mission's enemies stand
-const ROOM := 9.5                # but no further out than this
+const CHAIN := 6.0               # m between the dummies you have to dash, jump or slide between
+const ROOM := 11.0               # no enemy of the guided fight stands further out than this
 const MANY := 5                  # at most this many of an ordinary enemy at once
 
 ## Each ordinary enemy's model and the pose it stands in, for the figure on the enemies' plinth.
@@ -38,7 +38,7 @@ var lessons: HubStation
 var time := -1.0                 # s this fight has lasted, below 0 while there is none
 var won := false
 var _hurt := false
-var challenge: Challenge         # the one you are taking, else null
+var challenge: Challenge         # the guided fight's skill you are on, else null
 
 
 ## Everything there is to fight: [environment, its enemies, its bosses], in the order of a run.
@@ -197,7 +197,7 @@ func begin() -> void:
 	var id := String(Game.practice.get("challenge", ""))
 	if id != "":
 		_take(id, p)
-		_stand(challenge.def.foes)
+		_line_up(p)
 		return
 	hud.show_message(name_of(foe) + ("" if Game.practice.many < 2 else "  x%d" % Game.practice.many) + ("\n" + RunBuild.text() if Game.practice.typical else ""))
 	if Game.island:
@@ -215,40 +215,90 @@ func _take(id: String, p: Player) -> void:
 	hud.add_child(challenge)                           # (this node is drawn at the world's size)
 	challenge.start(id, p)
 	challenge.over.connect(_challenge_over)
-	hud.show_message(challenge.def.name)
+	if challenge.def.has("says"):
+		hud.show_message(challenge.def.says)
 
 
-## `from` and `back`: where the first row stands, and which way the others do.
-func _stand(all: Array, from: Vector3 = RuinArena.FOES, back: Vector3 = Vector3.FORWARD) -> void:
+func _stand(all: Array) -> void:
 	var many := all.size()
 	for i in many:
-		var foe: String = all[i]
-		var e: Enemy = scene_of(foe).instantiate()
-		dungeon.entities.add_child(e)
 		var row := i / 3                           # (three abreast, the others behind them)
 		var wide := mini(many - row * 3, 3)
-		var at := from + back.cross(Vector3.UP) * (i % 3 - (wide - 1) * 0.5) * APART + back * row * APART
-		e.global_position = Vector3.ZERO + Vector3(0, 0.05, 0) if foe in dungeon.CENTERED_BOSSES else at
-		if foe == DUMMY:
-			e.make_dummy()
-		dungeon.register_enemy(e, false)
-		(e.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = LOOK
-		e.chase_distance = 40.0                    # (it is here to fight you, wherever you stand)
-		foes.append(e)
-		if challenge:
-			if challenge.def.get("lesson", false) and foe != DUMMY:
-				e.health_component.set_max(LASTING, LASTING)      # (you learn on it for as long as you like)
-			e.killed.connect(func(_e = null): challenge.fell())
+		var at := RuinArena.FOES + Vector3((i % 3 - (wide - 1) * 0.5) * APART, 0, -row * APART)
+		_add(all[i], Vector3(0, 0.05, 0) if all[i] in dungeon.CENTERED_BOSSES else at)
 
 
-## On to the next mission where you stand (Drayton, Dec 26 2026: no big screen between them). The last one opens the enemies; after
-## one you only took again, with none left, the arena is yours.
+func _add(foe: String, at: Vector3) -> Enemy:
+	var e: Enemy = scene_of(foe).instantiate()
+	dungeon.entities.add_child(e)
+	e.global_position = at
+	e.set_meta("whole", e.health_component.MaxHealth)
+	if foe == DUMMY:
+		e.make_dummy()
+	dungeon.register_enemy(e, false)
+	(e.get_node("StateMachine/EnemyWander") as EnemyWander)._look_timer = LOOK
+	e.chase_distance = 40.0                        # (it is here to fight you, wherever you stand)
+	foes.append(e)
+	if challenge:
+		e.killed.connect(func(_e = null):
+			if challenge:
+				challenge.fell())
+	return e
+
+
+## Who the guided fight has there now: its opponent stays the same one throughout, a dummy that wakes, and the others come and go
+## around it.
+func _line_up(p: Player) -> void:
+	var want: Array = challenge.def.foes
+	foes = foes.filter(func(e): return is_instance_valid(e) and not e.is_dead)
+	while foes.size() > 1:
+		var gone: Enemy = foes.pop_back()
+		_dust(gone.global_position)
+		gone.remove_from_group("Enemy")
+		gone.queue_free()
+	var first := foes.is_empty()
+	var it: Enemy = _add(want[0], RuinArena.FOES) if first else foes[0]
+	if want[0] != DUMMY:
+		if it.dummy:
+			_wake(it)
+		var whole: float = LASTING if challenge.def.get("lesson", false) else float(it.get_meta("whole"))      # (you learn on it for as long as you like)
+		it.health_component.set_max(whole, whole)
+	if want.size() == 1:
+		return
+	var home := Vector3(it.global_position.x, 0, it.global_position.z)
+	var on := home - Vector3(p.global_position.x, 0, p.global_position.z)      # behind it, as you see it
+	on = on.normalized() if on.length() > 0.5 else Vector3.FORWARD
+	var gap := CHAIN if want[1] == DUMMY else APART
+	if (home + on * gap).length() > ROOM:              # (no room there)
+		on = -home.normalized()
+	for i in want.size() - 1:
+		var at := home + on.rotated(Vector3.UP, deg_to_rad(30.0 - 60.0 * i)) * gap + Vector3.UP * RuinArena.FOES.y
+		_add(want[i + 1], at)
+		if not first:
+			_dust(at)
+
+
+func _wake(e: Enemy) -> void:
+	e.dummy = false
+	e.state_machine.process_mode = Node.PROCESS_MODE_INHERIT
+	e.attack_timer = maxf(e.attack_timer, LOOK)
+	Sfx.play_at("sentry_hurt", e.center(), 2.0)
+	FX.debris(dungeon, e.center(), Color(0.78, 0.67, 0.5), 20, 2.0)
+	_dust(e.global_position)
+
+
+func _dust(at: Vector3) -> void:
+	FX.puffs(dungeon, at + Vector3.UP * 0.6, Color(0.7, 0.6, 0.46), 14, 1.8)
+
+
+## On with the guided fight where you stand, with nothing in between (Drayton, Dec 26 2026: no big screen). Won for the first time,
+## the enemies open; won again, the arena is yours.
 func _challenge_over() -> void:
 	var p := get_tree().get_first_node_in_group("Player") as Player if is_inside_tree() else null
-	if p == null or not p.alive:                       # (trying again takes the same one)
+	if p == null or not p.alive:                       # (trying again takes up the same skill)
 		return
 	var last := challenge
-	var id := Challenge.upcoming(last.def.id)
+	var id := Challenge.after(last.def.id)
 	last.queue_free()
 	challenge = null
 	if id == "":
@@ -259,24 +309,7 @@ func _challenge_over() -> void:
 	Game.practice_goes_on(id)
 	p.health_component.heal(p.health_component.MaxHealth)
 	_take(id, p)
-	if last.def.get("lesson", false) and challenge.def.get("lesson", false) and last.def.foes == challenge.def.foes:
-		return                                         # (the same one stays)
-	for n in get_tree().get_nodes_in_group("EnemyShot"):
-		n.queue_free()
-	for e in foes:
-		if is_instance_valid(e) and not e.is_dead:
-			FX.puffs(dungeon, e.global_position + Vector3.UP * 0.8, Color(0.62, 0.52, 0.4), 14)
-			e.remove_from_group("Enemy")
-			e.queue_free()
-	foes.clear()
-	var here := Vector3(p.global_position.x, 0, p.global_position.z)
-	var ahead := -(p.get_node("Head") as Node3D).global_basis.z
-	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
-	if (here + ahead * AHEAD).length() > ROOM:         # (a wall there: toward the middle instead)
-		ahead = -here.normalized()
-	_stand(challenge.def.foes, here + ahead * AHEAD + Vector3.UP * RuinArena.FOES.y, ahead)
-	for e in foes:
-		FX.puffs(dungeon, e.global_position + Vector3.UP * 0.8, Color(0.62, 0.52, 0.4), 14)
+	_line_up(p)
 
 
 func _process(delta: float) -> void:

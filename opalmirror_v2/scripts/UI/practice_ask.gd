@@ -33,7 +33,7 @@ func _ready() -> void:
 	var title := MenuArt.title("Begin without practice?", Game.FONT_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	var says := MenuArt.label("You haven't tried combat practice yet. Fights here are about timing, and a few short lessons teach you how they work.", Game.FONT_BODY)
+	var says := MenuArt.label("You haven't tried combat practice yet. Fights here are about timing, and a short guided one teaches you how they work.", Game.FONT_BODY)
 	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	says.custom_minimum_size.x = WIDE
 	says.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1157,9 +1157,8 @@ func go_practice() -> void:
 	if not progress.get("practiced", false):
 		progress.practiced = true
 		_save_progress()
-	var mission := Challenge.upcoming("")              # (they are on until all are finished)
-	if mission != "":
-		practice_challenge(mission)
+	if Challenge.left() > 0:                           # (the guided fight, until it is won)
+		practice_challenge(Challenge.resume())
 	else:
 		practice_fight("")
 
@@ -1207,7 +1206,7 @@ func practice_challenge(id: String, cls: String = "", head: String = "") -> void
 	get_meta("practice_last").challenge = id
 
 
-## The arena goes on to mission `id` without starting over; trying again is that one now.
+## The guided fight goes on to `id` without starting over; trying again is that one now.
 func practice_goes_on(id: String) -> void:
 	practice.foe = Challenge.of(id).foes[0]
 	practice.challenge = id

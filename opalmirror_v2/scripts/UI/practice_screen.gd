@@ -70,8 +70,8 @@ func _ready() -> void:
 		if locked():
 			close()
 			get_tree().call_group("HUD", "show_lessons")
-		elif foe == Practice.DUMMY and Challenge.on_dummy() != "":      # (the missions stay up until all are finished)
-			Game.practice_challenge(Challenge.on_dummy(), cls, head)
+		elif foe == Practice.DUMMY and Challenge.left() > 0:      # (the guided fight is on until it is won)
+			Game.practice_challenge(Challenge.resume(cls), cls, head)
 		elif Practice.known(foe):
 			Game.practice_fight(foe, many, typical, cls, head))
 
@@ -219,7 +219,7 @@ func show_all() -> void:
 	_note.text = "Gear and enemy of floor %d" % (Practice.floor_of(foe) if typical else 1)
 	var wait := locked()
 	if wait:
-		_note.text = "Finish the lessons first: %d of %d" % [Challenge.all() - Challenge.left(), Challenge.all()]
+		_note.text = "Finish the guided fight first: %d of %d" % [Challenge.all() - Challenge.left(), Challenge.all()]
 	_note.add_theme_color_override("font_color", MenuArt.C_MARK if wait else MenuArt.C_DIM)
 	fight_btn.text = "Lessons" if wait else "Fight"
 	fight_btn.reset_size()

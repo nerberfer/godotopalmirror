@@ -52,13 +52,13 @@ func _draw() -> void:
 	var gold: Color = Arcs.C_RING[2]
 	match kind:
 		"close", "double":
-			_hoop(to, Color(1, 1, 1, 0.35))
+			_hoop(to, Color(Arcs.C_ALIVE, 0.6))      # (lit: the combo is alive)
 			var a := 0.25 + 0.6 * k if after <= 0.0 else 1.0 - after
 			_hoop(closing, Color(gold, a), 1.0 if after <= 0.0 else 2.0)
 			if kind == "double":
 				_hoop(closing + 2.2, Color(gold, a * 0.7))
 		"move":                                        # the same, met by a movement ability
-			_hoop(to, Color(1, 1, 1, 0.35))
+			_hoop(to, Color(Arcs.C_ALIVE, 0.6))      # (lit: the combo is alive)
 			if after <= 0.0:
 				_hoop(closing, Color(gold, 0.25 + 0.6 * k))
 			else:

@@ -58,7 +58,7 @@ class_name MeleeCombo
 ## A timed dodge got you out of an attack (try_dodge).
 signal dodged(kind: String)
 ## For the practice challenges (Challenge). A strike hit something: timed, move ("dash", "jump", "slide", "grapple"... or ""), finisher,
-## grade, counter ("" or what earned it), count (the combo count now), combo (which one it belongs to).
+## grade, counter ("" or what earned it), count (the combo count now), combo (which one it belongs to), foes (who it hit).
 signal landed(hit: Dictionary)
 signal cast(combo: int)          # a spell, and the combo it was woven into (0 = none)
 
@@ -2413,7 +2413,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _finisher:
 			_finishers += 1
 		landed.emit({"timed": _perfect and not _sloppy, "move": "jump" if _ctx in ["air", "down"] else _ctx, "finisher": _finisher, "grade": _step_grade,
-				"counter": _step_counter_kind, "count": combo, "combo": _string_serial})
+				"counter": _step_counter_kind, "count": combo, "combo": _string_serial, "foes": landed_now})
 	return true
 
 
