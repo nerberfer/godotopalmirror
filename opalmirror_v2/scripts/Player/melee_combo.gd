@@ -1101,7 +1101,7 @@ func guard_cancel(window: float) -> bool:
 	_guard_lock = maxf(beat_in() + MISS_DELAY, 0.0)    # as a missed click: MISS_DELAY after the cue
 	_guard_restart = true
 	if phase in ["wind", "charge"] or phase == "active" and _hits == 0:
-		_guard_next = step_i                         # hadn't landed yet: that step becomes the counter
+		_guard_next = _this_step()                   # hadn't landed yet: that step becomes the counter
 	else:
 		_guard_next = step_i + 1 if _can_chain() and not _missed else -1
 	_guard_wait = window + 0.05
@@ -1414,7 +1414,7 @@ func _counter(ctx: String, label: bool = true) -> void:
 	if after_spell:
 		next = _spell_next
 	elif phase == "wind":
-		next = step_i                                # hadn't swung yet: that step becomes the counter
+		next = _this_step()                          # hadn't swung yet: that step becomes the counter
 		_lower()
 	elif phase != "" and _can_chain():
 		next = step_i + 1
@@ -1426,6 +1426,12 @@ func _counter(ctx: String, label: bool = true) -> void:
 	if label:
 		DamageNumber.spawn(player.get_parent(), player.global_position + Vector3.UP * 1.9, "COUNTER",
 				Color(0.62, 0.9, 1.0), true)
+
+
+## The step under way, to start over as a counter. Just past a finisher it is still past the chain's end, so _start_step goes
+## on with the combo instead of taking step 1 for a new one.
+func _this_step() -> int:
+	return step_i + (_chain().size() if _looped else 0)
 
 
 func _prime(ctx: String, next_step: int, spell_slot: String = "") -> void:

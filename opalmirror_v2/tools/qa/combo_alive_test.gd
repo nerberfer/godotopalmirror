@@ -106,20 +106,26 @@ func _run() -> void:
 	await _frames(5)
 	_check("a dodge after it is over doesn't bring it back", not _m.alive and _m.armed)
 
-	# (not the sign's doing: what a dodge in the wind-up of the first swing past a finisher does to the count)
-	await _rest()
-	await _combo(3)
-	_m.press()
-	while _m.phase != "wind":
-		await _frames(1)
-	await _frames(3)
-	_m._counter("", false)
-	await _frames(3)
-	_m.press()
-	while not _m._contact_known or _m.phase == "wind":
-		await _frames(1)
-	await _frames(3)
-	print("ALIVE info: dodged in the wind-up just past a finisher at 3 combo, the strike makes it %d" % _m.combo)
+	# a dodge or a perfect block in the wind-up of the first swing past a finisher goes on with the combo (it began a new one)
+	for how in ["dodge", "block"]:
+		await _rest()
+		await _combo(3)
+		_m.press()
+		while _m.phase != "wind":
+			await _frames(1)
+		await _frames(3)
+		if how == "block":
+			_m.guard_cancel(0.2)
+			await _frames(3)
+			_m.perfect_block()
+		else:
+			_m._counter("", false)
+		await _frames(3)
+		_m.press()
+		while not _m._contact_known or _m.phase == "wind":
+			await _frames(1)
+		await _frames(3)
+		_check("a %s just past a finisher goes on with the combo" % how, _m.combo == 5 and _m.alive and _overs == 0, "3 combo became %d" % _m.combo)
 	quit(1 if _bad else 0)
 
 
