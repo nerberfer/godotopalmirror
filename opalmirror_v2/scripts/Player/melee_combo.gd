@@ -1050,7 +1050,8 @@ func movement(kind: String) -> void:
 
 ## Another movement ability while one is primed (Drayton, Dec 24 2026: "if you used another it would refill the circle,
 ## prime the associated movement attack over the original, and be chainable into more movements"), for as long as
-## you like, but never the same one twice in a row.
+## you like, but never the same one twice in a row. Silent: a knock here tapped on every move while just running about
+## (Drayton, Dec 27 2026: "every movement has a tapping sound with it now [...] and it feels weird").
 func _refill(kind: String) -> void:
 	if _move_chain or _moved == kind:
 		return
@@ -1063,7 +1064,6 @@ func _refill(kind: String) -> void:
 	_armed_ctx = ctx if _moveset().has(_weapon_move(ctx)) else ""
 	_armed_spell_slot = slot
 	_armed_t = 0.0
-	Sfx.play("combo_on_beat", _cue_vol())
 
 
 ## The shield went up mid-swing (Guardian). Cancels the swing at any point and holds the string

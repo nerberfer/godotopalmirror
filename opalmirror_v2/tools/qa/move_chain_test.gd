@@ -14,6 +14,7 @@ var _low := 1.0
 var _after := "dash"
 var _dashes := 0
 var _start := Vector3.ZERO
+var _heard := {}         # sound -> times played
 
 
 func _physics_process(_d: float) -> bool:
@@ -27,6 +28,7 @@ func _physics_process(_d: float) -> bool:
 	if _f == 60:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
+		root.get_node("Sfx").played.connect(func(n: String): _heard[n] = _heard.get(n, 0) + 1)
 		_live_setup(game)
 	if _f == 90:
 		_on_beat()
@@ -165,6 +167,7 @@ func _run(game) -> void:
 	_on_beat()
 	_m.movement("dash")
 	_check("a dash on the beat primes", _m.armed and not _m._opener and _m._armed_ctx == "dash", "%s %s" % [_m.armed, _m._armed_ctx])
+	_heard.clear()
 	_m._armed_t = arm * 0.8
 	_m.movement("dash")
 	_check("the same one again doesn't refill it", is_equal_approx(_m._armed_t, arm * 0.8))
@@ -182,6 +185,7 @@ func _run(game) -> void:
 		_m.movement(k)
 		kept = kept and _m._armed_t == 0.0
 	_check("different ones, as long as you like", kept)
+	_check("and refilling makes no sound of its own", _heard.is_empty(), str(_heard))
 	_check("moving adds nothing to the combo", _m.combo == 2 and _m.live_count() == 2, str(_m.combo))
 	_m.phase = ""
 	_m.press()
