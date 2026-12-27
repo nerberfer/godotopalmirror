@@ -251,6 +251,7 @@ func _test_exposure_damage() -> void:
 	e.take_hit(load("res://scripts/Components/attack.gd").new(20.0, p, 0.0))
 	var baseline: float = before - e.health_component.health
 	e.health_component.clear_invuln()
+	e.sprite.layers = 1                # (the 3D model hides the sprite, and a hidden one gets no line)
 	e.expose_weak(2.2)
 	var outline: StandardMaterial3D = e.sprite.material_overlay
 	var material: StandardMaterial3D = e.sprite.material_override

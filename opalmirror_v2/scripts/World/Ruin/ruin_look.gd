@@ -354,11 +354,23 @@ static func _pile(b: RuinBuilder, at: Vector3, grp: String, space: PhysicsDirect
 	return tall
 
 
+## A floor's material for the sand lying on it (ruin_ground.gdshaderinc: why it has a shader of its own); any other as it is.
+static func _dune(mat: Material) -> Material:
+	var m := mat as ShaderMaterial
+	if m == null or m.shader != preload("res://shaders/world/ruin_ground.gdshader"):
+		return mat
+	if not m.has_meta("dune"):
+		var d := m.duplicate() as ShaderMaterial
+		d.shader = preload("res://shaders/world/ruin_dune.gdshader")
+		m.set_meta("dune", d)
+	return m.get_meta("dune")
+
+
 ## Sand you can walk on: what shows, and `walk`, the triangles you stand on.
 static func _heap(b: RuinBuilder, mesh: Mesh, grp: String, walk: PackedVector3Array, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = mat
+	mi.material_override = _dune(mat)
 	mi.set_instance_shader_parameter("heap", 1.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.solid.add_child(mi)

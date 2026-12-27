@@ -117,15 +117,24 @@ static func _parts(kind: String, type: String) -> Node3D:
 		"staff":
 			_put(item, STAFF % type)
 		"hook":
-			_pick(item, (load(LAUNCHER) as PackedScene), "Hook_" + type)
+			_pick(item, _scene(LAUNCHER), "Hook_" + type)
 		_:
 			_pick(item, WARES, kind if type == "" else "%s_%s" % [kind, type])
 	item.set_meta("tint", col)
 	return item
 
 
+## The scenes, kept once read: one that nobody holds is read from disk again, and outlined again, for every drop.
+static var _scenes := {}
+
+static func _scene(path: String) -> PackedScene:
+	if not _scenes.has(path):
+		_scenes[path] = load(path)
+	return _scenes[path]
+
+
 static func _put(item: Node3D, path: String) -> Node3D:
-	var n := (load(path) as PackedScene).instantiate() as Node3D
+	var n := _scene(path).instantiate() as Node3D
 	item.add_child(n)
 	return n
 
@@ -213,6 +222,8 @@ static func _dress(item: Node3D, glow := 0.0) -> Node3D:
 				mat.emission_texture = mat.albedo_texture
 				mat.emission_energy_multiplier = glow
 			mi.set_surface_override_material(s, mat)
+		if glow > 0.0:                                 # (it turns and bobs: with a shadow, every light on it would draw all of its own again each frame)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return item
 
 

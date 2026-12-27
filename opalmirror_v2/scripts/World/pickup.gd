@@ -24,6 +24,8 @@ const SPIN := 1.1              # rad/s
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	_t = randf() * TAU
+	if sprite is Sprite3D:                             # (it bobs: with a shadow, every light on it would draw all of its own again each frame)
+		(sprite as Sprite3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind == "potion":
 		sprite = WareModel.loose("potion", "")
 		add_child(sprite)

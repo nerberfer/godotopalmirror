@@ -27,6 +27,7 @@ const BOSS_SCENES := {
 }
 const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
+const FightWarm := preload("res://scripts/World/fight_warm.gd")
 const POTION_SCENE := preload("res://scenes/pickups/potion.tscn")
 const SHARD_SCENE := preload("res://scenes/pickups/shard.tscn")
 const COIN_SCENE := preload("res://scenes/pickups/coin.tscn")
@@ -2226,6 +2227,7 @@ func _ready_ruin() -> void:
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
 		_ruin_floor_content()
+		FightWarm.run(self)
 		return
 	hud.setup_ruin_minimap(ruin, null, true)
 	for i in ruin.spaces.size():
@@ -2242,6 +2244,7 @@ func _ready_ruin() -> void:
 			entities.add_child(e)
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
+	FightWarm.run(self)
 	if Game.has_meta("sandbox_pit_boss"):                # asked for from the old hub, which has no pit
 		var want := String(Game.get_meta("sandbox_pit_boss"))
 		Game.remove_meta("sandbox_pit_boss")

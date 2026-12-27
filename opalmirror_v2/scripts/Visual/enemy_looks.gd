@@ -88,6 +88,16 @@ static func attach(enemy: Enemy, m: EnemyModel) -> EnemyLooks:
 	return l
 
 
+## Its Exposed light and kill glow, hidden, so their shaders are ready before the first fight (fight_warm.gd, which frees them).
+func warm() -> Array:
+	var out: Array = []
+	for m: Material in exposed_mats(model.red_body) + [_glow_mat(GLOW_BODY, 3), _glow_mat(GLOW, 4)]:
+		out += _copies(m, 0, NODE_NAME + "Warm")
+	for n: MeshInstance3D in out:
+		n.visible = false
+	return out
+
+
 func _process(delta: float) -> void:
 	if model == null or not is_instance_valid(model):
 		return

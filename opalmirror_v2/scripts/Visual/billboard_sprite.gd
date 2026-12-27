@@ -152,6 +152,8 @@ func _apply_glow() -> void:
 ## Draw a one-texel line just inside the sprite silhouette. Keep the same
 ## billboard, frame UVs and depth testing as the sprite underneath.
 func set_outline(color: Color) -> void:
+	if layers == 0:
+		return                     # a 3D model stands in for it (EnemyModel): drawing the line's picture took 10 to 80 ms, for nothing
 	if color.a <= 0.0:
 		material_overlay = null
 		if _outline:

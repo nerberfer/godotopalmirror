@@ -557,6 +557,8 @@ func _commit() -> void:
 		mmi.multimesh = mm
 		var own: Material = null if tex == "IRON" else (RuinMine.stuff(piece) if mine else (RuinWorks.stuff_of(piece) if works else null))
 		mmi.material_override = own if own != null else (_iron_kit_mat() if tex == "IRON" else (_wood_kit_mat() if piece.begins_with("ledge_timber") else _mat("kit", tex, grp)))
+		if piece == "brazier_chain":            # (thin, and a third of all a light has to draw for its shadows)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		solid.add_child(mmi)
 		details.get_or_add(grp, []).append(mmi)
 	if not _bodies.is_empty():

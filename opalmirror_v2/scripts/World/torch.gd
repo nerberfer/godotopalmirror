@@ -14,6 +14,8 @@ var _t := 0.0
 
 func _ready() -> void:
 	_t = randf() * 10.0
+	# A flame gives light, not shade; as a caster, each new frame of it made every light in reach redraw its shadows.
+	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _process(delta: float) -> void:
 	_t += delta
