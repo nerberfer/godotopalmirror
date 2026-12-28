@@ -118,4 +118,3 @@ func _init() -> void:
 func _shot(vp: Viewport, path: String) -> void:
 	await RenderingServer.frame_post_draw
 	vp.get_texture().get_image().save_png(path)
-

@@ -146,4 +146,3 @@ func _build(name: String) -> void:
 func _release_all() -> void:
 	for a in ["forward", "back", "left", "right", "jump", "sprint", "slide"]:
 		Input.action_release(a)
-

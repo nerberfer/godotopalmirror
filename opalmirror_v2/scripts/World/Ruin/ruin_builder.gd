@@ -3574,4 +3574,3 @@ static func _along(path: PackedVector3Array, sd: float) -> Array:
 
 
 # ---------------- light ----------------
-

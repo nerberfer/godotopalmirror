@@ -236,6 +236,3 @@ func _ticks() -> void:
 		if _hold[a] <= 0:
 			Input.action_release(a)
 			_hold.erase(a)
-
-
-
