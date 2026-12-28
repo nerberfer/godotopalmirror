@@ -32,7 +32,7 @@ func _physics_process(_delta: float) -> bool:
 	_rolls(items)
 	_tooltip(items)
 	_stacking(items, game)
-	_effects(game, get_first_node_in_group("Player").melee)
+	_effects(items, game, get_first_node_in_group("Player").melee)
 	_gems(items, game, get_first_node_in_group("Player"))
 	var failed := false
 	for r in _results:
@@ -98,7 +98,7 @@ func _stacking(items, game) -> void:
 	_check("a third one is capped at twice the top roll", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 60.0), str(s.combo))
 
 
-func _effects(game, m) -> void:
+func _effects(items, game, m) -> void:
 	game.stats.combo = {}
 	var base_dodge: float = m._dodge_time()
 	var base_arm: float = m._arm_time()
@@ -128,6 +128,16 @@ func _effects(game, m) -> void:
 	_check("windows and countdowns follow the gear",
 			is_equal_approx(m._dodge_time(), base_dodge + 0.05) and is_equal_approx(m._arm_time(), base_arm + 0.2)
 			and is_equal_approx(m._spell_arm(), base_spell + 0.15) and is_equal_approx(m._climb(), base_enc * 1.08))
+	m._counter_pending = true
+	_check("a primed counter gets the whole bonus too", is_equal_approx(m._arm_time(), m.COUNTER_ARM + 0.2), "%.2f" % m._arm_time())
+	m._counter_pending = false
+	game.stats.combo = {"c_prime": 5.0}
+	_check("the bonus is capped", is_equal_approx(m._arm_time(), m.ARM_TIME + m.ARM_BONUS_MAX), "%.2f" % m._arm_time())
+	var hub: Array = game.tree.clusters["combo"].filter(func(id): return game.tree.nodes[id].kind == "small")
+	var gear: Dictionary = items.compute_stats(game.equipped, {})
+	var tree: Dictionary = items.compute_stats(game.equipped, {"tree": game.tree.stat_sums(hub, 1.0)})
+	_check("the three small Combo nodes add 0.3 s", hub.size() == 3 and is_equal_approx(
+			float(tree.combo.get("c_prime", 0.0)) - float(gear.combo.get("c_prime", 0.0)), 0.3), str(tree.combo))
 	game.stats.combo = {}
 	m._perfect = false
 	m._step_counter = false

@@ -102,6 +102,7 @@ const PACE_SETTLE := 0.06         # s into a movement strike's wind-up that its 
 const SURGE_SOON := 0.03         # s: a surge that would wait less than this just goes
 const ARM_TIME := 1.1            # s: a primed special stays ready this long, whatever the move. A jump is 0.94 s in
                                  # the air, so at 0.9 a jump could never chain into a slide
+const ARM_BONUS_MAX := 0.9        # s: the most gear and the skill tree together can add to it, counters included
 const SPELL_ARM := 0.9           # s: a cast holds your place in the combo this long
 const APPROACH := 0.5            # s: the crosshair ring appears this long before contact (same speed every swing)
 const PREDICT_SAMPLES := 24      # points checked along the blade path to find when it reaches a target
@@ -693,8 +694,7 @@ func _climb() -> float:
 
 
 func _arm_time() -> float:
-	var arm := ARM_TIME + _aff("c_prime")
-	return maxf(COUNTER_ARM, arm) if _counter_pending else arm
+	return (COUNTER_ARM if _counter_pending else ARM_TIME) + minf(_aff("c_prime"), ARM_BONUS_MAX)
 
 
 func _spell_arm() -> float:

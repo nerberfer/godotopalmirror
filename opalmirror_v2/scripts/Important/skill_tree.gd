@@ -40,6 +40,7 @@ const STATS := {
 	"c_dash": ["Dash strikes +%s%% damage", 1.0], "c_jump": ["Air strikes +%s%% damage", 1.0], "c_slide": ["Slide strikes +%s%% damage", 1.0],
 	"c_line": ["Grapple strikes +%s%% damage", 1.0], "c_shield": ["Block counters +%s%% damage", 1.0],
 	"c_encore": ["Combo milestones add +%s%% damage", 1.0], "c_link": ["Spell countdown +%s s", 1.0],
+	"c_prime": ["Movement strikes stay ready +%s s", 1.0],
 	"dash_surge": ["Dash strikes surge +%s m", 1.0], "slide_surge": ["Slide strikes surge +%s m", 1.0],
 	"slide_time": ["Slides last +%s%%", 100.0],
 	"guard_pct": ["Shield guard +%s%%", 100.0], "guard_regen_pct": ["Guard recovers %s%% faster", 100.0], "bash_pct": ["Bash damage +%s%%", 100.0],
@@ -555,7 +556,7 @@ func _build() -> void:
 	var hub: Array = []
 	for i in 6:
 		var at := _polar(90.0 + i * 60.0, 56.0)
-		hub.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 1.5}))
+		hub.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 1.5, "c_prime": 0.1}))
 	for i in 6:
 		_link(hub[i], hub[(i + 1) % 6])
 	var core := _add(CENTRE, "key", "combo", COMBO_KEY)

@@ -245,7 +245,7 @@ const STATUS_STATS := {"burn_pct": "burn", "burn_time": "burn", "poison_pct": "p
 	"chill_pct": "chill", "chill_time": "chill", "shock_pct": "charge", "shock_time": "charge", "arc_range": "charge",
 	"expose_time": "crit", "siphon_pct": "blood", "siphon_time": "blood", "blood_cap": "blood"}
 ## Tree bonuses to strikes and milestones, on the Combo tab.
-const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "dash_surge", "slide_surge"]
+const COMBO_STATS := ["c_dash", "c_jump", "c_slide", "c_line", "c_shield", "c_encore", "c_link", "c_prime", "dash_surge", "slide_surge"]
 ## Skills that put their status on an enemy that didn't have it; a status's other skills boost it.
 const APPLYING := ["kindling", "ash_walker", "searing_crescendo", "venom_edge", "live_wire", "live_current", "seam_finder", "red_tide", "sanguine_crescendo"]
 
