@@ -15,6 +15,7 @@ const DRAW_TIME := 2.4            # s the symbol takes to draw itself
 
 var list: MenuList
 var see_run: Button
+var again: Button
 var values := {}                  # what the numbers read, by name ("Level", "Kills"...)
 var _back: ColorRect
 var _front: Control
@@ -103,6 +104,7 @@ func open(won: bool, killer: String = "") -> void:
 	_sub.position = Vector2(38, 74)
 	_fill_stats()
 	_best.text = "Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level] if Game.best_floor > 0 and not won else ""
+	list.show_row(list.rows.find_custom(func(r): return r.button == again), not Game.pool_due())      # (the hub's pool comes first)
 	see_run.visible = not Game.sandbox
 	list.show_row(list.rows.find_custom(func(r): return r.button == see_run), not Game.sandbox)
 	var n := Game.skills.size()

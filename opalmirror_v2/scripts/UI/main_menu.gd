@@ -182,6 +182,7 @@ func _arrived() -> void:
 	_player.viewmodel.offset.y = 0.0
 	_player.camera.make_current()
 	_cam.queue_free()
+	_hud.welcome()
 	world.tree_exiting.disconnect(queue_free)
 	queue_free()
 

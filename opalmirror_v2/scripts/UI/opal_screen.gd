@@ -103,6 +103,9 @@ func close() -> void:
 
 ## A page leads back to the first menu, that one to the hub.
 func back_out() -> void:
+	if page == "" and Game.pool_due():
+		Sfx.play("ui_click")
+		return
 	if page == "":
 		close()
 		return
@@ -230,6 +233,10 @@ func _about(id: String) -> Array:
 
 # ---------------- drawing it up ----------------
 
+func _earn_text() -> String:
+	return "" if Game.all_open() else "Clear floors to earn opal. Deeper floors give much more, and you keep it when you die."
+
+
 func _clear(c: Control) -> void:
 	for n in c.get_children():
 		c.remove_child(n)
@@ -239,7 +246,9 @@ func _clear(c: Control) -> void:
 func _fill() -> void:
 	var all := Game.all_open()
 	_have.text = "Everything is unlocked on this save" if all else "%d opal" % _opal()
-	_note.text = "" if all else "Clear floors to earn opal. Deeper floors give much more, and you keep it when you die."
+	_note.text = _earn_text() if not Game.pool_due() else "Unlock something for your next run."
+	_note.add_theme_color_override("font_color", C_OPAL if Game.pool_due() else MenuArt.C_DIM)
+	_back_btn.visible = page != "" or not Game.pool_due()
 	_title.text = "Opal Pool" if page == "" else DOORS[page][0]
 	_says.text = "Unlocks for every run after this" if page == "" else (DOORS[page][1] + "." if Game.tree_open() or page != "tree" else "Your skill tree opens after your first run.")
 	_back_btn.text = "Close" if page == "" else "Back"
@@ -482,6 +491,8 @@ func _buy(id: String) -> void:
 		return
 	Sfx.play("skill_unlock")
 	_have.text = "%d opal" % _opal()
+	_note.text = _earn_text()
+	_note.add_theme_color_override("font_color", MenuArt.C_DIM)
 	for m: Medal in medals.values():
 		_dress(m)
 	medals[picked].flash()

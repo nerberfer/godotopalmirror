@@ -4,7 +4,8 @@ extends RefCounted
 ## their keystones, weapon parts, gear, each class's off-hand parts, and cursed items. The tree opens with your class's skills only,
 ## when a save's first run ends, or with the first floor 2 boss. Enemies stay tuned for a save with a lot unlocked.
 ## In the save: "opal" (what you have), "unlocks" (ids bought, in order), "opal_floors" (floors whose first clear has paid),
-## "tree" (the skill tree is open), "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
+## "tree" (the skill tree is open), "pool_due" (something must be bought before the next run),
+## "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
 ## Ids: a section of the tree by its name ("dash", "burn"), a keystone by its perk, a part as "kind:type".
 ## Classes come from boss wins instead: class_open.
 ## No class_name on purpose: Game and the pool's screen preload it.
@@ -12,6 +13,7 @@ extends RefCounted
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
 const PAY := [2, 4, 7, 12, 20, 30]        # clearing floors 1 to 6: later floors give much more (Drayton)
 const PAY_LAST := 50                      # the last boss
+const FIRST_LEAST := 2                    # a save's first run leaves it with at least this: enough for one unlock (Drayton)
 const PAY_FIRST := 5                      # on top, the first time this save clears each floor
 const FREE := 1                           # keystones each branch starts with (Drayton, Dec 29 2026; it was two)
 const PRICES := [2, 5, 10, 20, 40]          # the branch's others, in KEYS order. Early unlocks are cheap (Drayton)
@@ -173,6 +175,16 @@ static func buy(save: Dictionary, id: String) -> bool:
 	if wares().has(id) and id != CURSED:
 		save.get_or_add("new_keys", []).append(id)
 	return true
+
+
+## A save's first run is over: it has at least FIRST_LEAST to spend, and must (Game.pool_due). Returns what was added.
+static func first_run(save: Dictionary) -> int:
+	if not save.get("unlocks", []).is_empty():
+		return 0
+	var more := maxi(FIRST_LEAST - int(save.get("opal", 0)), 0)
+	save["opal"] = int(save.get("opal", 0)) + more
+	save["pool_due"] = true
+	return more
 
 
 ## A cleared floor's opal goes into the save (`last`: the last boss's island). Returns how much.

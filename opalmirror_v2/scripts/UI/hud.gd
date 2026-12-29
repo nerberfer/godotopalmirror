@@ -240,6 +240,12 @@ func _ready() -> void:
 	_on_coins(Game.coins)
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)
+	welcome()
+
+
+## What there is to say as you arrive: what opened, levels gained, new sections of the tree. (The title screen calls it once you are in
+## its hall: no save was open when that was built.)
+func welcome() -> void:
 	var news := Game.take_news()
 	if not news.is_empty():
 		_say_news.call_deferred(news)
@@ -411,6 +417,9 @@ func _open_page(open: Callable) -> void:
 ## The hub's mirror.
 func show_classes() -> void:
 	if _menu_open:
+		return
+	if Game.pool_due():
+		show_opal_pool()
 		return
 	_menu_open = true
 	get_tree().paused = true
@@ -1157,6 +1166,9 @@ func _say_news(news: Array) -> void:
 		_close_pause()
 		if "tree" in news:
 			Game.tree_seen()
+		if "pool" in news:
+			_open_page(_opal_screen.open)
+			return
 		if Game.level_screen and Game.tree_open():
 			show_level_screen("tree" in news)
 		elif Game.level_screen:
@@ -1243,7 +1255,7 @@ func _build_menus() -> void:
 	_death_panel = EndScreen.new()
 	add_child(_death_panel)
 	_death_panel.list.add("Return to the Hub", Game.go_hub)
-	_death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
+	_death_panel.again = _death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
 	if not Game.practice.is_empty():
 		_death_panel.list.add("Choose Another Fight", show_practice)

@@ -1239,7 +1239,12 @@ func take_news() -> Array:
 		if hub:
 			progress.erase("classes_new")
 		_save_progress()
-	return out
+	return out + ["pool"] if hub and pool_due() else out
+
+
+## After a save's first run something has to be bought at the opal pool before the next (Drayton, Dec 29 2026). Said until it is.
+func pool_due() -> bool:
+	return progress.get("pool_due", false) and not all_open()
 
 
 ## The nodes the tree has gained since you last saw it on this save ("tree_seen": the sections it had): it grows them in.
@@ -1277,6 +1282,7 @@ func earn_opal() -> int:
 func buy_unlock(id: String) -> bool:
 	if all_open() or not Unlocks.buy(progress, id):
 		return false
+	progress.erase("pool_due")
 	if hub:
 		new_tree(tree.run_seed, tree.sockets)                # (the one you can look at here)
 	_save_progress()
@@ -1570,6 +1576,9 @@ func restart_run() -> void:
 		return
 	_record_best()
 	_log_run("left")
+	if pool_due() and not sandbox and not dev_run:      # (the pool first)
+		go_hub()
+		return
 	new_run()
 	_rolled_new_keys()
 	run_live = not sandbox
@@ -1627,6 +1636,8 @@ func _log_run(how: String) -> void:
 	if slot > 0:
 		if not dev_run:
 			_open_tree()
+			if not all_open() and int(progress.get("runs", 0)) == 0:
+				opal_run += Unlocks.first_run(progress)
 			SaveSlots.add_run(progress, player_class, how == "won")
 		_save_progress()
 	combo_place = RunLog.combo_place(best_links, roundf(best_links_damage))

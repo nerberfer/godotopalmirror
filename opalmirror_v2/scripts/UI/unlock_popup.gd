@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Says what a save has just opened, and when you will use it (Drayton, Dec 29 2026: "we need some sort of popup to inform the player of
-## its unlock and when they will see it in the next run"): the skill tree, or a class. One after another when there are more.
+## its unlock and when they will see it in the next run"): the skill tree, or a class; and after the first run, that the opal pool comes next. One after another when there are more.
 ## No class_name on purpose: the HUD preloads it.
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
@@ -9,7 +9,7 @@ const WIDE := 262.0
 
 signal done(see: bool)           # all said; `see`: the last one's other button was pressed
 
-var showing := ""                # "tree" or a class
+var showing := ""                # "tree", "pool" or a class
 var on_btn: Button
 var see_btn: Button
 var _left: Array = []
@@ -61,9 +61,9 @@ func _ready() -> void:
 		row.add_child(b)
 
 
-## `what`: classes, and "tree" (said last: its button leads there).
+## `what`: classes, "tree", then "pool" (they lead on from here, so they come last).
 func open(what: Array) -> void:
-	_left = what.filter(func(w): return w != "tree") + what.filter(func(w): return w == "tree")
+	_left = what.duplicate()
 	visible = true
 	_show()
 
@@ -72,10 +72,17 @@ func _show() -> void:
 	showing = _left.pop_front()
 	var tree := showing == "tree"
 	var mine: String = ItemDB.CLASSES[Game.player_class].name
-	if tree:
+	on_btn.text = "Continue"
+	if showing == "pool":
+		_title.text = "The Opal Pool"
+		_says.text = "You have %d opal. Spend it here on unlocks that last for every run after this.\n\nUnlock something before your next run." % int(Game.progress.get("opal", 0))
+		on_btn.text = "To the Pool"
+	elif tree:
 		_title.text = "Skill Tree Unlocked"
 		if Game.hub:
-			_says.text = "Your %s skills are open. In your next run, every level gives points to spend on them at the mirror between floors.\n\nThe opal pool sells more of the tree." % mine
+			_says.text = "Your %s skills are open. In your next run, every level gives points to spend on them at the mirror between floors." % mine
+			if _left.is_empty():
+				_says.text += "\n\nThe opal pool sells more of the tree."
 		elif Game.level_screen:
 			_says.text = "Your %s skills are open. Every level gives points to spend on them here, at the mirror between floors." % mine
 		else:
@@ -85,10 +92,10 @@ func _show() -> void:
 		_title.text = "%s Unlocked" % c.name
 		_says.text = "%s\n\nPick it at the mirror for your next run. The %s and %s now drop for every class." % [c.desc,
 				ItemDB.HEADS[c.kit.head].name, ItemDB.HAFTS[c.kit.haft].name]
-	_medal.picture = showing
-	_medal.color = Color("ffc94d") if tree else Color("e6e9f2")
+	_medal.picture = "res://assets/weapons/icons/gem_opal.png" if showing == "pool" else showing
+	_medal.color = Medal.C_OPAL if showing == "pool" else Color("ffc94d") if tree else Color("e6e9f2")
 	_medal.flash()
-	see_btn.visible = tree and not Game.level_screen     # (there it comes next anyway)
+	see_btn.visible = tree and _left.is_empty() and not Game.level_screen     # (there it comes next anyway)
 	Sfx.play("skill_unlock")
 	Game.pad.select_control.call_deferred(see_btn if see_btn.visible else on_btn)
 
