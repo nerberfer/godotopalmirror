@@ -476,8 +476,11 @@ func _path_marks() -> Array:
 		return _undo.map(func(id): return to_px(Game.tree.nodes[id].pos)).filter(func(q): return Rect2(Vector2.ZERO, size).has_point(q))
 	if not _path.is_empty():
 		stops = [to_px(Game.tree.nodes[_path_from()].pos)]
-		for id: String in _path:
-			stops.append(to_px(Game.tree.nodes[id].pos))
+		for i in _path.size():
+			var by: String = Game.tree.start_between(_path[i - 1], _path[i]) if i > 0 else ""
+			if by != "":
+				stops.append(to_px(Game.tree.nodes[by].pos))
+			stops.append(to_px(Game.tree.nodes[_path[i]].pos))
 	var inside := Rect2(Vector2.ZERO, size)
 	var out: Array = [stops[-1]]
 	for i in range(1, stops.size()):
@@ -508,30 +511,32 @@ func _draw() -> void:
 		return
 	var font := get_theme_font("font", "Label")
 	var view := Rect2(Vector2.ZERO, size).grow(30.0)
-	var start := t.start_id()
 	for l: Array in t.links:
 		var a := to_px(t.nodes[l[0]].pos)
 		var b := to_px(t.nodes[l[1]].pos)
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b).grow(1.0)):
 			continue
-		var on: bool = (_on(l[0]) or l[0] == start) and (_on(l[1]) or l[1] == start)
+		var on: bool = _lit(l[0]) and _lit(l[1])
 		var out: bool = on and _marked_out(l[0]) or on and _marked_out(l[1])
 		draw_line(a, b, C_SHORT if out else (C_ON if on else C_LINK), maxf((3.0 if on else 2.0) * zoom, 0.8 if on else 0.5))
 	if not _lights.is_empty():                     # the light running to the next node of a learned path
 		var next: Array = _lights[0]
 		var k := clampf(1.0 - next[1] / next[2], 0.0, 1.0)
 		for n: String in t.near[next[0]]:
-			if _on(n) or n == start:
+			if _lit(n):
 				var a := to_px(t.nodes[n].pos)
 				draw_line(a, a.lerp(to_px(t.nodes[next[0]].pos), k), C_ON, maxf(4.0 * zoom, 1.2))
 				break
 	for i in _path.size():                         # the way to the hovered node
-		var a := to_px(t.nodes[_path[i]].pos)
 		var from := _path_from() if i == 0 else String(_path[i - 1])
-		if i < _reach:
-			draw_line(to_px(t.nodes[from].pos), a, C_GOLD, maxf(4.5 * zoom, 1.3))
-		else:                                      # further than your points go
-			draw_dashed_line(to_px(t.nodes[from].pos), a, C_FAR, maxf(2.5 * zoom, 0.8), maxf(6.0 * zoom, 2.0))
+		var by: String = t.start_between(from, _path[i])      # (through another class's start)
+		for leg: Array in ([[from, by], [by, _path[i]]] if by != "" else [[from, _path[i]]]):
+			var p := to_px(t.nodes[leg[0]].pos)
+			var q := to_px(t.nodes[leg[1]].pos)
+			if i < _reach:
+				draw_line(p, q, C_GOLD, maxf(4.5 * zoom, 1.3))
+			else:                                  # further than your points go
+				draw_dashed_line(p, q, C_FAR, maxf(2.5 * zoom, 0.8), maxf(6.0 * zoom, 2.0))
 	for id: String in t.nodes:
 		if view.has_point(to_px(t.nodes[id].pos)):
 			_draw_node(font, id)
@@ -571,7 +576,16 @@ func _path_from() -> String:
 	for n: String in Game.tree.near[_path[0]]:
 		if Game.has_skill(n):
 			return n
+	for n: String in Game.tree.near[_path[0]]:
+		if Game.tree.start_open(n, Game.skills):
+			return n
 	return Game.tree.start_id()
+
+
+## Learned and lit, your start, or another class's start beside something that is.
+func _lit(id: String) -> bool:
+	var t := Game.tree
+	return _on(id) or id == t.start_id() or t.nodes[id].kind == "start" and t.near[id].any(func(n): return _on(n))
 
 
 ## Would the click you're hovering for undo it?
@@ -654,7 +668,7 @@ func _draw_node(font: Font, id: String) -> void:
 			draw_colored_polygon(_half(p, r * 0.42, true), left)
 			draw_colored_polygon(_half(p, r * 0.42, false), right)
 		"start":
-			var mine := id == t.start_id()
+			var mine := _lit(id)                       # (another class's lights up once you reach it)
 			var c: Color = t.COLORS["class"] if mine else (t.COLORS["class"] as Color).darkened(0.55)
 			draw_arc(p, r + 4.0 * zoom, 0.0, TAU, 40, Color(c, 0.5), maxf(1.5 * zoom, 0.5))
 			draw_circle(p, r, c)

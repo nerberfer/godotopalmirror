@@ -320,6 +320,7 @@ func start_id() -> String:
 
 
 ## The nodes to learn to get to `id`, in order, from what's learned (`have`) or the class's start: the shortest way.
+## Another class's start costs nothing and is a way through (Drayton, Dec 29 2026); it isn't in the path.
 ## Empty if it's learned already, a start, or can't be reached.
 func path_to(id: String, have: Dictionary) -> Array:
 	if not nodes.has(id) or have.has(id) or nodes[id].kind == "start":
@@ -334,16 +335,34 @@ func path_to(id: String, have: Dictionary) -> Array:
 		var at: String = queue[i]
 		i += 1
 		for n: String in near[at]:
-			if not prev.has(n) and nodes[n].kind != "start":     # (other classes' starts aren't a way through)
+			if not prev.has(n):
 				prev[n] = at
-				queue.append(n)
+				if nodes[n].kind == "start":
+					queue.insert(i, n)                    # (free: as near as the node before it)
+				else:
+					queue.append(n)
 	if not prev.has(id):
 		return []
 	var out: Array = []
-	while id != "" and not have.has(id) and nodes[id].kind != "start":
-		out.push_front(id)
+	while id != "" and not have.has(id):
+		if nodes[id].kind != "start":
+			out.push_front(id)
 		id = prev[id]
 	return out
+
+
+## Is this a start you can go on from: your own, or one beside something learned?
+func start_open(id: String, have: Dictionary) -> bool:
+	return nodes[id].kind == "start" and (id == start_id() or near[id].any(func(n): return have.has(n)))
+
+
+## The start a way goes through between two nodes that aren't joined themselves, or "".
+func start_between(a: String, b: String) -> String:
+	if not b in near[a]:
+		for s: String in starts.values():
+			if s in near[a] and s in near[b]:
+				return s
+	return ""
 
 
 ## Joined to something learned (or the start): one point away.
@@ -351,7 +370,7 @@ func open(id: String, have: Dictionary) -> bool:
 	if have.has(id) or not nodes.has(id) or nodes[id].kind == "start":
 		return false
 	for n: String in near[id]:
-		if have.has(n) or n == start_id():
+		if have.has(n) or start_open(n, have):
 			return true
 	return false
 

@@ -39,12 +39,15 @@ static func add(run: Dictionary) -> void:
 static func symbol_of(tree, skills: Dictionary) -> Dictionary:
 	var ids: Array = [tree.start_id()]
 	ids.append_array(skills.keys())
+	for s: String in tree.starts.values():             # another class's start the way went through: a plain dot
+		if s != ids[0] and tree.near[s].filter(func(n): return skills.has(n)).size() > 1:
+			ids.append(s)
 	var at := {}
 	var nodes: Array = []
 	for id: String in ids:
 		var n: Dictionary = tree.nodes[id]
 		at[id] = nodes.size()
-		nodes.append([snappedf(n.pos.x, 0.1), snappedf(n.pos.y, 0.1), n.kind, n.region])
+		nodes.append([snappedf(n.pos.x, 0.1), snappedf(n.pos.y, 0.1), "small" if n.kind == "start" and id != ids[0] else n.kind, n.region])
 	var links: Array = []
 	for l: Array in tree.links:
 		if at.has(l[0]) and at.has(l[1]):

@@ -733,7 +733,7 @@ func _cut_off(gone: Dictionary) -> Array:
 	var queue: Array = [tree.start_id()]
 	while not queue.is_empty():
 		for n: String in tree.near[queue.pop_back()]:
-			if skills.has(n) and not gone.has(n) and not seen.has(n):
+			if (skills.has(n) and not gone.has(n) or tree.nodes[n].kind == "start") and not seen.has(n):
 				seen[n] = true
 				queue.append(n)
 	return fresh_skills.keys().filter(func(n): return not gone.has(n) and not seen.has(n))

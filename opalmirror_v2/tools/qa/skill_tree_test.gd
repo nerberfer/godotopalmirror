@@ -278,6 +278,7 @@ func _learning() -> void:
 	_check("another class's start can't be learned", game.take_skill(t.starts.arcanist) != "")
 	var next: String = t.clusters["guardian"][0]
 	_check("learned nodes aren't paid for again", game.skill_path(next).is_empty())
+	_through_a_start()
 	game.new_tree(3)
 	var road := {"max_health": 0.0}
 	for id in game.tree.nodes:
@@ -293,6 +294,33 @@ func _learning() -> void:
 	_check("Prodigy: 2 more points a level", game.skill_points - had == game.points_at(game.level) + 2)
 	game.new_tree(6)
 	_check("a new tree forgets the old one", game.skills.is_empty() and game.perks.is_empty() and game.boons.tree.is_empty())
+
+
+## Another class's start is a free way through (Drayton, Dec 29 2026).
+func _through_a_start() -> void:
+	game.new_tree(5)
+	var t = game.tree
+	var other: String = t.starts.arcanist
+	var far: String = t.clusters["arcanist"][-1]
+	var path: Array = game.skill_path(far)
+	var at := -1
+	for i in range(1, path.size()):
+		if t.start_between(path[i - 1], path[i]) == other:
+			at = i
+	_check("the way to another class's skills goes through its start, unpaid", at > 0 and not other in path, "%d nodes" % path.size())
+	game.skill_points = at
+	game.take_skill(path[at - 1])
+	_check("...and on from it, one point a node", game.skill_points == 0 and t.open(path[at], game.skills) and game.skill_path(path[at]) == [path[at]])
+	game.lock_skills()
+	game.skill_points = path.size() - at
+	game.take_skill(far)
+	_check("...to the end", game.has_skill(far) and game.skill_points == 0 and not game.has_skill(other))
+	var sym: Dictionary = load("res://scripts/Important/run_log.gd").symbol_of(t, game.skills)
+	_check("...and the run's symbol stays in one piece", sym.nodes.size() == path.size() + 2 and sym.links.size() >= path.size() + 1)
+	_check("undoing the far side gives back only that", game.skill_undo(far).size() == path.size() - at)
+	game.undo_skill(far)
+	_check("...and leaves the rest", game.skills.size() == at and game.skill_points == path.size() - at)
+	game.new_tree(5)
 
 
 ## Nothing is final until the screen closes. Starts with all but the last of `path` learned by one click, ends with none.
