@@ -319,7 +319,7 @@ func _play() -> void:
 				2:
 					_twins += int(s.twin)
 					var r: Vector3 = _p.global_position.slide(Vector3.UP)
-					_tap(_inward() if r.length() > 12.0 and r.dot(-_p.camera.global_basis.z) > 0.0 else "forward", 8)
+					_tap(_inward() if r.length() > 7.0 and r.dot(-_p.camera.global_basis.z) > 0.0 else "forward", 8)
 					_tap("sprint", 2)
 		return
 	_look(_e.center())

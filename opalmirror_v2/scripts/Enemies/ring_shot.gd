@@ -237,7 +237,7 @@ func _physics_process(delta: float) -> void:
 			_speed = clampf(gap / left, 0.0, FASTEST)
 		elif _speed < CATCH:                       # (you moved off as it came: it doesn't crawl after you)
 			_speed += CATCH_UP * delta
-		if gap < 0.1 and left > 0.0 and not (left < 0.3 and _moving(p)):
+		if gap < 0.1 and left > 0.0 and not _meets(p, left):
 			_speed = 0.0                           # you came at it before its time (a dash through the last one): it waits for you
 			if wide:
 				_r = maxf(_r + gap - 0.1, 0.2)
@@ -249,6 +249,10 @@ func _physics_process(delta: float) -> void:
 		if gap - _speed * delta <= 0.0:
 			_past = true
 			_reach(p)
+			if kind == Kind.GATE:                  # off you at once: at the pace it met you it hung in your face
+				_speed = maxf(_speed, AFTER)
+				if _torn < 0.0:
+					_fade = maxf(_fade, 0.0)
 	else:
 		_speed = move_toward(_speed, AFTER, 30.0 * delta)
 		_after += _speed * delta
@@ -275,6 +279,14 @@ func _steer(p: Player, gap: float, delta: float) -> void:
 	var to := p.global_position - global_position
 	var turn := clampf(wrapf(atan2(to.x, to.z) - atan2(_dir.x, _dir.z), -PI, PI), -TURN * delta, TURN * delta)
 	_dir = _dir.rotated(Vector3.UP, turn).normalized()
+
+
+## You came at it before its time: does it count now, or wait for you? The upright one never waits for a dash, however early, nor long for
+## anything else: held in front of you as you ran on, the curtain stuck to your face (Drayton, Dec 29 2026).
+func _meets(p: Player, left: float) -> bool:
+	if kind == Kind.GATE:
+		return left < 0.25 or p.melee._last_move == "dash" and p.melee.can_evade()
+	return left < 0.3 and _moving(p)
 
 
 ## You are in the middle of a move that could be your answer to it.
