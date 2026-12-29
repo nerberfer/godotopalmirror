@@ -143,6 +143,7 @@ signal keybinds_changed
 
 # ---- persistent ----
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
+const Unlocks := preload("res://scripts/Important/unlocks.gd")
 var slot := 0                   # the open save file, 1 to SaveSlots.COUNT; 0 before one is picked: nothing is kept
 var last_slot := 1              # the one played last
 var progress: Dictionary = {}   # what it holds (SaveSlots.fresh)
@@ -405,6 +406,7 @@ func new_run() -> void:
 	combo_place = 0
 	bosses = []
 	floors_cleared = []
+	opal_run = 0
 	trophies = 0
 	potions = 1
 	bag = []
@@ -646,7 +648,8 @@ const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "
 
 ## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
 func new_tree(tree_seed: int) -> void:
-	tree = SkillTree.new(tree_seed, player_class)
+	var all := all_open()
+	tree = SkillTree.new(tree_seed, player_class, [] if all else Unlocks.locked_keys(progress), [] if all else progress.get("new_keys", []))
 	skills = {}
 	perks = {}
 	fresh_skills = {}
@@ -812,9 +815,10 @@ func roll_shop_floor() -> void:
 
 # ---------------- cursed items ----------------
 
-## Whether they turn up at all. An opal unlock between runs later (Drayton, Dec 29 2026: "it can be unlocked from the start
-## for now"; notes/progression.md).
-var cursed_unlocked := true
+## Whether they turn up at all: an opal unlock (Drayton, Dec 29 2026; Unlocks, notes/progression.md).
+var cursed_unlocked: bool:
+	get:
+		return all_open() or Unlocks.has(progress, Unlocks.CURSED)
 
 ## A cursed item you put on this floor: it can't come off until the next. The sandbox has no next floor, so there it comes off.
 func bound(item) -> bool:
@@ -1147,6 +1151,39 @@ func start_run_as(cls: String) -> void:
 	start_run()
 
 
+# ---------------- unlocks (Unlocks, notes/progression.md) ----------------
+
+var opal_run := 0                 # opal this run has earned
+
+## Nothing is locked: the testing save, the sandbox, developer runs, and with no save open (tests).
+func all_open() -> bool:
+	return slot <= 0 or sandbox or dev_run or dev_start or dev_floor > 1 or Unlocks.test_save(slot)
+
+
+## This floor is cleared: its opal is yours at once, whatever happens to the run after it. Returns how much.
+func earn_opal() -> int:
+	if slot <= 0 or sandbox or dev_run:
+		return 0
+	var n := Unlocks.pay(progress, floor_num, island)
+	opal_run += n
+	_save_progress()
+	return n
+
+
+func buy_unlock(id: String) -> bool:
+	if all_open() or not Unlocks.buy(progress, id):
+		return false
+	_save_progress()
+	return true
+
+
+## The run that has begun has rolled the keystones bought since the last one.
+func _rolled_new_keys() -> void:
+	if not all_open() and progress.has("new_keys"):
+		progress.erase("new_keys")
+		_save_progress()
+
+
 # ---------------- the hub ----------------
 
 var hub := false                  # in the round hall between runs (Hub): neither a run nor a floor
@@ -1214,6 +1251,7 @@ func start_run() -> void:
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
 	dev_floor = 1
+	_rolled_new_keys()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
@@ -1425,6 +1463,7 @@ func restart_run() -> void:
 	_record_best()
 	_log_run("left")
 	new_run()
+	_rolled_new_keys()
 	run_live = not sandbox
 	if sandbox:
 		potions = max_potions()

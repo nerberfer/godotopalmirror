@@ -1865,6 +1865,9 @@ func _full_clear(last: Enemy = null) -> void:
 		hud.set_map_mirror(_portal)
 	_portal.waits_for_chest = true
 	hud.set_mirror(0, true)
+	var opals := Game.earn_opal()
+	if opals > 0 and not Game.all_open():
+		hud.show_pickup("+%d opal" % opals, Color(0.62, 0.9, 1.0))
 	if island:                                     # the way home, and the symbol your path drew (Chest.last)
 		hud.show_message("THE WAY HOME")
 		_put_clear_chest("gold", false)

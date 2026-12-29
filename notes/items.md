@@ -77,5 +77,5 @@
   - Several at once are fine, but not two with the same price (the second would be free).
   - Hollow halves your health along with its maximum and gives it back when it comes off, so putting it on is never a hit or a heal.
   - They keep to the rules for items: no poise or holds, statuses don't grow with weapon damage (Bloodthirst leaves them alone), and an enemy that glows still dies to what you land (Reaper is a "kill sooner", `KillBlows.sooner`). A "Glances deal no damage" price was dropped for that reason.
-  - Meant to be an opal unlock between runs later; `Game.cursed_unlocked` is the switch, on for now (see `progression.md`).
+  - An opal unlock between runs (Dec 29 2026); open on save 1 in the editor. `Game.cursed_unlocked` reads it (see `progression.md`).
   - F1 > Items: "Next boon" and "Next price" curse the selected slot's item and step through. Test: `tools/qa/cursed_test.gd`; preview: `screenshot.gd` QA_CURSED=1.
