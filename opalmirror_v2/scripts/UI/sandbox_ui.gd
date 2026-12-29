@@ -735,7 +735,7 @@ func _build_player() -> void:
 			Game.guide_wind = opt[1]
 			for c in airs:
 				c.set_pressed_no_signal(c == b))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Wind[/b]\nBetween fights a soft wind blows the shortest way to the nearest enemies."))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Wind[/b]\nWhile you hold a combo, between fights, a soft wind blows the shortest way to the nearest enemies."))
 		air.add_child(b)
 		airs.append(b)
 

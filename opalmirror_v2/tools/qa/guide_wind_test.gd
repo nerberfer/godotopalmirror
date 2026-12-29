@@ -1,6 +1,6 @@
 extends SceneTree
 ## The wind that leads to the nearest enemies (GuideWind): on seeded floors, from every room, its way starts at you and ends at the
-## nearest enemies; it blows between fights, not in one, and never toward a sealed boss.
+## nearest enemies; it blows between fights while you hold a combo, not in one or without, and never toward a sealed boss.
 ## Env: QA_FLOORS="1,2,3,5"  QA_SEED=7100
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/guide_wind_test.gd
 var _bad := 0
@@ -75,7 +75,13 @@ func _run() -> void:
 			continue
 		var stay: Vector3 = p.global_position
 		await _frames(150)
-		_check("it blows while nobody is after you", w._gusts.size() > 0 and w.target != null, "%d gusts" % w._gusts.size())
+		_check("no combo, no wind", w._gusts.is_empty() and w._count == 0 and not w._air.playing)
+		var m = p.melee
+		m.combo = 5
+		m._running = true
+		m.time_left = 9999.0
+		await _frames(60)
+		_check("with a combo it blows while nobody is after you", w._gusts.size() > 0 and w.target != null, "%d gusts" % w._gusts.size())
 		_check("...and you hear it", w._air.playing and w._air.volume_db > -20.0, "%.1f dB" % w._air.volume_db)
 		var e = w.target
 		_check("...the way it says is walkable to them", w._length(w.way) >= stay.distance_to(e.global_position) - 1.5, "%.1f m" % w._length(w.way))
@@ -102,6 +108,12 @@ func _run() -> void:
 				await physics_frame
 				t += 1
 			_check("%s: the next gust" % c[0], t / 60.0 >= c[2] - 0.05 and t / 60.0 <= c[3], "%.2f s" % (t / 60.0))
+		m.lose_combo()
+		await _frames(150)
+		_check("the combo lost, it dies down", w._gusts.is_empty() and not w._air.playing)
+		m.combo = 5
+		m._running = true
+		m.time_left = 9999.0
 		game.guide_wind = false
 		await _frames(150)
 		_check("...and when switched off", w._gusts.is_empty())
