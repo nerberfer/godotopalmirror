@@ -24,6 +24,7 @@ var dev_start := false    # main-menu dev tool: the next run is a developer run 
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
 var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; F1 Player tab: Music switches back to the combo beat)
 var flawless_timing := true   # a Flawless hit takes a click dead on the cue too, and has its own note and opal look (MeleeCombo._judge; F1 Player tab: Flawless)
+var kill_blows := true        # killing blows (a weapon hit that kills) set things off, not the last swing of a loop (KillBlows; a trial, F1 Player tab: Big moment)
 var combo_timer := true   # combos run on a timer that hits fill, and end when you lose health (MeleeCombo.running; a trial, F1 Player tab: Combo rules)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat
@@ -446,7 +447,7 @@ func move_title(u: String) -> String:
 func move_howto(u: String) -> String:
 	match u:
 		"milestone":
-			return "Every 5 combo is a milestone: 5, 10, 15...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2.\nA finisher doesn't end the combo: keep swinging in time."
+			return "Every 5 combo is a milestone: 5, 10, 15...\nSkills and items use it.\nA hit is 1 combo. A strike after a dodge, a perfect block or a grapple is 2."
 		"jump":
 			return "In a combo, jump as the ring closes, then attack in the air (look down to strike downward)\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo"
 	return "In a combo, %s as the ring closes, then attack\nDodge an attack with it to hit harder and build your combo faster\nCan also start a combo" % u

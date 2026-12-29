@@ -61,7 +61,7 @@ const STATUS := {
 		"notables": [
 			["Spreading Flame", "On death, burns jump to the nearest enemy within 6 m."],
 			["Kindling", "Your first hit on an enemy burns for 20% of the hit."],
-			["Flashpoint", "Finishers deal +20% to burning enemies."],
+			["Flashpoint", "Your hits kill burning enemies below 10% health. Not bosses."],
 			["Hearthside", "In combat, stamina regenerates 20% faster within 6 m of a burning enemy."],
 			["Smoulder", "Burns last twice as long."]],
 		"keys": [
@@ -81,12 +81,12 @@ const STATUS := {
 			["Plague Heart", "Enemies burst on reaching full stacks: 3 stacks to all within 3 m, once every 4 s."],
 			["Toxic Tempo", "+2% hit damage per poison stack on the target."],
 			["Bottomless", "No limit on poison stacks."],
-			["Rupture", "Flawless finishers deal all remaining poison damage at once. The poison stays."],
+			["Rupture", "Your next hit kills an enemy once its remaining poison would. Not bosses."],
 			["Patient Killer", "Poison ticks can crit, at your crit chance."]]},
 	"chill": {"small": [{"chill_pct": 0.05}, {"chill_time": 0.5}, {"chill_pct": 0.05}, {"max_health": 6.0}],
 		"notables": [
 			["Deep Cold", "", {"chill_pct": 0.1}],
-			["Brittle Bones", "Finishers deal +30% to frozen enemies."],
+			["Brittle Bones", "Your hits kill frozen enemies below 20% health. Not bosses."],
 			["Hoarfrost", "", {"chill_time": 1.0}],
 			["Frostbite", "Dodge counters deal +10% to chilled enemies."],
 			["Rime Step", "Dashing through chilled enemies chills them again."]],
@@ -116,9 +116,9 @@ const STATUS := {
 			["Read the Gap", "A Flawless hit on an exposed enemy also exposes the nearest other one within 6 m for 2 s."],
 			["Seam Finder", "Dodge counters expose for 1 s."],
 			["Cruel Angle", "+10% crit chance against exposed enemies."],
-			["Pressure", "Finishers on exposed enemies refund 1 stamina."]],
+			["Pressure", "Killing blows on exposed enemies refund 1 stamina."]],
 		"keys": [
-			["Executioner", "Finishers always crit exposed enemies, and those crits deal +50%."],
+			["Executioner", "Your hits kill exposed enemies below 15% health. Not bosses."],
 			["Unmasked", "Exposing has no cooldown while your combo count is 5+."],
 			["Kill Window", "Enemies take double damage in their first second exposed."],
 			["Killer Instinct", "Each crit in a combo gives its later crits +15%."],
@@ -151,7 +151,7 @@ const CLASSES := {
 			["Rampart", "Blocked projectiles fly back at 50% damage."]],
 		"keys": [
 			["Bastion", "Holding block for 1 s makes the next block perfect."],
-			["Aegis Strike", "Your shield stays up through a finisher's follow-through. A block then doubles your next finisher."],
+			["Aegis Strike", "Killing blows shield bash all enemies within 3 m."],
 			["Unbroken Line", "Counters after a perfect block add 1 more to your combo count."],
 			["Last Stand", "Once per floor, survive a killing blow at 1 health and heal 30% over 3 s.", {}, "any"],
 			["Retribution", "Perfect blocks deal 5x the stopped damage back."],
@@ -186,7 +186,7 @@ const CLASSES := {
 			["Resonant Staff", "Spells cast off a movement add 1 to your combo count."],
 			["Twin Cast", "Attack spells cast off a movement fire twice."],
 			["Open Channel", "Flawless hits make your next spell free."],
-			["Grand Finale", "Your first spell after a timed finisher is twice as strong."],
+			["Grand Finale", "Killing blows fire 3 free Arcane Bolts at nearby enemies at 40% power."],
 			["Arcane Weave", "Flawless hits fire a free Arcane Bolt at 40% power."]]},
 }
 
@@ -215,7 +215,7 @@ const MOVES := {
 			["Light Landing", "Landing within 1 s of an air strike refunds half a stamina bar."]],
 		"keys": [
 			["Air Jump", "+1 mid-air jump, restored when you land or hit an enemy."],
-			["Skyfall", "Air finishers send out a shockwave for 60% of the hit within 4 m."],
+			["Skyfall", "Killing blows in the air send out a shockwave for 60% of the hit within 4 m."],
 			["Sky Dancer", "Fall slowly. Each hit in the air deals 15% more than the last, up to +60%, until you land."],
 			["Earthshaker", "Landing a jump deals 50% of a normal hit within 3 m."],
 			["Never Land", "Timed air strike hits refill all your stamina."]]},
@@ -237,7 +237,7 @@ const MOVES := {
 
 # A milestone: every 5 combo (MeleeCombo.MILESTONE).
 const COMBO_NOTABLES := [
-	["Curtain Call", "Finishers deal +10% for each one already landed in the combo, up to +50%."],
+	["Curtain Call", "Each killing blow gives +4% damage until the combo ends, up to +40%."],
 	["Long Stride", "Combo milestones refund 1 stamina."],
 	["Full Voice", "Milestones come every 4 combo instead of 5."]]
 const COMBO_KEY := ["Standing Ovation", "Past 20 combo, your damage multiplier climbs twice as fast, up to x5."]
@@ -246,7 +246,7 @@ const WILDCARDS := [
 	["Collector", "+10% damage per different status on the enemy."],
 	["Treasure Map", "Chests offer 1 more item to choose from."],
 	["Well Traveled", "Small road nodes give double."],
-	["Lucky Seven", "Every 7th timed hit in a row counts as a finisher."],
+	["Lucky Seven", "Every 7th killing blow in a combo drops an item."],
 	["Steady Hands", "Once per combo, taking a hit doesn't end it."],
 	["Trophy Hunter", "Each elite you kill gives +3% damage for the run."],
 	["Overkill", "Excess damage from kills hits the nearest enemy within 6 m."],

@@ -247,7 +247,7 @@ func _coach() -> Array:
 			return ["Cast now: {block}", m._can_chain()]
 		"hook":
 			return ["Grapple as the ring meets the circle: {block}", now]
-	return ["Finisher! {attack} as the ring meets the circle" if m._is_last() else "{attack} as the ring meets the circle", mode == "glow"]
+	return ["Finisher! {attack} as the ring meets the circle" if m._is_last() and not Game.kill_blows else "{attack} as the ring meets the circle", mode == "glow"]
 
 
 ## A dash, jump or slide by itself: no strike has to come before it (Drayton, Dec 27 2026), so it counts whenever you stand still or run.

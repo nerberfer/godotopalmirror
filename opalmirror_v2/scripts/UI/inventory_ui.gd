@@ -403,7 +403,7 @@ func _combo_bb() -> String:
 		if k in COMBO_STATS:
 			tree.append(Game.tree.stat_text(k, sums[k]))
 	if cbs.is_empty():
-		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for finishers, timed hits, dash strikes...[/color]")
+		out.append("[color=#a8a2b4]" + ("None yet" if tree.is_empty() else "None from your gear") + ": rewards for killing blows, timed hits, dash strikes...[/color]")
 	else:
 		var cells: Array[String] = []
 		for c in cbs:

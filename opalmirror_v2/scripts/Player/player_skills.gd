@@ -27,6 +27,8 @@ const SWEEP_DEG := 60.0          # each side of where you look
 const TUG_TIME := 0.07           # Undertow: about a metre at Enemy.YANK_SPEED
 const MILE_R := 4.0            # Searing and Sanguine Crescendo
 const CURTAIN_MOST := 5        # (combos last a floor with the combo timer)
+const CURTAIN_KILL := 0.04      # ...or for each killing blow, up to CURTAIN_KILLS (Game.kill_blows)
+const CURTAIN_KILLS := 10
 const CURTAIN := 0.1           # Curtain Call: more for each finisher already landed in the combo
 const HEARTH_R := 6.0
 const RIME_REACH := 1.4
@@ -93,12 +95,14 @@ var _steady_in := 0              # the string whose one slip is spent (Steady Ha
 var _crits := [0, 0]             # [string, crits in it] (Killer Instinct)
 ## What belongs to the combo, for the next floor (MeleeCombo.keep).
 func keep() -> Dictionary:
-	return {"steady": _steady_in, "rushes": _rushes}
+	return {"steady": _steady_in, "rushes": _rushes, "kills": [p.melee.kills.count, p.melee.kills.last_move]}
 
 
 func take_up(kept: Dictionary) -> void:
 	_steady_in = kept.steady
 	_rushes = kept.rushes
+	p.melee.kills.count = kept.kills[0]
+	p.melee.kills.last_move = kept.kills[1]
 
 
 var _rushes := [0, 0]            # [string, dash strikes landed in it] (Blade Rush)
@@ -482,6 +486,8 @@ func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
 	if m._finisher and Game.perk("curtain_call"):
 		k *= 1.0 + CURTAIN * mini(m._finishers, CURTAIN_MOST)
+	if Game.kill_blows and Game.perk("curtain_call"):
+		k *= 1.0 + CURTAIN_KILL * mini(m.kills.count, CURTAIN_KILLS)
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
@@ -735,7 +741,7 @@ func on_expose(e: Enemy) -> void:
 ## Lucky Seven: is this step the 7th timed one in a row?
 func lucky_step(timed: bool) -> bool:
 	_timed = _timed + 1 if timed else 0
-	return timed and _timed % LUCKY == 0 and Game.perk("lucky_seven")
+	return not Game.kill_blows and timed and _timed % LUCKY == 0 and Game.perk("lucky_seven")
 
 
 ## Steady Hands: does this mistimed click count as timed? Once a string, and only where a timed one would go on.

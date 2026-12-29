@@ -181,8 +181,8 @@ static func cast(p: Player, kind: String, mult: float, again: bool = false) -> b
 
 
 ## Arcane Weave: a free Arcane Bolt where you're looking, at `share` of its power, on the string's multiplier.
-static func weave(p: Player, share: float, string_id: int, beat: float) -> void:
-	var dir: Vector3 = -p.camera.global_transform.basis.z
+static func weave(p: Player, share: float, string_id: int, beat: float, at: Vector3 = Vector3.ZERO) -> void:
+	var dir: Vector3 = -p.camera.global_transform.basis.z if at == Vector3.ZERO else at
 	var dmg: float = float(Game.stats.spell_base) * float(Game.stats.spell_power) * 0.7 * share
 	var b := PlayerBolt.fire(p.get_parent(), p.camera.global_position + dir * 0.6, dir * SHARD_SPEED, dmg, "arcane",
 			ItemDB.spell_info("arcane").color, 0.12)

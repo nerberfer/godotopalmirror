@@ -289,6 +289,7 @@ var combo := 0
 var _links := 1                  # what this step adds when it lands
 var _counted := true             # ...and has: it landed, or it can't any more
 var _milestones := 0             # milestones reached in this string
+var kills: KillBlows             # killing blows and what they set off
 var _finishers := 0              # finishers landed in this string (Curtain Call)
 var _looped := false             # this step started the swings over after a finisher
 var _step_mile := false          # this step reaches a milestone if it lands
@@ -350,6 +351,7 @@ var _broken := false             # a charge let go off the beat: the combo ends 
 func setup(p: Player, vm: Viewmodel) -> void:
 	player = p
 	viewmodel = vm
+	kills = KillBlows.new(self)
 	_last_head = _head()
 	_take_up(Game.take_kept("melee"))
 
@@ -495,9 +497,9 @@ func promised(e: Enemy) -> bool:
 	return _word.has(e.get_instance_id())
 
 
-## `mult`, or as much more as it takes to keep the word given.
+## `mult`, or as much more as it takes to keep the word given, or to kill what a skill lets die sooner (KillBlows.sooner).
 func _keep_word(e: Enemy, mult: float, crit: bool) -> float:
-	if not promised(e):
+	if not promised(e) and KillBlows.sooner(e) == "":
 		return mult
 	var does := e.damage_from(player.melee_worth(e, mult, crit))
 	var needs := e.health_component.health * 1.01 + 0.01
@@ -640,6 +642,7 @@ func _clear_count() -> void:
 	_string_hits = 0
 	_milestones = 0
 	_finishers = 0
+	kills.clear()
 
 
 ## The combo timer (a trial, Drayton, Dec 28 2026; Game.combo_timer, F1 Player tab). A combo is no longer tied to the swings:
@@ -841,7 +844,7 @@ func _affix_mult() -> float:
 	if _perfect:
 		m *= 1.0 + _aff("c_beat") / 100.0
 	if _finisher:
-		m *= 1.0 + (_aff("c_finisher") + _aff("c_variety") * _specials.size()) / 100.0
+		m *= 1.0 + (_aff("c_finisher") * 0.5 + _aff("c_variety") * 6.0 * _specials.size()) / 100.0
 	match _ctx:
 		"dash": m *= 1.0 + _aff("c_dash") / 100.0
 		"air", "down": m *= 1.0 + _aff("c_jump") / 100.0
@@ -865,11 +868,20 @@ func _earned() -> bool:
 
 ## What the way you struck is worth: standing your ground on the beat hits hardest, a move that dodged nothing hits lighter.
 func _role_mult() -> float:
+	var k := _finish_share() if _perfect and Game.kill_blows else 1.0
 	if _earned():
-		return 1.0
+		return k
 	if _ctx != "":
-		return FREE_MOVE_DMG
-	return PLANTED_DMG if _perfect else 1.0
+		return FREE_MOVE_DMG * k
+	return PLANTED_DMG * k if _perfect else 1.0
+
+
+## With killing blows the last swing has no bonus of its own: what it was worth is spread over every timed hit.
+func _finish_share() -> float:
+	var all := 0.0
+	for s: Dictionary in _chain():
+		all += float(s.dmg)
+	return 1.0 + (FINISHER_DMG - 1.0) * float(_chain()[-1].dmg) / all
 
 
 ## The string's running multiplier (streak, grades, milestone bonuses): it only climbs while the string
@@ -930,6 +942,11 @@ func next_blow(e: Enemy) -> float:
 	_looped = was[9]
 	_step_grade = was[10]
 	_carried = was[11]
+	if KillBlows.sooner(e) != "":
+		var does := e.damage_from(dmg)
+		var needs := e.health_component.health * 1.01 + 0.01
+		if does > 0.0 and does < needs:
+			dmg *= needs / does
 	return dmg
 
 
@@ -991,7 +1008,7 @@ func _suppose_next() -> void:
 		_step = _chain()[step_i]
 	_carried = running() and not timed
 	streak = streak + 1 + (1 if _earned() else 0) if timed or _carried else 0
-	_finisher = timed and _is_last()
+	_finisher = timed and _is_last() and not Game.kill_blows
 
 
 ## A one-hit bonus multiplier as the HUD writes it: x1.25 -> "+25%".
@@ -1015,7 +1032,7 @@ static func streak_mult(n: float) -> float:
 
 ## True if the next step of the chain would be its last (so timing it makes a finisher).
 func finisher_next() -> bool:
-	return step_i + 2 == _chain().size()
+	return not Game.kill_blows and step_i + 2 == _chain().size()
 
 
 ## For the crosshair's ring. mode: "approach" (k 0->1, lands on contact, same speed every
@@ -1824,7 +1841,7 @@ func _start_step() -> void:
 	if not _perfect and not running():
 		_quality = 0.0
 	var lucky: bool = player.skill_fx.lucky_step(_perfect)      # Lucky Seven
-	_finisher = _perfect and (_is_last() or lucky)
+	_finisher = _perfect and (_is_last() or lucky) and not Game.kill_blows
 	_cued = false
 	_refunded = false
 	_clock = 0.0
@@ -1987,10 +2004,11 @@ func _physics_process(delta: float) -> void:
 		_tick_serial = _string_serial
 		_tick_streak = streak
 		# a finisher: a "ba-ding" on the same note, so it stands out without breaking the climb
-		var cue := "combo_encore_%d" if _is_last() else "combo_tick_%d"
+		var last := _is_last() and not Game.kill_blows
+		var cue := "combo_encore_%d" if last else "combo_tick_%d"
 		if Game.combo_groove or Game.music_v2:
 			# the combo beat (ComboGroove) or music 2.0's layers and harp chords (ComboLayers)
-			Sfx.groove.tick(_tick_n, _is_last(), _beat_len() / maxf(_speed, 0.01), 1.5 if finisher_next() else 0.0)
+			Sfx.groove.tick(_tick_n, last, _beat_len() / maxf(_speed, 0.01), 1.5 if finisher_next() else 0.0)
 		else:
 			Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
 		_tick_n += 1
@@ -2510,6 +2528,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var heavy: bool = _step.get("heavy", false) or _charge_k >= 0.5
 	var crit_any := false
 	var due := false                                 # a glowing enemy died to it
+	var slain: Array = []                            # killing blows: [KillBlows.before, damage, crit]
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	var hit_exposed := false
 	if _hits == 0 and not landed_now.is_empty() and Game.music_v2 and Sfx.groove.has_method("strike"):
@@ -2545,6 +2564,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
 		var was_chilled: bool = enemy.status.chilled()
+		var was := kills.before(enemy)
 		# legendary sure crits: True Verdict (any hit on an exposed enemy), Shatterpoint (a finisher
 		# on a chilled enemy)
 		enemy.hit_with.emit(_move_struck())
@@ -2563,6 +2583,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if res.get("crit", false):
 			crit_any = true
 		due = due or res.get("due", false)
+		if enemy.is_dead:
+			slain.append([was, float(res.get("damage", 0.0)), res.get("crit", false)])
 		if not enemy.is_dead:
 			# spacing test: only a clean hit (Solid or Flawless) holds; counters always do
 			var clean := _step_counter or not glance
@@ -2641,6 +2663,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 				"counter": _step_counter_kind, "count": combo, "combo": _string_serial, "foes": landed_now})
 	else:
 		swept.emit(landed_now)
+	for k: Array in slain:                           # (last: they add to the combo and hit others)
+		kills.strike(k[0], k[1], k[2])
 	return true
 
 
@@ -2675,7 +2699,7 @@ func _gem_on_hit(enemy: Enemy, dmg: float, was_chilled: bool = false, crit: bool
 	if _ctx == "slide" and _aff("c_slide_siphon") > 0.0:
 		enemy.apply_siphon(_siphon_dps(), _aff("c_slide_siphon"))
 	if _finisher and _aff("c_fin_siphon") > 0.0:
-		enemy.apply_siphon(_siphon_dps(), _aff("c_fin_siphon"))
+		enemy.apply_siphon(_siphon_dps(), EnemyStatus.SIPHON_TIME)
 	if _step_counter and _step_counter_kind != "block" and _aff("c_counter_siphon") > 0.0:
 		enemy.apply_siphon(_siphon_dps(), _aff("c_counter_siphon"))
 	if _finisher and _aff("c_ignite") > 0.0:
@@ -2962,6 +2986,7 @@ func _shockwave() -> void:
 	if hit.is_empty():
 		return                                       # nothing to slam into
 	var pt: Vector3 = hit.position
+	var slain: Array = []
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var enemy := node as Enemy
 		if enemy == null or enemy.is_dead or enemy.newborn() or enemy.collision_layer == 0 or _hit_ids.has(enemy.get_instance_id()):
@@ -2972,7 +2997,8 @@ func _shockwave() -> void:
 		var away := Vector3(d.x, 0.0, d.y).normalized() if d.length() > 0.05 else fwd
 		var hp_was: float = enemy.health_component.health
 		enemy.hit_with.emit(_move_struck())
-		player.deal_melee_hit(enemy, _keep_word(enemy, float(sw[1]), _luck < player.crit_chance(enemy)), 1.2, away,
+		var was := kills.before(enemy)
+		var res: Dictionary = player.deal_melee_hit(enemy, _keep_word(enemy, float(sw[1]), _luck < player.crit_chance(enemy)), 1.2, away,
 			enemy.global_position + Vector3.UP * enemy.body_height * 0.3, 0.6, "hit_heavy", -6.0, false, false, _luck)
 		_add_score(hp_was - enemy.health_component.health)
 		_hit_ids[enemy.get_instance_id()] = true
@@ -2980,6 +3006,10 @@ func _shockwave() -> void:
 			enemy.stagger(0.3)
 			if _finisher:
 				enemy.finished.emit()
+		else:
+			slain.append([was, float(res.get("damage", 0.0)), res.get("crit", false)])
+	for k: Array in slain:
+		kills.strike(k[0], k[1], k[2])
 	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * (1.0 if around else 0.6))
 	Sfx.play_at("land_heavy", pt)
 	player.add_shake(0.35)
