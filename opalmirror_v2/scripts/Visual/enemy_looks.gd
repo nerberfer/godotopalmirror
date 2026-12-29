@@ -328,6 +328,8 @@ func glowing() -> bool:
 ## Your next hit would kill it (MeleeCombo.next_blow). One you haven't hurt yet says so only while you aim at it in
 ## reach, or a strong build would light up a whole swarm for as long as it is near.
 func doomed() -> bool:
+	if Game.curse("blind"):
+		return false
 	if e.player != null and is_instance_valid(e.player) and e.player.melee.promised(e):
 		return true                                      # (you clicked on its glow: it stays until that hit lands)
 	return e.player != null and is_instance_valid(e.player) and e.collision_layer != 0 \

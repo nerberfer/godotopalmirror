@@ -664,7 +664,8 @@ func running() -> bool:
 
 
 func timer_full() -> float:
-	return minf(TIMER_BASE + TIMER_STEP * combo, TIMER_MAX) + minf(TIMER_FLAWLESS * flawless_count, TIMER_FLAWLESS_MAX)
+	return (minf(TIMER_BASE + TIMER_STEP * combo, TIMER_MAX) + minf(TIMER_FLAWLESS * flawless_count, TIMER_FLAWLESS_MAX)) \
+			* (0.5 if Game.curse("impatient") else 1.0)
 
 
 func refill() -> void:
@@ -738,7 +739,10 @@ func _take_up(kept: Dictionary) -> void:
 func _run_timer(delta: float) -> void:
 	if not _running:
 		return
-	time_left = maxf(time_left - delta, 0.0)
+	if Game.curse("timeless"):
+		time_left = timer_full()
+	else:
+		time_left = maxf(time_left - delta, 0.0)
 	if not Game.combo_timer or time_left <= 0.0 and phase not in ["wind", "charge", "active"]:
 		lose_combo()
 
@@ -840,9 +844,12 @@ const EASE_FROM := 2.5
 const EASE := 0.33
 const MULT_MAX := 4.0
 const MULT_OVATION := 5.0
+const MULT_NO_CEILING := 6.0      # (a cursed weapon head: Curses)
 func _eased(m: float) -> float:
 	if not Game.combo_timer or m <= EASE_FROM:
 		return m
+	if Game.curse("no_ceiling"):
+		return minf(EASE_FROM + (m - EASE_FROM) * EASE * 2.0, MULT_NO_CEILING)
 	return minf(EASE_FROM + (m - EASE_FROM) * EASE, MULT_OVATION if Game.perk("standing_ovation") else MULT_MAX)
 
 
@@ -871,6 +878,8 @@ func _affix_mult() -> float:
 		"air", "down": m *= 1.0 + _aff("c_jump") / 100.0
 		"slide": m *= 1.0 + _aff("c_slide") / 100.0
 		"grapple": m *= 1.0 + _aff("c_line") / 100.0
+	if _ctx in MOVE_STRIKES and Game.curse("predator"):
+		m *= 1.5
 	if _step_counter:
 		m *= 1.0 + (_aff("c_counter") + (_aff("c_shield") if _step_counter_kind == "block" else 0.0)) / 100.0
 	return m * player.skill_fx.step_mult(self)
@@ -889,8 +898,12 @@ func _earned() -> bool:
 
 ## The links this step adds besides its own: what it answers, the dodges chained onto its counter, and what skills add. The kill glow
 ## asks the same (_suppose_next), so what it says is what the hit does.
+const MOVE_STRIKES := ["dash", "air", "down", "slide"]
+
 func _move_links() -> int:
 	var n := 1 if _earned() else 0
+	if _ctx in MOVE_STRIKES and Game.curse("quickening"):
+		n += 1
 	if _ctx == "dash" and Game.perk("blade_rush"):
 		n += 1
 	if _step_counter:
@@ -942,6 +955,8 @@ func _bonus_mult() -> float:
 
 ## This step always crits on it.
 func _sure_crit(e: Enemy) -> bool:
+	if Game.curse("dull"):
+		return false
 	var open := e.exposed_here()
 	return open and _step.get("weakspot", false) or open and Game.has_prop("true_verdict") \
 			or _finisher and e.status.chilled() and Game.has_prop("shatterpoint") \
@@ -2694,6 +2709,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		swept.emit(landed_now)
 	for k: Array in slain:                           # (last: they add to the combo and hit others)
 		kills.strike(k[0], k[1], k[2])
+	if new_step and _step_grade == 0 and Game.curse("brittle"):
+		lose_combo()
 	return true
 
 

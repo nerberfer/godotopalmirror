@@ -334,8 +334,21 @@ func on_land() -> void:
 	_jumped = false
 
 
+## Blood Pact (Curses): a dodge or perfect block fills the blood shield, once each PACT_CD (one dodge can be told twice).
+const PACT := 0.10               # of max health
+const PACT_CD := 0.4
+var _pact_at := -10.0
+
+func blood_pact() -> void:
+	var now := Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
+	if Game.curse("blood_pact") and now - _pact_at >= PACT_CD:
+		_pact_at = now
+		p.legend.add_blood(float(Game.stats.max_health) * PACT)
+
+
 ## A move got you out of an attack.
 func on_dodge(kind: String) -> void:
+	blood_pact()
 	if kind == "dash" and Game.perk("ghost_step"):
 		p.health_component.grant_invuln(GHOST)
 		_ghost_t = GHOST

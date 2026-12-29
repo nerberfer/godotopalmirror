@@ -1042,7 +1042,7 @@ func expose(time: float, natural: bool = false) -> bool:
 		var fx: Object = player.skill_fx if player else null
 		if _expose_cd > 0.0 and not exposed() and not (fx and fx.unmask()):
 			return false
-		time += EnemyStatus.amp("expose_time")
+		time = (time + EnemyStatus.amp("expose_time")) * EnemyStatus.linger()
 		if fx:
 			fx.on_expose(self)
 	var was := exposed()

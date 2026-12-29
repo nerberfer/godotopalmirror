@@ -128,7 +128,7 @@ func add_siphon(dps: float, time: float = SIPHON_TIME) -> void:
 	if not siphoned():
 		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_SIPHON, 8, 2.0, 0.08, -1.0, 0.4)
 		siphon_dps = 0.0
-	time += amp("siphon_time")
+	time = (time + amp("siphon_time")) * linger()
 	siphon_dps = maxf(siphon_dps, dps)
 	siphon_t = maxf(siphon_t, time)
 	_mark_string()
@@ -154,6 +154,10 @@ func on_exposed() -> void:
 static func amp(key: String) -> float:
 	return float(Game.stats.get(key, 0.0))
 
+## Lingering (Curses): statuses last twice as long.
+static func linger() -> float:
+	return 2.0 if Game.curse("lingering") else 1.0
+
 static func prop(id: String) -> bool:
 	return Game.has_prop(id)
 
@@ -174,7 +178,7 @@ func add_burn(total_damage: float, time: float, passed: bool = false) -> void:
 	var was := burning()
 	var dps := total_damage / time
 	if not passed:
-		time = (time + amp("burn_time")) * (2.0 if Game.perk("smoulder") else 1.0)
+		time = (time + amp("burn_time")) * (2.0 if Game.perk("smoulder") else 1.0) * linger()
 	burn_peak = maxf(burn_peak if was else 0.0, dps)
 	if was and prop("wildfire"):
 		burn_dps = minf(burn_dps + dps, burn_peak * WILDFIRE_CAP)
@@ -220,7 +224,7 @@ func add_poison(stacks: int, dps: float, time: float = POISON_TIME) -> void:
 	var was := poisoned()
 	poison_stacks = mini((poison_stacks if was else 0) + stacks, cap())
 	poison_dps = maxf(poison_dps if was else 0.0, dps)
-	poison_t = maxf(poison_t, time + amp("poison_time"))
+	poison_t = maxf(poison_t, (time + amp("poison_time")) * linger())
 	_mark_string()
 	if poison_stacks >= full() and float(_said.get("plague_heart", 0.0)) <= 0.0 and Game.perk("plague_heart"):
 		_said["plague_heart"] = SAY_CD
@@ -268,7 +272,7 @@ func add_chill(fraction: float, time: float) -> void:
 	if e.is_dead:
 		return
 	fraction = minf(fraction * (1.0 + amp("chill_pct")), ItemDB.CHILL_MAX)
-	time += amp("chill_time")
+	time = (time + amp("chill_time")) * linger()
 	e.apply_slow(fraction, time)
 	chill_t = maxf(chill_t, time)
 	_mark_string()
@@ -298,6 +302,7 @@ func add_charge(time: float = CHARGE_TIME) -> void:
 	time += amp("shock_time")
 	if prop("storm"):
 		time = maxf(time, STORM_CHARGE)
+	time *= linger()
 	if not charged():
 		FX.burst(e.get_parent(), e.center() + Vector3.UP * 0.3, C_CHARGE, 8, 2.5, 0.08, 1.0, 0.3)
 	charge_t = maxf(charge_t, time)

@@ -10,6 +10,9 @@ extends SceneTree
 ## QA_ARCS=1 drains some stamina and guard first, so the crosshair arcs show.
 ## QA_SPELLRING=1 holds the Arcanist cast countdown ring (violet). Use with QA_CLASS=arcanist.
 ## QA_CLASS=grappler (etc.) starts the run as that class (default guardian).
+## QA_CURSED=1 (with QA_INVENTORY=1) wears a cursed head and gem and hovers a cursed one in the bag (QA_HOVER as below; "worn":
+## the head you wear). With QA_CHEST it is the chest's first option.
+## QA_FAST=1 (with --fixed-fps 60): draws only the last frames, several times quicker without a GPU.
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
 ## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
@@ -56,6 +59,9 @@ func _process(_d: float) -> bool:
 	var game = root.get_node_or_null("Game")
 	if game == null:
 		return false
+	if OS.get_environment("QA_FAST") != "":
+		# draws nothing until just before the picture: needs --fixed-fps 60, and off if the game ever gets GPU particles
+		RenderingServer.render_loop_enabled = _shot_at > 0 and _f >= _shot_at - 8
 	if _f == 3:
 		game.dev_floor = int(OS.get_environment("QA_FLOOR")) if OS.get_environment("QA_FLOOR") != "" else 1
 		if OS.get_environment("QA_SANDBOX") != "":
@@ -121,6 +127,28 @@ func _process(_d: float) -> bool:
 			var inv = n.get("_inventory")
 			if inv != null:
 				inv._set_tab(OS.get_environment("QA_TAB"))
+	if _f == _shot_at - 32 and OS.get_environment("QA_CURSED") != "":
+		var g = root.get_node("Game")
+		var db = load("res://scripts/Items/item_db.gd")
+		var cu = load("res://scripts/Items/curses.gd")
+		seed(int(OS.get_environment("QA_CURSED")))
+		g.equipped["head"] = cu.put(db.make_item("head", "maul", 3, 3), "bloodthirst", "brittle")
+		g.equipped["gem"] = cu.put(db.make_item("gem", "topaz", 3, 3), "two_faced", "marked")
+		g.bag[0] = cu.put(db.make_item("armor", "chain", 3, 3), "timeless", "hollow")
+		g.bag[1] = cu.put(db.make_item("boots", "runner", 3, 3), "weightless", "impatient")
+		g.bag[2] = cu.put(db.make_item("haft", "wood", 3, 3), "quickening", "blind")
+		g.bag[3] = db.make_item("head", "pick", 4, 3)
+		g.bag[4] = db.make_item("armor", "leather", 3, 3)
+		g.recalc()
+		g.inventory_changed.emit()
+	if _f == _shot_at - 5 and OS.get_environment("QA_CURSED") != "" and OS.get_environment("QA_INVENTORY") != "":
+		for n in get_nodes_in_group("HUD"):
+			var inv = n.get("_inventory")
+			if inv != null:
+				var worn: bool = OS.get_environment("QA_HOVER") == "worn"
+				var bs = inv._equip.head if worn else inv._bag[int(OS.get_environment("QA_HOVER"))]
+				bs.get_viewport().warp_mouse(bs.get_global_rect().get_center())
+				inv._on_hover(bs)
 	if _f == _shot_at - 5 and OS.get_environment("QA_ITEMS") != "":
 		for n in get_nodes_in_group("HUD"):
 			var inv = n.get("_inventory")
@@ -168,6 +196,10 @@ func _process(_d: float) -> bool:
 		_chest(OS.get_environment("QA_CHEST"))
 	if _f == _shot_at - 40 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
 		_the_chest.rotation.y += deg_to_rad(20.0)
+		if OS.get_environment("QA_CURSED") != "":
+			var db = load("res://scripts/Items/item_db.gd")
+			_the_chest.open_lid()
+			_the_chest.options[0] = {"type": "item", "item": load("res://scripts/Items/curses.gd").put(db.make_item("armor", "chain", 3, 2), "timeless", "hollow")}
 		get_first_node_in_group("HUD").show_chest(_the_chest)
 	if _f == _shot_at - 10 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
 		var cs = get_first_node_in_group("HUD")._chest_screen
