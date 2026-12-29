@@ -7,6 +7,7 @@ extends SceneTree
 ##            once bought; the next run is sure to roll one just bought, once
 ##   opal:    each floor pays, more the first time; the sandbox and developer runs pay nothing; it is kept on disk
 ##   pool:    in the real hub, by its buttons: the first click asks, the second pays; too dear does nothing; save 1 has it all
+##   classes: a new save has the Guardian; floor 2 bosses open the others in turn; class screen, practice, leaving the sandbox
 ##   floor:   clearing a real floor pays
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_unlock_test.gd
 ## Under xvfb (the same with --rendering-driver opengl3 --resolution 2560x1440) it saves pictures to QA_OUT (default /tmp/opal).
@@ -17,6 +18,7 @@ var T: Script
 var _g
 var _fail := false
 var _started := false
+var _classes_done := false       # (a script error would end that part early, unseen)
 
 
 func _check(name: String, ok: bool, info: String = "") -> void:
@@ -63,6 +65,8 @@ func _run() -> void:
 	_trees()
 	_opal()
 	await _pool()
+	await _classes()
+	_check("the class checks all ran", _classes_done)
 	await _floor()
 	for i in 3:
 		for f in DirAccess.get_files_at(SaveSlots.folder(i + 1)):
@@ -217,6 +221,75 @@ func _pool() -> void:
 	_check("save 1: nothing left to buy", s.cards.is_empty())
 	await _shot("save_1")
 	s.close()
+
+
+func _classes() -> void:
+	_g.go_hub()                                        # (an open save's hub, held as an Arcanist)
+	_g.player_class = "arcanist"
+	SaveSlots.write(2, SaveSlots.fresh())
+	_g.slot = 0
+	_g.open_slot(2)
+	_check("a new save has the Guardian only, whoever you last were", _g.open_classes() == ["guardian"] and _g.player_class == "guardian")
+	_g.progress = {"bosses": {"arcanist": {"toad_boss": 1.0}}, "wins": {"grappler": 1.0}}
+	_check("a class with a boss or a win stays open", _g.open_classes().size() == 3)
+	_g.progress = {"class": "arcanist"}
+	_g.enter_hub()
+	_check("a locked class kept in a save gives way to the Guardian", _g.player_class == "guardian" and _g.equipped.face != null)
+	_g.progress = SaveSlots.fresh()
+	_g.go_hub()
+	await _wait(50)
+	var hud = get_first_node_in_group("HUD")
+	hud._class_screen.open()
+	await _wait(2)
+	var cards: Dictionary = hud._class_screen.cards
+	_check("the mirror offers only the Guardian", not cards.guardian.disabled and cards.grappler.disabled and cards.arcanist.disabled)
+	for id: String in cards:
+		var l: Label = cards[id].get_meta("lock")
+		_check("%s's lock line fits" % id, l.position.y + l.get_minimum_size().y < 170.0)
+	hud._class_screen.pick("arcanist")
+	_check("a locked card does nothing", hud._class_screen.visible and _g.hub and _g.player_class == "guardian")
+	await _shot("classes_new")
+	hud._class_screen.close()
+	var page = load("res://scripts/UI/practice_page.gd").new()      # (what practice's two menus share)
+	hud.add_child(page)
+	page.build("")
+	page.kit_rows(Vector2.ZERO)
+	page.cls = "guardian"
+	page.cls_btn.pressed.emit()
+	_check("nor does practice offer the others", page.cls == "guardian")
+	page.free()
+	_g.dev_run = true
+	_g.boss_beaten("sentry_boss")
+	_g.dev_run = false
+	_check("a developer run opens nothing", _g.open_classes().size() == 1)
+	_g.boss_beaten("toad_boss")
+	_check("nor does a boss of a later floor", _g.open_classes().size() == 1)
+	_g.boss_beaten("sentry_boss")
+	_check("the Guardian's floor 2 boss opens the Grappler", _g.open_classes() == ["guardian", "grappler"] and _g.classes_run == ["grappler"])
+	_g.boss_beaten("scarab_boss")
+	_check("... once", _g.classes_run == ["grappler"])
+	hud.show_death()
+	hud._death_panel.finish()
+	_check("the end screen says so", hud._death_panel.values.get("Grappler", "") == "Unlocked")
+	await _shot("death_class")
+	hud._death_panel.visible = false
+	paused = false
+	hud._class_screen.open()
+	_check("its card opens", not cards.grappler.disabled and cards.arcanist.disabled)
+	await _shot("classes_grappler")
+	hud._class_screen.close()
+	_g.player_class = "grappler"
+	_g.boss_beaten("burrower_boss")
+	_check("the Grappler's opens the Arcanist, kept on disk", _g.open_classes().size() == 3 and U.class_open(SaveSlots.read(2), "arcanist"))
+	_g.progress = SaveSlots.fresh()
+	_g.sandbox = true
+	_g.player_class = "arcanist"                       # (as the F1 menu does)
+	_g.go_hub()
+	_check("the sandbox's class stays there", _g.player_class == "guardian")
+	await _wait(50)
+	_g.open_slot(1)
+	_check("save 1 has all three", _g.open_classes().size() == 3)
+	_classes_done = true
 
 
 func _floor() -> void:

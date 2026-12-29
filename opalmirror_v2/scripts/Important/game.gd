@@ -233,6 +233,7 @@ func open_slot(i: int) -> void:
 	best_level = int(progress.get("best_level", 1))
 	if ItemDB.CLASSES.has(progress.get("class", "")):
 		player_class = progress["class"]
+	_keep_class()
 	RunLog.path = SaveSlots.runs_path(i)
 	_save_progress()
 	_save()
@@ -296,8 +297,13 @@ func boss_beaten(boss: String) -> void:
 	bosses.append(boss)
 	boss_met(boss)
 	if slot > 0 and not dev_run and not sandbox:
+		var had := open_classes()
 		SaveSlots.add_boss(progress, player_class, boss)
 		_save_progress()
+		for cls: String in open_classes():
+			if cls not in had:
+				classes_run.append(cls)
+				get_tree().call_group("HUD", "show_pickup", "%s unlocked" % ItemDB.CLASSES[cls].name, Color(1.0, 0.8, 0.4))
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -407,6 +413,7 @@ func new_run() -> void:
 	bosses = []
 	floors_cleared = []
 	opal_run = 0
+	classes_run = []
 	trophies = 0
 	potions = 1
 	bag = []
@@ -1155,6 +1162,20 @@ func start_run_as(cls: String) -> void:
 
 var opal_run := 0                 # opal this run has earned
 
+var classes_run: Array = []       # classes this run has opened
+
+## The classes this save can play (Unlocks.class_open). The free sandbox has them all.
+func open_classes() -> Array:
+	return ItemDB.CLASSES.keys().filter(func(c): return slot <= 0 or Unlocks.test_save(slot) or Unlocks.class_open(progress, c))
+
+
+## Another save or the sandbox can leave you as a class this save hasn't opened: back to its own.
+func _keep_class() -> void:
+	if player_class not in open_classes():
+		var own: String = progress.get("class", "guardian")
+		player_class = own if own in open_classes() else "guardian"
+
+
 ## Nothing is locked: the testing save, the sandbox, developer runs, and with no save open (tests).
 func all_open() -> bool:
 	return slot <= 0 or sandbox or dev_run or dev_start or dev_floor > 1 or Unlocks.test_save(slot)
@@ -1203,6 +1224,7 @@ func go_hub() -> void:
 
 ## You as you stand in the hub: your class's kit, nothing else. (The title screen's hall is already there when a save is picked.)
 func enter_hub() -> void:
+	_keep_class()
 	new_run()
 	hub = true
 	potions = max_potions()

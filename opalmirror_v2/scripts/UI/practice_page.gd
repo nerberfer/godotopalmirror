@@ -59,7 +59,7 @@ func words(text: String, at: Vector2, size: int, color: Color = MenuArt.C_TEXT, 
 ## Class and Weapon, one under the other.
 func kit_rows(at: Vector2) -> void:
 	cls_btn = cycle("Class", at, func(by: int):
-		var ids: Array = ItemDB.CLASSES.keys()
+		var ids: Array = Game.open_classes()
 		set_class(ids[posmod(ids.find(cls) + by, ids.size())]))
 	head_btn = cycle("Weapon", at + Vector2(0, LINE), func(by: int):
 		var ids: Array = ItemDB.HEADS.keys()

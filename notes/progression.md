@@ -33,7 +33,8 @@ First piece of the plan above. Code: `scripts/Important/unlocks.gd` (prices, lis
 - Bought at the hub's pool, which was only decoration (Claude's pick). The first click asks, the second pays.
 - Cursed items as an unlock: Drayton, Dec 29 2026 ("this should be one of the opal unlockables between runs"). `Game.cursed_unlocked`.
 - A new keystone must be added to `Unlocks.KEYS`; the test fails without it.
-- Open: whether a new save starts with the Guardian only (asked Dec 29 2026; all three until answered). Not built: relics and their slots, modifiers and depth.
+- Classes (Drayton, Dec 29 2026, picked "Guardian only" over all three from the start): a new save has the Guardian; its first floor 2 boss win opens the Grappler, the Grappler's opens the Arcanist, at once, even if the run then fails. A class that had already beaten a boss or won stays open. `Unlocks.class_open`, `Game.open_classes`. The class screen shows a locked one with how to open it; practice and the lessons offer only open ones; a pickup line and the end screen announce it. The sandbox has all three and never leaves you as a locked one (`Game._keep_class`). No opal price.
+- Not built: relics and their slots, modifiers and depth.
 
 ## The shelved plan (Dec 21 2026)
 

@@ -1,8 +1,9 @@
 extends CanvasLayer
 ## The opal mirror's question before a run: which class (Drayton, Dec 24 2026: "have the player select on starting the run again",
 ## in place of the hub's three stands). A card each; picking one puts its kit in your hands at once, so going back
-## leaves you holding it. No class_name on purpose: the HUD preloads it.
+## leaves you holding it. A class this save hasn't opened (Unlocks.class_open) shows how to instead. No class_name on purpose: the HUD preloads it.
 
+const Unlocks := preload("res://scripts/Important/unlocks.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const LOOK := {"saturation": 0.4, "tint": Color(0.66, 0.66, 0.78), "left": 0.6, "left_reach": 1.0}
 const CARD := Vector2(142, 180)
@@ -63,11 +64,24 @@ func _card(root: Control, id: String, k: int) -> void:
 	var name_ := MenuArt.label(c.name, Game.FONT_HEAD, MenuArt.C_GOLD)
 	name_.position = Vector2(43, 12)
 	b.add_child(name_)
+	b.set_meta("head", [sign_, name_])
+	var lock := MenuArt.label("", Game.FONT_BODY, MenuArt.C_TEXT)
+	if Unlocks.CLASS_AFTER.has(id):
+		lock.text = "Locked\nBeat floor 2's boss as the %s" % ItemDB.CLASSES[Unlocks.CLASS_AFTER[id]].name
+	lock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lock.position = Vector2(8, 42)
+	lock.size.x = CARD.x - 16
+	b.add_child(lock)
+	b.set_meta("lock", lock)
+	var kit_box := Control.new()                         # what an open one shows
+	kit_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(kit_box)
+	b.set_meta("kit", kit_box)
 	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", 3)
 	rows.position = Vector2(8, 42)
-	b.add_child(rows)
+	kit_box.add_child(rows)
 	var kit := ItemDB.starting_kit(id)
 	for t: Array in [[c.desc, MenuArt.C_TEXT], [c.passive, MenuArt.C_GOLD.lerp(MenuArt.C_TEXT, 0.4)]]:
 		var l := MenuArt.label(t[0], Game.FONT_SMALL, t[1])
@@ -86,7 +100,7 @@ func _card(root: Control, id: String, k: int) -> void:
 		pic.position = Vector2(x, CARD.y - 28)
 		pic.size = Vector2(22, 22)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(pic)
+		kit_box.add_child(pic)
 		x += 26.0
 	b.pressed.connect(pick.bind(id))
 	b.mouse_entered.connect(func(): _dress(id, true))
@@ -96,7 +110,14 @@ func _card(root: Control, id: String, k: int) -> void:
 
 func open() -> void:
 	visible = true
+	var ours := Game.open_classes()
 	for id: String in cards:
+		var b: Button = cards[id]
+		b.disabled = id not in ours
+		(b.get_meta("lock") as Control).visible = b.disabled
+		(b.get_meta("kit") as Control).visible = not b.disabled
+		for c: Control in b.get_meta("head"):
+			c.modulate = Color(0.4, 0.4, 0.45) if b.disabled else Color.WHITE
 		_dress(id, false)
 	Game.pad.select_control.call_deferred(cards[Game.player_class])
 
@@ -107,12 +128,15 @@ func close() -> void:
 
 ## Clicking a card starts the run as that class (Drayton, Dec 24 2026: no separate "Begin Run").
 func pick(id: String) -> void:
+	if id not in Game.open_classes():
+		return
 	get_tree().call_group("Hub", "take", id)
 	close()
 	Game.start_run_as(id)
 
 
 func _dress(id: String, hot: bool) -> void:
+	hot = hot and not cards[id].disabled
 	var sb := MenuArt.box(0)                          # only the card under the mouse lights up (Drayton, Dec 24 2026)
 	sb.border_color = MenuArt.C_MARK if hot else MenuArt.C_DIM.darkened(0.55)
 	if hot:

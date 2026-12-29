@@ -4,6 +4,7 @@ extends RefCounted
 ## and cursed items. Everything else is there from the first run.
 ## In the save: "opal" (what you have), "unlocks" (ids bought), "opal_floors" (floors whose first clear has paid),
 ## "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
+## Classes come from boss wins instead: class_open.
 ## No class_name on purpose: Game and the pool's screen preload it.
 
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
@@ -15,6 +16,8 @@ const PRICES := [5, 12, 25, 40]           # the branch's others, in KEYS order
 const CURSED := "cursed_items"
 const CURSED_PRICE := 30
 const TEST_SLOT := 1
+## A new save has the Guardian only (Drayton, Dec 29 2026). Class -> the one whose first floor 2 boss win opens it.
+const CLASS_AFTER := {"grappler": "guardian", "arcanist": "grappler"}
 
 ## Branch (SkillTree cluster) -> its keystones: the first FREE are there from the start, the rest are sold, simple ones cheapest.
 const KEYS := {
@@ -36,6 +39,18 @@ const KEYS := {
 ## everything unlocked for testing purposes, but file 2 and 3 could be preserved for true games"). An exported game has no such save.
 static func test_save(slot: int) -> bool:
 	return slot == TEST_SLOT and OS.has_feature("editor")
+
+
+## Can this save play `cls`? One that has already beaten a boss or won stays open (saves from before classes were locked).
+static func class_open(save: Dictionary, cls: String) -> bool:
+	return not CLASS_AFTER.has(cls) or int(save.get("wins", {}).get(cls, 0)) > 0 or _beat(save, cls) \
+			or _beat(save, CLASS_AFTER[cls], LevelTheme.BOSSES.sandstone)
+
+
+## Has `cls` beaten one of `among` (any boss at all when empty)?
+static func _beat(save: Dictionary, cls: String, among: Array = []) -> bool:
+	var by: Dictionary = save.get("bosses", {}).get(cls, {})
+	return by.keys().any(func(b): return int(by[b]) > 0 and (among.is_empty() or b in among))
 
 
 ## id -> its price, everything there is to buy.
