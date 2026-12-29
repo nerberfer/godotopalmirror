@@ -83,8 +83,26 @@ func _run() -> void:
 		e.set("provoked", true)
 		await _frames(200)
 		_check("...and is still and silent in a fight", w._gusts.is_empty() and not w._air.playing, "%d" % w._gusts.size())
-		game.guide_wind = false
 		e.queue_free()
+		var took := 0
+		while w._gusts.is_empty() and took < 120:
+			await physics_frame
+			took += 1
+		_check("the last one dead, it blows at once", took <= 15, "%.2f s" % (took / 60.0))
+		# how often: standing still, and going its way
+		for c in [["standing still", 0.0, 1.5, 2.0], ["going its way", 5.0, 2.8, 3.3]]:
+			w._count = 5
+			w._quiet = 0.0
+			var n: int = w._count
+			var t := 0
+			while w._count == n and t < 400:
+				p.velocity = w._dir() * float(c[1]) if w.way.size() > 1 else Vector3.ZERO
+				p.global_position = stay
+				w._heading = w._dir() if w.way.size() > 1 else w._heading
+				await physics_frame
+				t += 1
+			_check("%s: the next gust" % c[0], t / 60.0 >= c[2] - 0.05 and t / 60.0 <= c[3], "%.2f s" % (t / 60.0))
+		game.guide_wind = false
 		await _frames(150)
 		_check("...and when switched off", w._gusts.is_empty())
 		game.guide_wind = true

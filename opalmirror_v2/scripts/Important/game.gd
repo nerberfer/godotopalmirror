@@ -133,7 +133,6 @@ const KEYBINDS := [
 	["forward", "Move forward"], ["back", "Move back"], ["left", "Move left"], ["right", "Move right"],
 	["jump", "Jump"], ["sprint", "Dash"], ["slide", "Crouch / slide"],
 	["attack", "Attack"], ["block", "Off-hand (block, hook, cast)"],
-	["spell_next", "Next spell"], ["spell_prev", "Previous spell"],
 	["drink", "Raise / lower flask"], ["interact", "Interact (merchant, mirror)"], ["inventory", "Inventory"], ["skills", "Skill tree"], ["map", "Map"],
 	["salvage", "Salvage (in inventory)"], ["restart", "Restart (after death)"], ["sandbox_menu", "Sandbox menu"],
 ]

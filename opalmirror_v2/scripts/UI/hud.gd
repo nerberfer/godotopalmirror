@@ -96,7 +96,6 @@ var _skill_panel: SkillScreen     # the skill tree, and the level-up screen afte
 var _shop_on_close: Callable
 const CROSSHAIR_ARCS := preload("res://scripts/UI/crosshair_arcs.gd")
 var _arcs: Control                # stamina + off-hand arcs around the crosshair
-var _spell_label: Label
 var _primed_spell_label: Label
 var _log: VBoxContainer
 var _inventory: InventoryUI
@@ -346,13 +345,6 @@ func _tick_primed_spell(delta: float) -> void:
 	if _primed_spell_t <= 0.0:
 		_primed_spell_label.hide()
 
-
-## Selected regular spell under the charge bar.
-func set_spell(text: String, col: Color) -> void:
-	if _spell_label == null:
-		return
-	_spell_label.text = text
-	_spell_label.add_theme_color_override("font_color", col)
 
 func set_floor(n: int) -> void:
 	_floor_bar.floor_text = "Floor %d" % n
@@ -722,9 +714,6 @@ func _build_hud() -> void:
 	# health, XP, flask and coins (top-left)
 	_vitals = Vitals.new()
 	root.add_child(_vitals)
-	_spell_label = _label("", Game.FONT_BODY, Color.WHITE)
-	_place(_spell_label, Vector2(0, 0), Vector2(66, 50))     # under the flasks
-	root.add_child(_spell_label)
 
 	# pickup log (bottom-left)
 	_log = VBoxContainer.new()

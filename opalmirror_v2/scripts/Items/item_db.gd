@@ -189,7 +189,7 @@ const HOOK_GEMS := {
 	"amethyst": "Hooks expose for 2s",
 }
 
-## ---- Staffs (Arcanist off-hand: right mouse casts, mouse wheel picks the scroll) ----
+## ---- Staffs (Arcanist off-hand: right mouse casts, the last movement picks the scroll) ----
 ## STAFF (required: charges, recharge, spell power, and how many scroll slots its
 ## rarity opens) + SCROLLS (one spell each, 1-3 slots) + gem (an on-spell effect).
 ## Charges recharge one at a time; spells are meant to support the weapon, not
@@ -232,7 +232,7 @@ static func staff_socket_bonus(staff: Dictionary) -> float:
 	return 0.15 + float(STAFF_SOCKET_RARITY[int(staff.rarity)])
 
 
-## The staff's own spell: always on the wheel (after any scrolls), so a bare staff still works.
+## The staff's own spell: what every cast is without a movement behind it, so a bare staff still works.
 const ARCANE_BOLT := {"name": "Arcane Bolt", "spell": "Arcane Bolt", "color": Color(0.8, 0.55, 1.0),
 	"desc": "The staff's own bolt (70% spell damage)."}
 
@@ -1441,7 +1441,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			st.append("Charges [b]%d[/b]    Recharge [b]%.1fs[/b] each" % [sf.charges, staff_recharge(item)])
 			st.append("Spell power [b]%d%%[/b]" % (staff_power(item) * 100.0))
 			st.append("[b]%s socket[/b]  +%d%% power" % [String(sf.boost).capitalize(), roundi(staff_socket_bonus(item) * 100.0)])
-			st.append("[color=%s]Casts Arcane Bolt; scrolls add more.[/color]" % dim)
+			st.append("[color=%s]Casts Arcane Bolt. Dash, jump or slide first to cast a scroll.[/color]" % dim)
 		"scroll":
 			var sc: Dictionary = SCROLLS[item.type]
 			fx.append("[color=#8fd3ff][b]%s[/b][/color] [color=%s]%s[/color]" % [sc.spell, dim, sc.desc])
@@ -1806,7 +1806,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		"grapple": false, "hook": "", "hook_range": 0.0, "hook_reel": 0.0, "hook_launch": 0.6,
 		"hook_cd": 0.0, "hook_charges": 0, "glove": "", "hgem": "", "hgems": [], "hgem_amt": 0.0,
 		# staff (off-hand)
-		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "spell_mults": [], "movement_spells": {},
+		"staff": false, "spell_power": 0.0, "spell_charges": 0, "spell_cd": 0.0, "spells": [], "movement_spells": {},
 		"mgem": "", "mgems": [], "mgem_amt": 0.0,
 		# flask (healing doses)
 		"flask_charges": 0, "flask_heal": 0.0, "flask_over": 0.0, "flask_drink": 1.0, "flask_slow": 0.5,
@@ -1950,12 +1950,10 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				mult = scroll_mult(sc)
 				scrolls.append(sc)
 				s.spells.append(kind)
-				s.spell_mults.append(mult)
 			var boosted: bool = STAFFS[staff.type].boost == move
 			var bonus := 1.0 + staff_socket_bonus(staff) if boosted else 1.0
 			s.movement_spells[move] = {"kind": kind, "mult": mult * bonus, "boosted": boosted}
 		s.spells.append("arcane")       # the staff's own spells, always available
-		s.spell_mults.append(1.0)
 		if sgem != null:
 			s.mgem = sgem.type
 			s.mgems = gem_types(sgem)

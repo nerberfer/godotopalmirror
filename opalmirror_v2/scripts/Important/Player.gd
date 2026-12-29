@@ -246,8 +246,6 @@ const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under
 # ---- staff (Arcanist off-hand) ----
 const ARCANIST_WEAPON_MULT := 0.8
 var spell_charges := 0
-var spell_idx := 0
-var _spell_scroll := 0          # wheel notches since last frame
 var _spell_reload := 0.0
 var ward_hp := 0.0
 var legend: PlayerLegends       # blood shield, trails, Cinder Step, Frostglide (legendary properties)
@@ -371,17 +369,6 @@ func refill() -> void:
 	guard = float(Game.stats.guard_max)
 	hook_charges = int(Game.stats.hook_charges)
 	spell_charges = int(Game.stats.spell_charges)
-
-
-## Wheel notches press and release in the same frame, so polling misses them: catch the events.
-## (_input, not _unhandled_input, so HUD controls can't swallow the wheel; menus free the mouse.)
-func _input(event: InputEvent) -> void:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not Game.stats.get("staff", false):
-		return
-	if event.is_action_pressed("spell_next"):
-		_spell_scroll += 1
-	elif event.is_action_pressed("spell_prev"):
-		_spell_scroll -= 1
 
 
 func _process(delta):
@@ -2216,7 +2203,8 @@ func on_kill() -> void:
 
 # ---------------- staff ----------------
 
-## Recharge, scroll switching (mouse wheel), casting (right mouse), Ward timer, HUD.
+## Recharge, casting (right mouse), Ward timer, HUD. A cast is Arcane Bolt unless a movement picked its scroll
+## (Drayton, Dec 29 2026: scrolls only through movement, no switching).
 func _update_staff(delta: float) -> void:
 	var st: Dictionary = Game.stats
 	if ward_t > 0.0:
@@ -2226,7 +2214,6 @@ func _update_staff(delta: float) -> void:
 	get_tree().call_group("HUD", "set_ward", ward_hp / maxf(ward_max, 0.01) if ward_t > 0.0 else 0.0)
 	if not st.staff:
 		return
-	var spells: Array = st.spells
 	var mx := int(st.spell_charges)
 	spell_charges = mini(spell_charges, mx)
 	if spell_charges < mx:
@@ -2236,61 +2223,42 @@ func _update_staff(delta: float) -> void:
 			spell_charges += 1
 	else:
 		_spell_reload = 0.0
-	if not spells.is_empty():
-		if _spell_scroll != 0:
-			spell_idx = posmod(spell_idx + _spell_scroll, spells.size())
-	_spell_scroll = 0
-	if not spells.is_empty():
-		spell_idx = clampi(spell_idx, 0, spells.size() - 1)
-		var slot := melee.staff_spell_route()
-		var cast := _staff_spell(slot)
-		var kind: String = cast.kind
-		var info := ItemDB.spell_info(kind)
-		if Input.is_action_just_pressed("block") and (spell_charges > 0 or skill_fx.free_spell) and not _flask_up:
-			# Drayton, Dec 13 2026: no preview while moving (it popped up constantly while
-			# bunnyhopping); the name flashes beside the reticle when a movement-primed cast fires.
-			var from_move := not melee.primed_spell_slot().is_empty()
-			var twin: bool = from_move and not kind in ["blink", "ward"] and Game.perk("twin_cast")
-			var power := float(cast.mult) * (skill_fx.FINALE if skill_fx.finale else 1.0)
-			if Spells.cast(self, kind, power):
-				if from_move and Game.perk("resonant_staff"):
-					melee.spell_link()
-				if twin:
-					get_tree().create_timer(0.14, false).timeout.connect(func():
-						if is_instance_valid(self) and alive:
-							Spells.cast(self, kind, power, true))
-				if from_move:
-					get_tree().call_group("HUD", "flash_primed_spell", String(info.spell), info.color)
-				if skill_fx.free_spell:
-					skill_fx.free_spell = false
-				else:
-					spell_charges -= 1
-				skill_fx.on_cast(ItemDB.spell_info(kind).color)
-				Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
-					"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
-				viewmodel.cast(ItemDB.spell_info(kind).color)
+	var cast := _staff_spell(melee.staff_spell_route())
+	var kind: String = cast.kind
+	var info := ItemDB.spell_info(kind)
+	if Input.is_action_just_pressed("block") and (spell_charges > 0 or skill_fx.free_spell) and not _flask_up:
+		# Drayton, Dec 13 2026: no preview while moving (it popped up constantly while
+		# bunnyhopping); the name flashes beside the reticle when a movement-primed cast fires.
+		var from_move := not melee.primed_spell_slot().is_empty()
+		var twin: bool = from_move and not kind in ["blink", "ward"] and Game.perk("twin_cast")
+		var power := float(cast.mult) * (skill_fx.FINALE if skill_fx.finale else 1.0)
+		if Spells.cast(self, kind, power):
+			if from_move and Game.perk("resonant_staff"):
+				melee.spell_link()
+			if twin:
+				get_tree().create_timer(0.14, false).timeout.connect(func():
+					if is_instance_valid(self) and alive:
+						Spells.cast(self, kind, power, true))
+			if from_move:
+				get_tree().call_group("HUD", "flash_primed_spell", String(info.spell), info.color)
+			if skill_fx.free_spell:
+				skill_fx.free_spell = false
 			else:
-				DamageNumber.spawn(get_parent(), global_position + fwd_point(2.0) + Vector3.UP * 0.8, "NO TARGET", Color(0.7, 0.7, 0.8))
+				spell_charges -= 1
+			skill_fx.on_cast(ItemDB.spell_info(kind).color)
+			Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
+				"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
+			viewmodel.cast(ItemDB.spell_info(kind).color)
+		else:
+			DamageNumber.spawn(get_parent(), global_position + fwd_point(2.0) + Vector3.UP * 0.8, "NO TARGET", Color(0.7, 0.7, 0.8))
 	var shown := float(spell_charges) + (_spell_reload / maxf(float(st.spell_cd), 0.01) if spell_charges < mx else 0.0)
 	get_tree().call_group("HUD", "set_guard", shown, float(mx), spell_charges == 0, true)
-	if spells.is_empty():
-		get_tree().call_group("HUD", "set_spell", "no scroll", Color(0.6, 0.6, 0.7))
-		viewmodel.set_spell_color(Color(0.6, 0.6, 0.7))
-	else:
-		var sc: Dictionary = ItemDB.spell_info(spells[spell_idx])
-		# just the spell (and which of how many); the keys are listed under the spell slots
-		# in the inventory instead, where they don't crowd the HUD
-		var label := String(sc.spell) + ("  (%d/%d)" % [spell_idx + 1, spells.size()] if spells.size() > 1 else "")
-		get_tree().call_group("HUD", "set_spell", label, sc.color)
-		viewmodel.set_spell_color(ItemDB.spell_info(_staff_spell(melee.staff_spell_route()).kind).color)
+	viewmodel.set_spell_color(ItemDB.spell_info(_staff_spell(melee.staff_spell_route()).kind).color)
 
 
+## The scroll in the socket of the movement `slot`; with no movement ("") the staff's own Arcane Bolt.
 func _staff_spell(slot: String) -> Dictionary:
-	if slot == "arcane":
-		return {"kind": "arcane", "mult": 1.0}
-	if Game.stats.movement_spells.has(slot):
-		return Game.stats.movement_spells[slot]
-	return {"kind": Game.stats.spells[spell_idx], "mult": Game.stats.spell_mults[spell_idx]}
+	return Game.stats.movement_spells.get(slot, {"kind": "arcane", "mult": 1.0})
 
 
 # ---------------- grapple ----------------
