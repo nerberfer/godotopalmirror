@@ -304,12 +304,14 @@ var _bag: Array = []
 var _without: Array = []
 var _sure: Array = []
 var _statuses: Array = []
-var shut := {}                  # node id -> the status or class it waits for (not unlocked on this save): can't be learned or passed
+var shut := {}                  # node id -> the status or class it waits for (not unlocked on this save): can't be learned or passed, and isn't shown
+var sections: Array = []        # the statuses and classes it has
 
 
 ## `have`: the statuses and classes this save has unlocked; the others' skills, the Fusions with them and the roads that lead
-## nowhere else are there but shut. `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks.
-func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], have: Array = STATUS.keys() + CLASSES.keys()) -> void:
+## nowhere else are shut. `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks. `keep`:
+## another tree's sockets, so that this one is that one grown.
+func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], have: Array = STATUS.keys() + CLASSES.keys(), keep: Array = []) -> void:
 	_without = without
 	_sure = sure
 	_statuses = STATUS.keys().filter(func(st): return st in have)
@@ -318,10 +320,13 @@ func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], h
 	_roll.seed = tree_seed
 	_road.seed = 6
 	sockets = _shuffled(STATUS.keys(), _roll)
+	if not keep.is_empty():
+		sockets = keep.duplicate()
 	_pair_up()
 	move_spots = _shuffled(MOVES.keys(), _roll)
 	_build()
-	_shut_off(have)
+	sections = have
+	shut = shut_for(have)
 
 
 # ---------------- reading it ----------------
@@ -465,7 +470,10 @@ func _pair_up() -> void:
 	var ours := func(p: Array) -> int: return p.filter(func(i): return sockets[i] in _statuses).size()
 	if beside.any(func(p): return ours.call(p) >= want):
 		return
-	var at: Array = _shuffled(beside, _roll)[0]
+	var rng := RandomNumberGenerator.new()               # (its own, so that the rest of the tree rolls the same)
+	rng.seed = run_seed + 1
+	beside = _shuffled(beside, rng)
+	var at: Array = beside.reduce(func(a, b): return b if ours.call(b) > ours.call(a) else a)
 	for i: int in at:
 		if ours.call(at) < want and not sockets[i] in _statuses:
 			var from: int = range(6).filter(func(k): return not k in at and sockets[k] in _statuses)[0]
@@ -474,25 +482,29 @@ func _pair_up() -> void:
 			sockets[from] = st
 
 
-func _shut_off(have: Array) -> void:
+## The nodes a save with only these statuses and classes doesn't have: {id: the one it waits for}.
+func shut_for(with: Array) -> Dictionary:
+	var out := {}
 	for key: String in clusters:
-		if (STATUS.has(key) or CLASSES.has(key)) and key not in have:
+		if (STATUS.has(key) or CLASSES.has(key)) and key not in with:
 			for id: String in clusters[key]:
-				shut[id] = key
+				out[id] = key
 	for f: String in fusions:
 		for st: String in nodes[f].pair:
-			if st not in have:
-				shut[f] = st
-	var more := not shut.is_empty()
+			if st not in with:
+				out[f] = st
+	var more := not out.is_empty()
 	while more:                                         # roads that end at something shut
 		more = false
 		for id: String in nodes:
-			if nodes[id].region != "basic" or nodes[id].kind != "small" or shut.has(id):
+			if nodes[id].region != "basic" or nodes[id].kind != "small" or out.has(id):
 				continue
-			var off: Array = near[id].filter(func(n): return shut.has(n))
+			var off: Array = near[id].filter(func(n): return out.has(n))
 			if not off.is_empty() and near[id].size() - off.size() <= 1:
-				shut[id] = shut[off[0]]
+				out[id] = out[off[0]]
 				more = true
+	return out
+
 
 static func _shuffled(from: Array, rng: RandomNumberGenerator) -> Array:
 	var out := from.duplicate()

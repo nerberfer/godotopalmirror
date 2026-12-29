@@ -209,7 +209,9 @@ func _ready() -> void:
 		add_child(_opal_screen)
 		_opal_screen.visibility_changed.connect(func():
 			if not _opal_screen.visible and _menu_open:
-				_close_pause())
+				_close_pause()
+				if not Game.tree_growth().is_empty():
+					_show_growth.call_deferred())
 		_practice_ask = PracticeAsk.new()
 		add_child(_practice_ask)
 		_practice_ask.closed.connect(_close_pause)
@@ -240,10 +242,11 @@ func _ready() -> void:
 		Game.level_screen = false
 		_say_levels.call_deferred()
 	elif Game.level_screen:
-		Game.tree_is_new()
-		show_level_screen.call_deferred()
+		show_level_screen.call_deferred(Game.tree_is_new())
 	elif Game.tree_is_new():
-		show_skills.call_deferred("Unlocked. Levels give points to spend.")
+		_show_growth.call_deferred(true)
+	elif Game.hub and not Game.tree_growth().is_empty():      # (a class)
+		_show_growth.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1134,6 +1137,14 @@ func show_skills(says: String = "") -> void:
 			% Game.key_name("quit" if Game.pad.active else "skills"))      # (in a menu the D-pad selects)
 	_open_menu(_skill_panel)
 
+## What has been unlocked grows into the tree, or (`first`) all of it (Drayton, Dec 29 2026: "it could actually expand as unlocks happen").
+func _show_growth(first: bool = false) -> void:
+	var ids: Array = Game.tree.nodes.keys() if first else Game.tree_growth()
+	show_skills("Unlocked. Levels give points to spend." if first else "")
+	_skill_panel.view.grow(ids)
+	Sfx.play("skill_unlock")
+
+
 func _say_levels() -> void:
 	var gained := Game.level - Game.mirror_from
 	show_message("LEVEL %d" % Game.level)
@@ -1142,7 +1153,7 @@ func _say_levels() -> void:
 
 ## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
 ## the mirror, with what the levels gave; the only place skill points are spent.
-func show_level_screen() -> void:
+func show_level_screen(first: bool = false) -> void:
 	Game.level_screen = false
 	Game.at_mirror = true
 	Game.lock_skills()
@@ -1156,6 +1167,8 @@ func show_level_screen() -> void:
 				roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0), points]
 	_skill_panel.open(("Level %d" % Game.level) if gained > 0 else "The Mirror", gain, "Continue")
 	_open_menu(_skill_panel)
+	if first:
+		_skill_panel.view.grow(Game.tree.nodes.keys())
 	if gained > 0:
 		Sfx.play("skill_unlock")
 

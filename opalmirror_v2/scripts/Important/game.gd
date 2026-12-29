@@ -234,6 +234,8 @@ func open_slot(i: int) -> void:
 	if ItemDB.CLASSES.has(progress.get("class", "")):
 		player_class = progress["class"]
 	_keep_class()
+	if tree_open() and not progress.has("tree_seen"):
+		progress["tree_seen"] = open_statuses() + open_classes()
 	RunLog.path = SaveSlots.runs_path(i)
 	_save_progress()
 	_save()
@@ -662,10 +664,10 @@ const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "
 # ---------------- skill tree (skill_tree.gd; notes/items.md "Skill tree") ----------------
 
 ## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
-func new_tree(tree_seed: int) -> void:
+func new_tree(tree_seed: int, keep: Array = []) -> void:
 	var all := all_open()
 	tree = SkillTree.new(tree_seed, player_class) if all else SkillTree.new(tree_seed, player_class, Unlocks.locked_keys(progress),
-			progress.get("new_keys", []), open_statuses() + open_classes())
+			progress.get("new_keys", []), open_statuses() + open_classes(), keep)
 	skills = {}
 	perks = {}
 	fresh_skills = {}
@@ -1221,6 +1223,20 @@ func tree_is_new() -> bool:
 	return true
 
 
+## The nodes the tree has gained since you last saw it on this save ("tree_seen": the sections it had): it grows them in.
+func tree_growth() -> Array:
+	if all_open() or not tree_open() or not practice.is_empty():
+		return []
+	var was: Dictionary = tree.shut_for(progress.get("tree_seen", []))
+	return was.keys().filter(func(id): return not tree.shut.has(id))
+
+
+func tree_seen() -> void:
+	if not all_open() and practice.is_empty():
+		progress["tree_seen"] = tree.sections.duplicate()
+		_save_progress()
+
+
 ## This floor is cleared: its opal is yours at once, whatever happens to the run after it. Returns how much.
 func earn_opal() -> int:
 	if slot <= 0 or sandbox or dev_run:
@@ -1234,6 +1250,8 @@ func earn_opal() -> int:
 func buy_unlock(id: String) -> bool:
 	if all_open() or not Unlocks.buy(progress, id):
 		return false
+	if hub:
+		new_tree(tree.run_seed, tree.sockets)                # (the one you can look at here)
 	_save_progress()
 	return true
 

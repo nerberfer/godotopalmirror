@@ -427,17 +427,47 @@ func _classes() -> void:
 	view._step = 0
 	view._apply_zoom()
 	view._clamp()
-	view._set_hover(_g.tree.clusters.burn[-1])
-	_check("a locked branch says how to open it", "Opal Pool" in view._pop_text.text, view._pop_text.text)
+	var fits := func() -> bool:                         # all that is unlocked in view, and nothing else to point at
+		return _g.tree.nodes.keys().all(func(id):
+			var px: Vector2 = view.to_px(_g.tree.nodes[id].pos)
+			return view._node_at(px) != id if _g.tree.shut.has(id) else Rect2(Vector2.ZERO, view.size).has_point(px))
+	view._end_grow()
+	_check("only the unlocked sections are there, all in view", fits.call())
+	var small: float = view.zoom
 	await _shot("tree_new_whole")
 	hud._close_skills()
-	_g.progress["unlocks"] = ["burn", "chill"]
-	_g.enter_hub()
-	hud.show_skills()
-	view._step = 0
-	view._apply_zoom()
-	view._clamp()
+	_check("nothing new: it doesn't come up again", _g.tree_growth().is_empty())
+	_g.progress["opal"] = 12
+	hud.show_opal_pool()
+	_g.buy_unlock("burn")
+	hud._opal_screen.close()
+	await _wait(3)
+	_check("leaving the pool with a status, it grows into the tree", hud._skill_panel.visible and paused and not view._grow.is_empty()
+			and _g.tree.clusters.burn.all(func(id): return view._grow.has(id)) and _g.tree_growth().is_empty())
+	await _wait(70)
+	await _shot("tree_grows")
+	await _wait(80)
+	_check("... and is all there", view._grow.is_empty() and fits.call() and view.zoom <= small, "%.2f, then %.2f" % [small, view.zoom])
+	await _shot("tree_one")
+	hud._close_skills()
+	var burn_at: Vector2 = _g.tree.nodes[_g.tree.clusters.burn[-1]].pos
+	var moves: Array = _g.tree.move_spots.duplicate()
+	_g.buy_unlock("chill")
+	_check("a second one joins the first, and nothing moves", _g.tree.nodes[_g.tree.clusters.burn[-1]].pos == burn_at
+			and _g.tree.move_spots == moves and _g.tree.fusions.any(func(f): return not _g.tree.shut.has(f)))
+	hud._show_growth()
+	await _wait(150)
 	await _shot("tree_two")
+	view._zoom_by(1, view.size * 0.5)
+	_check("the wheel always zooms", view._step > 0 and view.zoom > view._fit(view._bounds()))
+	hud._close_skills()
+	_g.progress["bosses"] = {"guardian": {"sentry_boss": 1}}
+	_g.go_hub()
+	await _wait(50)
+	hud = get_first_node_in_group("HUD")
+	_check("a new class grows in at the hub", hud._skill_panel.visible and hud._skill_panel.view._grow.has(_g.tree.clusters.grappler[-1]))
+	await _wait(150)
+	await _shot("tree_class")
 	hud._close_skills()
 	_classes_done = true
 

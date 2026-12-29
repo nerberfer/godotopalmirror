@@ -3,6 +3,7 @@ class_name SkillTreeView
 ## The skill tree's map (Game.tree; SkillScreen puts it on the level-up screen). Drayton, Dec 21 2026: hovering a
 ## node lights up the shortest way to it and a window says what the whole way gives and costs; a click learns it all.
 ## Every notable and keystone has its name beside it. Drag pans, the wheel (a controller's triggers) zooms.
+## Only the sections this save has unlocked are there (SkillTree.shut); new ones grow in (Drayton, Dec 29 2026).
 ## Drawn at screen resolution like the text, not as UI pixels: circles this small need it.
 
 signal hovered(id: String)
@@ -27,7 +28,6 @@ const C_ROAD_NAME := Color("cdbf9e")
 const C_DIM := Color("a99fbd")
 const C_GOOD := Color("8fe39a")
 const C_SHORT := Color("ff7b6e")
-const C_SHUT := Color("2a2438")  # what this save hasn't unlocked
 const C_FAR := Color("8f7a45")   # the part of a path your points don't reach
 const RADII := {"small": 4.5, "notable": 8.5, "key": 13.0, "wild": 15.0, "fusion": 14.0, "start": 17.0}
 const MIN_RADII := {"small": 1.3, "notable": 2.4, "key": 3.6, "wild": 4.0, "fusion": 3.8, "start": 4.5}
@@ -44,6 +44,8 @@ const LIGHT_MOST := 1.3          # a long path goes faster, so that it takes no 
 const LIGHT_LEAST := 0.055       # ... but never faster than this
 const LIGHT_REST := {"small": 0.0, "notable": 0.14, "key": 0.22, "wild": 0.22, "fusion": 0.22}      # extra before a big node
 const BURST := {"small": 0.3, "notable": 0.55, "key": 0.8, "wild": 0.8, "fusion": 0.8}      # s its ring flies out for
+const GROW := 1.5                # s from the first new node to the last...
+const GROW_NODE := 0.3           # ...and for each to come up
 const NOTES := [0, 3, 5, 7, 10]  # half steps over G, the music's key: the small nodes climb these
 const NOTE_TOP := 10             # the step a path's last node sounds at (two octaves up)
 const BIG_SFX := {"notable": "skill_notable", "key": "skill_key", "wild": "skill_wild", "fusion": "skill_fusion"}
@@ -59,6 +61,9 @@ var _undo: Array = []            # what a click on the hovered node would give b
 var _new_pick := ""              # just learned with the mouse still on it: not marked for undoing until you come back
 var _lights: Array = []          # a learned path's nodes still to light up: [id, seconds until it does, seconds from the last, note]
 var _bursts := {}                # id -> seconds since it lit up
+var _grow := {}                  # new node -> seconds until it comes up (below 0: since)
+var _from: Array = []            # [zoom, centre] the view moves from while they do
+var _grow_t := 0.0
 var _press := Vector2.INF        # where the button went down
 var _dragging := false
 var _names := {}                 # zoom step -> {node id: [offset in px of the text's left baseline, its width]}
@@ -127,6 +132,7 @@ func open_at_you() -> void:
 	_hover = ""
 	_lights.clear()
 	_bursts.clear()
+	_grow.clear()
 	_apply_zoom()
 	_clamp()
 	refresh()
@@ -135,6 +141,69 @@ func open_at_you() -> void:
 ## Something was learned, or the points changed.
 func refresh() -> void:
 	_set_hover(_hover, true)
+
+
+## The nodes that are there to see, and the room they take.
+func _bounds(without: Dictionary = {}) -> Rect2:
+	var t := Game.tree
+	if t.shut.is_empty() and without.is_empty():
+		return Rect2(t.CENTRE, Vector2.ZERO).grow(TREE_R)
+	var out := Rect2(t.CENTRE, Vector2.ZERO)
+	for id: String in t.nodes:
+		if not t.shut.has(id) and not without.has(id):
+			out = out.expand(t.nodes[id].pos)
+	return out.grow(50.0)
+
+
+func _fit(b: Rect2) -> float:
+	return minf(minf(size.x / b.size.x, size.y / b.size.y), ZOOMS[-1])
+
+
+## These sections are new: the view draws back to take them in while they grow out from what was there.
+func grow(ids: Array) -> void:
+	var t := Game.tree
+	ids = ids.filter(func(id): return not t.shut.has(id))
+	Game.tree_seen()
+	if ids.is_empty():
+		return
+	_set_hover("")
+	var all := {}
+	for id: String in ids:
+		all[id] = true
+	var from: Vector2 = t.nodes[t.start_id()].pos
+	var far := 1.0
+	for id: String in ids:
+		far = maxf(far, from.distance_to(t.nodes[id].pos))
+	var near_ := INF
+	for id: String in ids:
+		near_ = minf(near_, from.distance_to(t.nodes[id].pos))
+	for id: String in ids:
+		_grow[id] = 0.35 + GROW * (from.distance_to(t.nodes[id].pos) - near_) / maxf(far - near_, 1.0)
+	var was := _bounds(all) if ids.size() < t.nodes.size() - t.shut.size() else Rect2(from, Vector2.ZERO).grow(200.0)
+	_from = [_fit(was), was.get_center()]
+	_grow_t = 0.0
+	_step = 0
+	_grow_view()
+
+
+func _grow_view() -> void:
+	var b := _bounds()
+	var k := smoothstep(0.0, GROW, _grow_t)
+	zoom = lerpf(_from[0], _fit(b), k)
+	centre = (_from[1] as Vector2).lerp(b.get_center(), k)
+	queue_redraw()
+
+
+func _end_grow() -> void:
+	if not _grow.is_empty():
+		_grow.clear()
+		_apply_zoom()
+		_clamp()
+
+
+## How far up a node has come, 0 to 1.
+func _up(id: String) -> float:
+	return smoothstep(0.0, 1.0, -float(_grow[id]) / GROW_NODE) if _grow.has(id) else 1.0
 
 
 # ---------------- a learned path lighting up ----------------
@@ -172,16 +241,26 @@ func waiting() -> int:
 
 
 func _process(delta: float) -> void:
-	if _lights.is_empty() and _bursts.is_empty():
+	if _lights.is_empty() and _bursts.is_empty() and _grow.is_empty():
 		return
 	if not is_visible_in_tree():                   # (left before it was done)
 		_lights.clear()
 		_bursts.clear()
+		_grow.clear()
 		return
 	for id: String in _bursts.keys():
 		_bursts[id] += delta
 		if _bursts[id] >= float(BURST[Game.tree.nodes[id].kind]):
 			_bursts.erase(id)
+	if not _grow.is_empty():
+		_grow_t += delta
+		for id: String in _grow:
+			if _grow[id] > 0.0 and _grow[id] <= delta and not Game.tree.nodes[id].kind in ["small", "start"]:
+				_bursts[id] = 0.0
+			_grow[id] -= delta
+		_grow_view()
+		if _grow_t > GROW + 0.35 + GROW_NODE:
+			_end_grow()
 	for l: Array in _lights:
 		l[1] -= delta
 	while not _lights.is_empty() and _lights[0][1] <= 0.0:
@@ -214,26 +293,36 @@ func to_tree(px: Vector2) -> Vector2:
 
 
 func _apply_zoom() -> void:
-	zoom = maxf(float(ZOOMS[_step]), minf(size.x, size.y) / (TREE_R * 2.0))
+	zoom = maxf(float(ZOOMS[_step]), _fit(_bounds())) if Game.tree else float(ZOOMS[_step])
 
 
 ## Keep some of the tree in view.
 func _clamp() -> void:
-	var room := Vector2(maxf(TREE_R + 20.0 - size.x * 0.5 / zoom, 0.0), maxf(TREE_R + 20.0 - size.y * 0.5 / zoom, 0.0))
-	centre = centre.clamp(Vector2(550, 550) - room, Vector2(550, 550) + room)
+	if Game.tree == null:
+		return
+	var b := _bounds().grow(20.0)
+	var half := size * 0.5 / zoom
+	var mid := b.get_center()
+	centre = centre.clamp((b.position + half).min(mid), (b.end - half).max(mid))
 	queue_redraw()
 
 
 func _zoom_by(by: int, px: Vector2) -> void:
 	var keep := to_tree(px)
-	_step = clampi(_step + by, 0, ZOOMS.size() - 1)
-	_apply_zoom()
+	var was := zoom
+	while zoom == was and _step + by in range(ZOOMS.size()):      # (a small tree fits at several of them)
+		_step += by
+		_apply_zoom()
 	centre = keep - (px - size * 0.5) / zoom      # what's under the mouse stays under it
 	_clamp()
 	_fill_pop()
 
 
 func _gui_input(event: InputEvent) -> void:
+	if not _grow.is_empty():
+		if not event is InputEventMouseButton:
+			return
+		_end_grow()                                   # (a click or the wheel: everything is there at once)
 	if event is InputEventMouseMotion:
 		var m := event as InputEventMouseMotion
 		if _press != Vector2.INF and (_dragging or m.position.distance_to(_press) > DRAG_FROM):
@@ -281,6 +370,8 @@ func _node_at(px: Vector2) -> String:
 	var best := ""
 	var best_d := INF
 	for id: String in Game.tree.nodes:
+		if Game.tree.shut.has(id):
+			continue
 		var n: Dictionary = Game.tree.nodes[id]
 		var d := px.distance_to(to_px(n.pos))
 		if d <= maxf(HIT[n.kind], _radius(n) + 2.0) and d < best_d and n.kind != "start":
@@ -328,7 +419,7 @@ func pad_targets() -> Array:
 	var out: Array = []
 	var inside := Rect2(Vector2.ZERO, size).grow(-2.0)
 	for id: String in Game.tree.nodes:
-		if Game.tree.nodes[id].kind != "start" and inside.has_point(to_px(Game.tree.nodes[id].pos)):
+		if Game.tree.nodes[id].kind != "start" and not Game.tree.shut.has(id) and inside.has_point(to_px(Game.tree.nodes[id].pos)):
 			out.append(_pad_rect(id))
 	return out
 
@@ -373,9 +464,6 @@ func _lay_pop(w: float) -> void:
 			where = t.CLASSES[cid].name
 	var kind: String = t.KIND_NAMES[n.kind]
 	var learned := Game.has_skill(_hover)
-	if t.shut.has(_hover):
-		_lay_shut(w, t.shut[_hover])
-		return
 	var way := "learned" if learned else ("in reach" if _path.size() == 1 else "shortest path: %d nodes" % _path.size())
 	if n.kind == "fusion":
 		where = "%s of %s and %s" % [where, _bb(t.COLORS[n.pair[0]], t.REGION_NAMES[n.pair[0]]), _bb(t.COLORS[n.pair[1]], t.REGION_NAMES[n.pair[1]])]
@@ -435,21 +523,6 @@ func _lay_pop(w: float) -> void:
 		h += 26.0
 	_pop.size = Vector2(w, h)
 	_pop_box.border_color = col
-
-
-## A node this save hasn't unlocked: only what opens it.
-func _lay_shut(w: float, by: String) -> void:
-	var status: bool = Game.tree.STATUS.has(by)
-	var name_: String = Game.tree.REGION_NAMES[by] if status else Game.tree.CLASSES[by].name
-	_pop_text.text = "[font_size=%d]%s[/font_size]\n%s" % [Game.font_px(11), _bb(C_DIM, "Locked"),
-			"Unlock %s at the hub's Opal Pool" % name_ if status else Game.Unlocks.class_how(by)]
-	_pop_text.position = Vector2(6, 3)
-	_pop_text.size = Vector2(w - 12.0, 10.0)
-	_pop_text.size.y = _pop_text.get_content_height() + 3.0
-	for l: Label in [_pop_cost, _pop_have, _pop_after]:
-		l.visible = false
-	_pop.size = Vector2(w, _pop_text.size.y + 5.0)
-	_pop_box.border_color = C_DIM.darkened(0.4)
 
 
 ## The closest spot to the node that leaves the whole path in view (Drayton, Dec 21 2026: "the tooltip can obscure the
@@ -531,13 +604,18 @@ func _draw() -> void:
 	var font := get_theme_font("font", "Label")
 	var view := Rect2(Vector2.ZERO, size).grow(30.0)
 	for l: Array in t.links:
+		if t.shut.has(l[0]) or t.shut.has(l[1]):
+			continue
 		var a := to_px(t.nodes[l[0]].pos)
 		var b := to_px(t.nodes[l[1]].pos)
+		var up := minf(_up(l[0]), _up(l[1]))
+		if up <= 0.0:
+			continue
 		if not view.intersects(Rect2(a, Vector2.ZERO).expand(b).grow(1.0)):
 			continue
 		var on: bool = _lit(l[0]) and _lit(l[1])
 		var out: bool = on and _marked_out(l[0]) or on and _marked_out(l[1])
-		draw_line(a, b, C_SHORT if out else (C_ON if on else C_SHUT if t.shut.has(l[0]) or t.shut.has(l[1]) else C_LINK), maxf((3.0 if on else 2.0) * zoom, 0.8 if on else 0.5))
+		draw_line(a, b, C_SHORT if out else Color(C_ON if on else C_LINK, up), maxf((3.0 if on else 2.0) * zoom, 0.8 if on else 0.5))
 	if not _lights.is_empty():                     # the light running to the next node of a learned path
 		var next: Array = _lights[0]
 		var k := clampf(1.0 - next[1] / next[2], 0.0, 1.0)
@@ -557,7 +635,7 @@ func _draw() -> void:
 			else:                                  # further than your points go
 				draw_dashed_line(p, q, C_FAR, maxf(2.5 * zoom, 0.8), maxf(6.0 * zoom, 2.0))
 	for id: String in t.nodes:
-		if view.has_point(to_px(t.nodes[id].pos)):
+		if not t.shut.has(id) and _up(id) > 0.0 and view.has_point(to_px(t.nodes[id].pos)):
 			_draw_node(font, id)
 	for id: String in _bursts:
 		_draw_burst(id)
@@ -569,9 +647,10 @@ func _draw() -> void:
 		var px := Game.font_px(10 if zoom >= 0.35 else 8)
 		var text: String = l.text
 		var dim: bool = l.region == "class" and not text.begins_with(t.CLASSES[t.player_class].name)
-		if t.shut.has(t.clusters.get(l.key, [""])[-1]):
-			text += " (locked)"
-			c = C_DIM
+		var core: String = t.clusters[l.key][-1]
+		if t.shut.has(core) or _up(core) <= 0.0:
+			continue
+		c.a = _up(core)
 		_text(font, px, to_px(l.pos), text, c.darkened(0.4) if dim else c, l.dir.x)
 	if zoom >= NAMES_FROM:
 		var spots: Dictionary = _name_spots(font)
@@ -579,9 +658,9 @@ func _draw() -> void:
 			var at := to_px(t.nodes[id].pos)
 			if not view.has_point(at):
 				continue
-			if t.shut.has(id):
-				continue
 			var n: Dictionary = t.nodes[id]
+			if _up(id) < 1.0:
+				continue
 			var c: Color = C_ROAD_NAME if n.region == "basic" else _color(n)
 			_outlined(font, NAME_PX, at + spots[id], n.name, c)
 
@@ -644,9 +723,12 @@ func _draw_node(font: Font, id: String) -> void:
 	var t := Game.tree
 	var n: Dictionary = t.nodes[id]
 	var p := to_px(n.pos)
-	var r := _radius(n)
+	var r := _radius(n) * _up(id)
 	var col := _color(n)
 	var on := _on(id)
+	if _up(id) < 0.6:                              # (coming up)
+		draw_circle(p, r, col)
+		return
 	var step := _path.find(id)
 	var way := step >= 0 and step < _reach
 	var edge: Color = C_ON if on else (C_GOLD if way else col)
@@ -658,11 +740,6 @@ func _draw_node(font: Font, id: String) -> void:
 	elif step >= _reach:
 		edge = C_FAR
 	var fill: Color = col if on else (C_GOLD.darkened(0.7) if way else C_FILL)
-	if t.shut.has(id):                             # a dark shape
-		draw_circle(p, r, C_SHUT)
-		if n.kind != "small":
-			draw_circle(p, r - maxf(2.2 * zoom, 0.6), C_BG.lerp(C_SHUT, 0.45))
-		return
 	match n.kind:
 		"small":
 			if not on and step < 0:
@@ -697,6 +774,13 @@ func _draw_node(font: Font, id: String) -> void:
 			draw_colored_polygon(_half(p, r * 0.42, true), left)
 			draw_colored_polygon(_half(p, r * 0.42, false), right)
 		"start":
+			for cid: String in t.starts:                # a class you haven't got: a bend in the road
+				if t.starts[cid] == id and not cid in t.sections:
+					r = maxf(RADII.small * zoom, MIN_RADII.small) * _up(id)
+					draw_circle(p, r, C_ON if _lit(id) else C_ROAD_EDGE)
+					if not _lit(id):
+						draw_circle(p, maxf(r - maxf(1.5 * zoom, 0.45), 0.4), C_FILL)
+					return
 			var mine := _lit(id)                       # (another class's lights up once you reach it)
 			var c: Color = t.COLORS["class"] if mine else (t.COLORS["class"] as Color).darkened(0.55)
 			draw_arc(p, r + 4.0 * zoom, 0.0, TAU, 40, Color(c, 0.5), maxf(1.5 * zoom, 0.5))
@@ -763,18 +847,22 @@ func _name_spots(font: Font) -> Dictionary:
 	var boxes: Array = []        # big nodes and titles (dots: small nodes), in px round the tree's origin
 	var dots: Array = []
 	for id: String in t.nodes:
+		if t.shut.has(id):
+			continue
 		var n: Dictionary = t.nodes[id]
 		var r := _radius(n) + (4.0 * zoom + 1.0 if n.kind != "small" else 0.5)
 		(dots if n.kind == "small" else boxes).append(Rect2((n.pos as Vector2) * zoom - Vector2(r, r), Vector2(r, r) * 2.0))
 		if n.kind == "start":
 			boxes.append(Rect2((n.pos as Vector2) * zoom + _start_name(font, n) - Vector2(24, 6), Vector2(48, 12)))
 	for l: Dictionary in t.labels:
+		if t.shut.has(t.clusters[l.key][-1]):
+			continue
 		var px := Game.font_px(10)
 		var w := font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var at: Vector2 = l.pos * zoom
 		at.x -= w * 0.5 if l.dir.x == 0.0 else (0.0 if l.dir.x > 0.0 else w)
 		boxes.append(Rect2(at - Vector2(1, px * 0.5), Vector2(w + 2.0, px)))
-	var ids: Array = t.nodes.keys().filter(func(id): return not t.nodes[id].kind in ["small", "start"])
+	var ids: Array = t.nodes.keys().filter(func(id): return not t.shut.has(id) and not t.nodes[id].kind in ["small", "start"])
 	ids.sort_custom(func(a, b): return t.nodes[a].kind != "notable" and t.nodes[b].kind == "notable")
 	var out := {}
 	var named: Array = []
@@ -788,6 +876,8 @@ func _name_spots(font: Font) -> Dictionary:
 		var small: Array = dots.filter(func(b): return reach.intersects(b))
 		var roads: Array = []
 		for l: Array in t.links:
+			if t.shut.has(l[0]) or t.shut.has(l[1]):
+				continue
 			var a: Vector2 = t.nodes[l[0]].pos * zoom
 			var b: Vector2 = t.nodes[l[1]].pos * zoom
 			if reach.intersects(Rect2(a, Vector2.ZERO).expand(b).grow(0.5)):
