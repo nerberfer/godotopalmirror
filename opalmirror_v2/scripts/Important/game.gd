@@ -462,14 +462,18 @@ func max_potions() -> int:
 ## Recompute player stats; keeps health proportional when max health changes. `heal` is added
 ## before stats_changed goes out, so the live player picks up the final health in one go.
 func recalc(heal: float = 0.0) -> void:
+	_bind_worn()
 	var old_max: float = stats.get("max_health", 100.0)
+	var was_hollow := curse("hollow")
 	stats = ItemDB.compute_stats(equipped, boons)
 	if sandbox or dev_run:
 		_apply_dev_effects()
 	if potions > max_potions():
 		potions = max_potions()
 		potions_changed.emit(potions)
-	if old_max > 0.0 and stats.max_health != old_max:
+	if old_max > 0.0 and was_hollow != curse("hollow"):
+		health = clampf(health * stats.max_health / old_max, 1.0, stats.max_health)      # half max health is half your health too, both ways
+	elif old_max > 0.0 and stats.max_health != old_max:
 		health = clampf(health + (stats.max_health - old_max), 1.0, stats.max_health)
 	if heal > 0.0:
 		health = minf(health + heal, stats.max_health)
@@ -664,6 +668,11 @@ func has_prop(id: String) -> bool:
 	return stats.get("props", {}).has(id)
 
 
+## A cursed item's boon or price worn (Curses).
+func curse(id: String) -> bool:
+	return stats.get("curses", {}).has(id)
+
+
 ## The part of the way to `id` the points you have pay for.
 func skill_buy(id: String) -> Array:
 	return skill_path(id).slice(0, maxi(skill_points, 0))
@@ -793,6 +802,48 @@ func roll_shop_floor() -> void:
 		floors_since_shop = 0
 
 
+# ---------------- cursed items ----------------
+
+## Whether they turn up at all. An opal unlock between runs later (Drayton, Dec 29 2026: "it can be unlocked from the start
+## for now"; notes/progression.md).
+var cursed_unlocked := true
+
+## A cursed item you put on this floor: it can't come off until the next. The sandbox has no next floor, so there it comes off.
+func bound(item) -> bool:
+	return not sandbox and not Curses.of(item).is_empty() and int(item.get("bound", 0)) == floor_num
+
+func _bind_worn() -> void:
+	for slot in equipped:
+		if not Curses.of(equipped[slot]).is_empty() and not equipped[slot].has("bound"):
+			equipped[slot]["bound"] = floor_num
+	for it in bag:
+		if it != null:
+			it.erase("bound")
+
+## Why `item` can't go into `slot` now, "" if it can: a cursed one there won't come off, or the same price is worn already.
+func cant_equip(item: Dictionary, slot: String = "") -> String:
+	if slot == "":
+		slot = slot_for(item)
+	if bound(equipped.get(slot)):
+		return "Your cursed %s stays on until the next floor." % ItemDB.SLOT_LABELS[slot]
+	if item.has("curse"):
+		for s in equipped:
+			if s != slot and Curses.has(equipped[s], item.curse.price):
+				return "You already wear a %s item." % Curses.PRICES[item.curse.price].name
+	return ""
+
+
+## Whether the workbench may use up `old` for `target`: not one that is stuck on, nor one whose place the target can't take.
+func can_use_up(old: Dictionary, target: Dictionary) -> bool:
+	if bound(old):
+		return false
+	var in_bag := bag.any(func(it): return is_same(it, target))
+	for slot in equipped:
+		if in_bag and is_same(equipped[slot], old):
+			return cant_equip(target, slot) == ""
+	return true
+
+
 # ---------------- inventory ----------------
 
 func bag_count() -> int:
@@ -806,6 +857,7 @@ func bag_count() -> int:
 func add_to_bag(item: Dictionary) -> bool:
 	for i in bag.size():
 		if bag[i] == null:
+			item.erase("bound")
 			bag[i] = item
 			inventory_changed.emit()
 			return true
@@ -841,6 +893,9 @@ func _gem_slot() -> String:
 	for slot in slots:
 		if equipped.get(slot) == null:
 			return slot
+	var free := slots.filter(func(s): return not bound(equipped[s]))
+	if not free.is_empty():
+		slots = free
 	var best: String = slots[0]
 	for slot in slots:
 		if int(equipped[slot].get("rarity", 0)) < int(equipped[best].get("rarity", 0)):
@@ -849,26 +904,30 @@ func _gem_slot() -> String:
 
 
 ## Equip the item in bag slot i (into `slot`, or the slot its kind belongs in);
-## whatever was equipped there goes back into that bag slot.
-func equip_from_bag(i: int, slot: String = "") -> void:
-	Sfx.play("equip")
+## whatever was equipped there goes back into that bag slot. False if it can't (cant_equip).
+func equip_from_bag(i: int, slot: String = "") -> bool:
 	var item = bag[i]
 	if item == null:
-		return
+		return false
 	if slot == "":
 		slot = slot_for(item)
 	if not ItemDB.slot_accepts(slot, item):
-		return
+		return false
+	if cant_equip(item, slot) != "":
+		Sfx.play("combo_miss")
+		return false
+	Sfx.play("equip")
 	bag[i] = _retire(equipped.get(slot))
 	equipped[slot] = item
 	recalc()
 	inventory_changed.emit()
+	return true
 
 ## Wear an item straight away (a chest's "Take and equip"), into the slot a quick-equip would pick.
 ## What it replaces goes to the bag; returns what the bag had no room for, or null.
 func equip_item(item: Dictionary):
 	var slot := slot_for(item)
-	if slot == "":
+	if slot == "" or cant_equip(item, slot) != "":
 		return null if add_to_bag(item) else item
 	Sfx.play("equip")
 	var old = _retire(equipped.get(slot))
@@ -890,7 +949,7 @@ func is_rusted(item) -> bool:
 ## Take an optional item off (gem, armour, boots) into the first free bag slot.
 ## Rusted parts can't be stored: replace or salvage them.
 func unequip(slot: String) -> bool:
-	if equipped.get(slot) == null or ItemDB.SLOT_DEFS[slot].required or is_rusted(equipped.get(slot)):
+	if equipped.get(slot) == null or ItemDB.SLOT_DEFS[slot].required or is_rusted(equipped.get(slot)) or bound(equipped.get(slot)):
 		return false
 	if add_to_bag(equipped[slot]):
 		equipped[slot] = null
@@ -902,14 +961,14 @@ func unequip(slot: String) -> bool:
 ## Move an equipped item into bag slot i (empty, or holding the same kind to swap with).
 func unequip_to(slot: String, i: int) -> bool:
 	var cur = equipped.get(slot)
-	if cur == null:
+	if cur == null or bound(cur):
 		return false
 	if bag[i] == null:
 		if ItemDB.SLOT_DEFS[slot].required or is_rusted(cur):
 			return false
 		bag[i] = cur
 		equipped[slot] = null
-	elif ItemDB.slot_accepts(slot, bag[i]):
+	elif ItemDB.slot_accepts(slot, bag[i]) and cant_equip(bag[i], slot) == "":
 		equipped[slot] = bag[i]
 		bag[i] = _retire(cur)
 	else:
@@ -937,7 +996,7 @@ func swap_bag(a: int, b: int) -> void:
 
 func salvage_equipped(slot: String) -> int:
 	var it = equipped.get(slot)
-	if it == null or ItemDB.SLOT_DEFS[slot].required:
+	if it == null or ItemDB.SLOT_DEFS[slot].required or bound(it):
 		return 0
 	equipped[slot] = null
 	var v := ItemDB.salvage_value(it)

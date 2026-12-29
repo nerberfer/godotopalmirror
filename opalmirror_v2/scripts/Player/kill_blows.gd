@@ -17,8 +17,8 @@ const BOLT_R := 12.0
 const BOLT_K := 0.4
 const BASH := 0.4                # Aegis Strike, of weapon damage
 const BASH_SHOVE := 11.0
-# "Kill sooner" skills: at or below this share of its health, your next hit kills
-const SOONER := {"flashpoint": 0.10, "brittle_bones": 0.20, "executioner": 0.15}
+# "Kill sooner" skills and the Reaper curse: at or below this share of its health, your next hit kills
+const SOONER := {"flashpoint": 0.10, "brittle_bones": 0.20, "executioner": 0.15, "reaper": 0.20}
 
 var m: MeleeCombo
 var p: Player
@@ -48,6 +48,8 @@ static func sooner(e: Enemy) -> String:
 		return "brittle_bones"
 	if share <= SOONER.executioner and e.exposed_here() and Game.perk("executioner"):
 		return "executioner"
+	if share <= SOONER.reaper and Game.curse("reaper"):
+		return "reaper"
 	if e.status.poisoned() and Game.perk("rupture") and e.status.poison_over(e.status.poison_t) >= hp:
 		return "rupture"
 	return ""
@@ -178,5 +180,5 @@ func _looks(was: Dictionary, at: Vector3, tall: float) -> void:
 	match was.sooner:
 		"flashpoint": Moments.burst_cut(p.get_parent(), at, Moments.FIRE)
 		"brittle_bones": Moments.burst_cut(p.get_parent(), at, Moments.ICE)
-		"executioner": Moments.execute(p.get_parent(), at, clampf(tall, 1.0, 3.0))
+		"executioner", "reaper": Moments.execute(p.get_parent(), at, clampf(tall, 1.0, 3.0))
 		"rupture": FX.puffs(p.get_parent(), at, EnemyStatus.C_POISON, 26, 4.0, 0.2, 0.0, 0.7)

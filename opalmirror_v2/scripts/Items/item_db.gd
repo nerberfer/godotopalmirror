@@ -554,11 +554,16 @@ static func gem_types(gem: Dictionary) -> Array:
 	for a in gem.get("affixes", []):
 		if gem_of(a.id) != "":
 			out.append(gem_of(a.id))
+	if Curses.of(gem).has("second"):                     # Two-Faced
+		out.append(gem.curse.second)
 	return out
 
 ## `gem` as if it were of another type, for what that type's effect does at its strength.
 static func gem_as(gem: Dictionary, type: String) -> Dictionary:
-	return {"kind": "gem", "type": type, "rarity": gem.rarity, "ilvl": gem.get("ilvl", 1)}
+	var out := {"kind": "gem", "type": type, "rarity": gem.rarity, "ilvl": gem.get("ilvl", 1)}
+	if Curses.has(gem, "overflowing"):
+		out["curse"] = gem.curse
+	return out
 
 ## Theme -> its roles on one item ({"source": true, ...}): "source" applies it, "boost" strengthens
 ## it, "payoff" is a legendary property of that theme.
@@ -570,6 +575,8 @@ static func item_roles(item) -> Dictionary:
 		_add_role(out, GEM_THEMES[item.type])
 	if item.kind == "scroll" and SCROLL_THEMES.has(item.type):
 		_add_role(out, SCROLL_THEMES[item.type])
+	if Curses.of(item).has("second"):
+		_add_role(out, GEM_THEMES[item.curse.second])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
 			_add_role(out, AFFIX_THEMES[a.id])
@@ -780,12 +787,13 @@ const CATEGORIES := {
 	"combo": {"name": "Combo bonuses", "color": Color(1.0, 0.9, 0.63)},
 	"status": {"name": "Status effects", "color": Color(0.8, 0.77, 0.95)},
 	"legend": {"name": "Legendary", "color": Color(1.0, 0.7, 0.28)},
+	"curse": {"name": Curses.NAME, "color": Color(0.93, 0.3, 0.42)},      # (Curses.COLOR, lighter: it is read as text)
 	"ability": {"name": "Ability", "color": Color(0.56, 0.83, 1.0)},
 	"skill": {"name": "Skills", "color": Color(0.62, 0.95, 0.78)},
 }
 
 static func cat_icon(cat: String) -> String:
-	return "res://assets/ui/categories/%s.png" % cat
+	return "res://assets/ui/categories/%s.png" % ("legend" if cat == "curse" else cat)
 
 ## A category header line: its 7 px icon and name in its colour, then an optional dim note.
 static func cat_head_bb(cat: String, title: String = "", note: String = "") -> String:
@@ -856,12 +864,17 @@ static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 	if item.get("kind", "") == "gem" and GEM_THEMES.has(item.type):
 		var txt := offhand_gem_text(item) if slot == "sgem" else gem_hit_text(item)
 		out.append([GEM_THEMES[item.type][0], "causes", txt, "", gem_hand])
+		if Curses.of(item).has("second"):
+			var two := gem_as(item, item.curse.second)
+			out.append([GEM_THEMES[two.type][0], "causes", offhand_gem_text(two) if slot == "sgem" else gem_hit_text(two), "", gem_hand])
 	if item.get("kind", "") == "scroll" and SCROLL_THEMES.has(item.type):
 		out.append([SCROLL_THEMES[item.type][0], "causes", "%s %s" % [SCROLLS[item.type].spell, THEME_VERBS[SCROLL_THEMES[item.type][0]]], "", "offhand"])
 	for a in item.get("affixes", []):
 		if AFFIX_THEMES.has(a.id):
 			var added := gem_of(a.id)
-			var line := offhand_gem_text(gem_as(item, added)) if added != "" and slot == "sgem" else affix_line(a)
+			var line := affix_line(a)
+			if added != "":
+				line = offhand_gem_text(gem_as(item, added)) if slot == "sgem" else gem_hit_text(gem_as(item, added))
 			out.append([AFFIX_THEMES[a.id][0], "causes" if AFFIX_THEMES[a.id][1] == "source" else "boosts", line, "",
 					"" if AFFIX_THEMES[a.id][1] != "source" else (gem_hand if added != "" else "weapon")])        # (triggers are on your strikes)
 	var pr: String = item.get("prop", "")
@@ -1080,7 +1093,10 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 		if pick <= 0.0:
 			type = t
 			break
-	return make_item(kind, type, roll_rarity(floor_num, luck), floor_num)
+	var rarity := roll_rarity(floor_num, luck)
+	if rarity < 4 and Curses.can_roll(kind, floor_num) and randf() < Curses.CHANCE:
+		return Curses.put(make_item(kind, type, 3, floor_num))
+	return make_item(kind, type, rarity, floor_num)
 
 ## A fresh item with its random bonuses (and boot perks) rolled.
 static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
@@ -1234,7 +1250,7 @@ static func transfer_lines(old: Dictionary, move: int, target) -> Array:
 	if target == null or is_same(old, target) or target.kind != old.kind or target.get("rusted", false):
 		return []
 	var a := transfer_affix(old, move, target)
-	if target.kind == "gem" and target.type == gem_of(a.id):
+	if target.kind == "gem" and (target.type == gem_of(a.id) or a.id == "g_" + String(Curses.of(target).get("second", ""))):
 		return []
 	if int(target.rarity) < int(AFFIX_RARE.get(a.id, {}).get("min_rarity", 0)):
 		return []
@@ -1284,19 +1300,21 @@ const RUST_TINT := Color(0.7, 0.62, 0.58)    # sprites and icons of Rusted parts
 static func rmult(item: Dictionary) -> float:
 	if item.get("rusted", false):
 		return RUSTED.mult
-	return RARITIES[item.rarity].mult
+	return RARITIES[item.rarity].mult * (2.0 if item.kind == "gem" and Curses.has(item, "overflowing") else 1.0)
 
 
 static func rarity_color(item: Dictionary) -> Color:
 	if item.get("rusted", false):
 		return RUSTED.color
+	if item.has("curse"):
+		return Curses.COLOR
 	return RARITIES[item.rarity].color
 
 static func base_name(item: Dictionary) -> String:
 	return table_for(item.kind)[item.type].name
 
 static func item_name(item: Dictionary) -> String:
-	return "%s %s" % [RUSTED.name if item.get("rusted", false) else RARITIES[item.rarity].name, base_name(item)]
+	return "%s %s" % [RUSTED.name if item.get("rusted", false) else Curses.NAME if item.has("curse") else RARITIES[item.rarity].name, base_name(item)]
 
 static func icon_path(item: Dictionary) -> String:
 	return "res://assets/weapons/icons/%s_%s.png" % [item.kind, item.type]
@@ -1494,6 +1512,8 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 	if LEGENDARY_PROPS.has(item.get("prop", "")):
 		var pr: Dictionary = LEGENDARY_PROPS[item.prop]
 		secs.append(["legend", ["[color=#ffb347]%s[/color] [color=%s]%s[/color]" % [pr.name, dim, pr.text]]])
+	if item.has("curse"):
+		secs.push_front(["curse", curse_lines(item)])
 	for sec in secs:
 		if sec[1].is_empty():
 			continue
@@ -1512,6 +1532,15 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			out.append("[color=%s]If equipped:[/color]" % dim)
 			out.append_array(lines)
 	return "\n".join(out)
+
+## A cursed item's two halves, the good one first, and when it comes off.
+static func curse_lines(item: Dictionary) -> Array[String]:
+	var c: Dictionary = item.curse
+	var out: Array[String] = [
+		"%s[color=%s]%s[/color] [color=#a8a2b4]%s[/color]" % [sign_bb(true), GAIN, Curses.BOONS[c.boon].name, Curses.boon_text(item)],
+		"%s[color=%s]%s[/color] [color=#a8a2b4]%s[/color]" % [sign_bb(false), LOSS, Curses.PRICES[c.price].name, Curses.PRICES[c.price].text]]
+	out.append("[color=#8e889a]%s[/color]" % ("Stuck on until the next floor" if Game.bound(item) else "Once equipped, stuck on until the next floor"))
+	return out
 
 ## A line without its colours, icons and spacing.
 static func _bare(l: String) -> String:
@@ -1549,6 +1578,14 @@ static func _feature_compare_lines(cur: Dictionary, item: Dictionary, before: Di
 			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(true), GAIN, a_new[0], dim, a_new[1]])
 		if not a_old.is_empty():
 			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(false), LOSS, a_old[0], dim, a_old[1]])
+	if not is_same(cur, item):                   # (a curse's two halves: a price you lose is a gain)
+		var c_new := Curses.of(item)
+		var c_old := Curses.of(cur)
+		if not c_new.is_empty():
+			out.append_array(curse_lines(item).slice(0, 2))
+		if not c_old.is_empty():
+			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(false), LOSS, Curses.BOONS[c_old.boon].name, dim, Curses.boon_text(cur)])
+			out.append("%s[color=%s]No more %s[/color] [color=%s]%s[/color]" % [sign_bb(true), GAIN, Curses.PRICES[c_old.price].name, dim, Curses.PRICES[c_old.price].text])
 	var mb := {}
 	for m in kit_moves(before):
 		mb[m[0]] = m
@@ -1777,6 +1814,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	s["props"] = {}                 # legendary properties worn: id -> the item's power (LEGENDARY_PROPS)
 	s["poison_dps"] = 0.0           # a stack's damage a second for infusions and legendaries
 	s["siphon_dps"] = 0.0           # siphon damage a second for infusions and legendaries
+	s["curses"] = Curses.worn(equipped)       # boons and prices of cursed items worn: id -> true
 	var combo_cap := {}
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
@@ -1926,7 +1964,10 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 				pois_pow = maxf(pois_pow, item_power(part))
 			elif LEGENDARY_PROPS[pr].theme == "blood":
 				sip_pow = maxf(sip_pow, item_power(part))
-		for a in part.affixes:
+		var bonuses: Array = part.affixes
+		if s.curses.has("jealous") and not Curses.has(part, "jealous"):
+			bonuses = bonuses.map(_weaker)
+		for a in bonuses:
 			if a.id in ["c_beat_poison", "c_slide_poison"]:
 				pois_pow = maxf(pois_pow, item_power(part))
 			elif a.id in ["c_slide_siphon", "c_fin_siphon", "c_counter_siphon"]:
@@ -1984,7 +2025,17 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 		s.combo[id] = minf(float(s.combo[id]), float(combo_cap.get(id, 999.0)))
 	if not tree.is_empty():
 		_apply_tree(s, tree)
+	Curses.apply(s)
 	return s
+
+
+## Jealous: a bonus at 75% (fixed ones, like a stamina bar, stay).
+static func _weaker(a: Dictionary) -> Dictionary:
+	if not a.has("v") or gem_of(a.id) != "" or a.id in AFFIX_FLAT or COMBO_AFFIXES.get(a.id, {}).get("flat", false):
+		return a
+	var b := a.duplicate()
+	b.v = float(a.v) * 0.75
+	return b
 
 
 ## The skill tree's stats on top of everything else (damage is in compute_stats' dmg_scale already).

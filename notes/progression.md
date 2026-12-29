@@ -21,6 +21,10 @@
 - New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
+## Opal unlocks (not built)
+
+- Cursed items will be one of the things opals unlock between runs (Drayton, Dec 29 2026: "i also think this should be one of the opal unlockables between runs rather than being available immediately, but we can implement that system later and it can be unlocked from the start for now"). The switch is `Game.cursed_unlocked` (on); while it is off none roll. What they are: "Cursed items" in `items.md`.
+
 ## The shelved plan (Dec 21 2026)
 
 **Not built yet.** Drayton, Dec 21 2026: "document this for now and implement/fine tune it later once the bosses are in". Don't start on it until Drayton asks. Lists of every unlock, with a Pick column Drayton hasn't gone through yet: Claude Doc "Opal Mirror: boss unlocks" (https://claude.ai/artifact/7b5y2kXgiL3HRyAUwmNNwS). Read its picks before building; the doc wins over the names here. All numbers are first guesses.

@@ -131,6 +131,8 @@ func _input(event: InputEvent) -> void:
 func _offers(it: Dictionary) -> Array:
 	var out: Array = []
 	for e in Game.owned():
+		if not Game.can_use_up(e[1], it):
+			continue
 		for m in ItemDB.transfer_moves(e[1]):
 			if not ItemDB.transfer_lines(e[1], m, it).is_empty():
 				out.append([e[1], m])
@@ -149,6 +151,8 @@ func _why(it: Dictionary) -> String:
 	var from := Game.owned().filter(func(e): return e[1].kind == it.kind and not is_same(e[1], it) and not ItemDB.transfer_moves(e[1]).is_empty())
 	if from.is_empty():
 		return "No other %s of yours has a status to give." % kind
+	if from.all(func(e): return not Game.can_use_up(e[1], it)):
+		return "Your cursed %s stays on until the next floor." % kind
 	if it.kind != "gem" and it.affixes.is_empty():
 		return "Has no bonus to replace."
 	return "Already has what your other items give, or is too common to hold it."

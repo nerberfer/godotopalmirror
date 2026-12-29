@@ -287,6 +287,8 @@ func _summary(item: Dictionary, slot: String) -> String:
 	for l in fx:
 		if l[1] == "legend":
 			return l[2]
+	if item.has("curse"):
+		return Curses.BOONS[item.curse.boon].name + ", " + Curses.PRICES[item.curse.price].name
 	if not fx.is_empty():
 		return fx[0][2]
 	var worn := {slot: item}
@@ -409,6 +411,10 @@ func _show_item(item: Dictionary) -> void:
 				ItemDB.theme_color(d[0]), d[2] - d[1]))
 	_build_row.visible = _build_row.get_child_count() > 0
 	_take.text = "Take and equip"
+	var no := Game.cant_equip(item, into)
+	_take.disabled = no != ""
+	if no != "":
+		ScrollText.set_text(_lines, "[color=%s]%s[/color]\n%s" % [ItemDB.LOSS, no, _lines.text])
 	_bag.text = "Take to bag" if Game.bag_count() < Game.BAG_SIZE else "Bag full: put it down"
 
 
@@ -416,7 +422,7 @@ func _show_item(item: Dictionary) -> void:
 ## property first: it is the reason to take one, and the box is small.
 func _card_text(item: Dictionary) -> String:
 	var lines := ItemDB.tooltip_bb(item, {}, {}, false, false).split("\n").slice(1)
-	var at := lines.find(ItemDB.cat_head_bb("legend"))
+	var at := lines.find(ItemDB.cat_head_bb("curse" if item.has("curse") else "legend"))
 	if at > 0:
 		lines = lines.slice(at) + lines.slice(0, at)
 	return "\n".join(lines)

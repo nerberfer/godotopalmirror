@@ -35,6 +35,8 @@ func _draw() -> void:
 	var h := int(size.y)
 	if _tier == 0:
 		_draw_worn(c, w, h)
+	elif item.has("curse"):
+		_draw_cursed(c, w, h)
 	else:
 		_frame(0, 0, w - 1, h - 1, c if _tier > 1 else c.darkened(0.1))
 		if _tier >= 2:
@@ -68,6 +70,22 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_shine = fmod(_shine + delta * SHINE_SPEED, 1.0)
 	queue_redraw()
+
+
+## Cursed: a heavy frame that has split, the cracks running in from it.
+func _draw_cursed(c: Color, w: int, h: int) -> void:
+	_frame(0, 0, w - 1, h - 1, c)
+	_frame(1, 1, w - 2, h - 2, c.darkened(0.45))
+	var gap := Color(0.05, 0.02, 0.04)
+	for crack: Array in [[Vector2(int(w * 0.3), 0), [Vector2(0, 1), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1)]],
+			[Vector2(w - 1, int(h * 0.36)), [Vector2(-1, 0), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(-1, 1)]],
+			[Vector2(int(w * 0.62), h - 1), [Vector2(0, -1), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(0, -1)]],
+			[Vector2(0, int(h * 0.68)), [Vector2(1, 0), Vector2(1, -1), Vector2(1, 0), Vector2(1, 1)]]]:
+		var at: Vector2 = crack[0]
+		_px(at, gap)
+		for i in crack[1].size():
+			at += crack[1][i]
+			_px(at, gap if i < 1 else c.lightened(0.25).lerp(c.darkened(0.3), i / float(crack[1].size())))
 
 
 ## A bright patch running around the outer frame.

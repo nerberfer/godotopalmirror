@@ -156,8 +156,45 @@ func _reroll() -> void:
 	if cur == null:
 		_say("Nothing in that slot.")
 		return
+	if cur.has("curse"):
+		_put_curse(cur.curse.boon, cur.curse.price)
+		_say("Random bonuses re-rolled.")
+		return
 	_pick_rarity(int(cur.rarity))
 	_say("Random bonuses re-rolled.")
+
+## Dev: curse the selected slot's item (a fresh Epic one); again: the next boon, or the next price that boon can have.
+func _next_boon() -> void:
+	_step_curse(true)
+
+func _next_price() -> void:
+	_step_curse(false)
+
+func _step_curse(boon: bool) -> void:
+	var cur = Game.equipped.get(_sel_slot)
+	if cur == null or not String(cur.kind) in Curses.KINDS:
+		_say("Only heads, shafts, gems, armor and boots can be cursed." if cur != null else "Nothing in that slot.")
+		return
+	var boons := Curses.boons_for(cur)
+	if not cur.has("curse"):
+		_put_curse(boons[0], "")
+	elif boon:
+		_put_curse(boons[(boons.find(cur.curse.boon) + 1) % boons.size()], cur.curse.price)
+	else:
+		var prices := Curses.prices_for(cur, cur.curse.boon)
+		_put_curse(cur.curse.boon, prices[(prices.find(cur.curse.price) + 1) % prices.size()])
+	var c: Dictionary = Game.equipped[_sel_slot].curse
+	_say("%s: %s. %s: %s." % [Curses.BOONS[c.boon].name, Curses.boon_text(Game.equipped[_sel_slot]), Curses.PRICES[c.price].name, Curses.PRICES[c.price].text])
+
+## `price`: kept if this boon can have it, else rolled.
+func _put_curse(boon: String, price: String) -> void:
+	var item := ItemDB.make_item(_slot_kind(_sel_slot), Game.equipped[_sel_slot].type, 3, Game.floor_num)
+	Game.equipped[_sel_slot] = Curses.put(item, boon, price if price in Curses.prices_for(item, boon) else "")
+	_sel_rarity = 3
+	Game.recalc()
+	Game.inventory_changed.emit()
+	_refresh_weapon()
+
 
 ## Dev: make the selected slot's item legendary and step through its slot's legendary properties.
 func _next_prop() -> void:
@@ -237,7 +274,7 @@ func _refresh_weapon() -> void:
 	for t in _type_btns:
 		(_type_btns[t] as Button).set_pressed_no_signal((cur == null and t == "") or (cur != null and cur.type == t))
 	for i in _rarity_btns.size():
-		_rarity_btns[i].set_pressed_no_signal(i == _sel_rarity)
+		_rarity_btns[i].set_pressed_no_signal(i == _sel_rarity and not (cur != null and cur.has("curse")))
 	if cur == null:
 		_item_name.text = "[color=#a8a2b4]%s: empty[/color]" % ItemDB.SLOT_LABELS[_sel_slot].capitalize()
 	else:
@@ -557,6 +594,12 @@ func _build_weapon() -> void:
 	acts.add_child(_button("Re-roll this item's bonuses", _reroll))
 	acts.add_child(_button("Next legendary property", _next_prop))
 	acts.add_child(_button("Drop 6 random parts", _loot))
+	var curses := HBoxContainer.new()
+	curses.add_theme_constant_override("separation", 3)
+	w.add_child(curses)
+	curses.add_child(_row_label("Cursed"))
+	curses.add_child(_button("Next boon", _next_boon))
+	curses.add_child(_button("Next price", _next_price))
 	_fill_types()
 
 

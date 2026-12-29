@@ -624,7 +624,7 @@ func _physics_process(delta):
 			dash_dir = dash_dir.normalized() if dash_dir.length() > 0.2 else Vector3.ZERO
 	var stam_before := stamina
 	if Input.is_action_just_pressed("sprint") and _drink_t <= 0.0 and dash_dir != Vector3.ZERO and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _air_dashes > 0) \
-			and ((legend != null and legend.on_frost()) or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
+			and ((legend != null and legend.on_frost()) or Game.curse("weightless") or _spend(COST_DASH_QUICK if st.quick_dash else COST_DASH)):
 		_dash_dir = dash_dir
 		dashed_back = dash_dir.dot(_look_flat()) < -0.5
 		_dash_mult = 1.0 - SNARE_DASH * snare_k()     # ensnared: a shorter dash, shorter i-frames
@@ -1437,7 +1437,7 @@ func _jump_v(st: Dictionary) -> float:
 	return JUMP_VELOCITY * (HIGH_JUMP_MULT if st.high_jump else 1.0) * float(st.get("jump_mult", 1.0))
 
 func _max_air_jumps(st: Dictionary) -> int:
-	return (1 if st.double_jump else 0) + (1 if Game.perk("air_jump") else 0)
+	return (1 if st.double_jump else 0) + (1 if Game.perk("air_jump") else 0) + (1 if Game.curse("windborne") else 0)
 
 func _max_air_dashes(st: Dictionary) -> int:
 	return int(st.air_dashes) + (1 if Game.perk("double_dash") else 0)
@@ -1457,7 +1457,7 @@ func _set_low(v: bool) -> void:
 ## Bars a second now: gear and skills count in a fight, REST_REGEN out of one (never slower than your own).
 func stamina_rate() -> float:
 	var own := float(Game.stats.get("stamina_regen", ItemDB.BASE_STAMINA_REGEN)) * skill_fx.stamina_mult()
-	return own if in_fight() else maxf(own, REST_REGEN)
+	return own if in_fight() else maxf(own, REST_REGEN * (0.5 if Game.curse("winded") else 1.0))
 
 
 func in_fight() -> bool:
@@ -1754,6 +1754,8 @@ func melee_base(enemy: Enemy) -> float:
 
 
 func crit_chance(enemy: Enemy) -> float:
+	if Game.curse("dull"):
+		return 0.0
 	return float(Game.stats.crit) + (0.1 if enemy.exposed_here() and Game.perk("cruel_angle") else 0.0)
 
 
@@ -2149,6 +2151,7 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	if not blocking and Game.perk("aegis_strike") and not Game.kill_blows:
 		skill_fx.aegis = true
 	if perfect:
+		skill_fx.blood_pact()
 		if Game.perk("second_wind"):
 			skill_fx.give_stamina(1.0)
 		melee.perfect_block()                  # the enemy's beat, blocked: primes a counter

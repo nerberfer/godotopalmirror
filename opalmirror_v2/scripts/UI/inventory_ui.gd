@@ -435,6 +435,15 @@ func _combo_bb() -> String:
 	if not props.is_empty():
 		out.append(ItemDB.cat_head_bb("legend", "", str(props.size())))
 		out.append(_rows(props))
+	var cursed: Array[String] = []
+	for slot in kit:
+		if not Curses.of(kit[slot]).is_empty():
+			var both := ItemDB.curse_lines(kit[slot])
+			cursed.append(_row(both[0], ItemDB.src_label(slot)))
+			cursed.append(_row(both[1], ItemDB.src_label(slot)))
+	if not cursed.is_empty():
+		out.append(ItemDB.cat_head_bb("curse"))
+		out.append(_rows(cursed))
 	return "\n".join(out)
 
 
@@ -471,6 +480,8 @@ func _on_hover(s: InvSlot) -> void:
 				_hint.text = "Empty %s slot: casts Arcane Bolt." % label
 			else:
 				_hint.text = "Empty %s slot. Drag one here." % label
+		elif Game.bound(s.item):
+			_hint.text = Game.cant_equip(s.item, s.slot_name)
 		elif ItemDB.SLOT_DEFS[s.slot_name].required:
 			_hint.text = "Equipped %s. Drag another here to swap." % label
 		else:
@@ -483,8 +494,13 @@ func _on_click(s: InvSlot) -> void:
 		if slot.is_empty():
 			return
 		var had = Game.equipped.get(slot)
-		Game.equip_from_bag(s.index)
+		var no := Game.cant_equip(s.item, slot)
+		if not Game.equip_from_bag(s.index):
+			_hint.text = no
+			return
 		_hint.text = ("Equipped. The old %s took its bag slot." % ItemDB.SLOT_LABELS[slot]) if had != null else "Equipped."
+	elif s.area == "equip" and Game.bound(s.item):
+		_hint.text = Game.cant_equip(s.item, s.slot_name)
 	elif s.area == "equip" and Game.is_rusted(s.item):
 		_hint.text = "Rusted parts can't be stored. Replace it (it crumbles) or salvage it."
 	elif s.area == "equip" and s.item != null and not ItemDB.SLOT_DEFS[s.slot_name].required:
@@ -512,11 +528,15 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 			if not ItemDB.slot_accepts(to.slot_name, it):
 				_hint.text = "That doesn't fit the %s slot." % ItemDB.SLOT_DEFS[to.slot_name].label
 				return
-			Game.equip_from_bag(from.index, to.slot_name)
-			_hint.text = "Equipped %s." % ItemDB.item_name(it)
+			var no := Game.cant_equip(it, to.slot_name)
+			_hint.text = "Equipped %s." % ItemDB.item_name(it) if Game.equip_from_bag(from.index, to.slot_name) else no
 		["equip", "bag"]:
 			if Game.unequip_to(from.slot_name, to.index):
 				_hint.text = "Swapped." if Game.equipped.get(from.slot_name) != null else "Taken off."
+			elif Game.bound(it):
+				_hint.text = Game.cant_equip(it, from.slot_name)
+			elif to.item != null and ItemDB.slot_accepts(from.slot_name, to.item):
+				_hint.text = Game.cant_equip(to.item, from.slot_name)
 			elif Game.is_rusted(it):
 				_hint.text = "Rusted parts can't be stored. Replace it (it crumbles) or salvage it."
 			elif ItemDB.SLOT_DEFS[from.slot_name].required:
@@ -533,6 +553,8 @@ func _on_drop(from: InvSlot, to: InvSlot) -> void:
 		["equip", "salvage"]:
 			if ItemDB.SLOT_DEFS[from.slot_name].required:
 				_hint.text = "Can't salvage your only %s." % ItemDB.SLOT_LABELS[from.slot_name]
+			elif Game.bound(it):
+				_hint.text = Game.cant_equip(it, from.slot_name)
 			else:
 				_hint.text = "Salvaged for %d coins." % Game.salvage_equipped(from.slot_name)
 
