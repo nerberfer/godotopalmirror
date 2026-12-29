@@ -66,8 +66,8 @@ func _process(_d: float) -> bool:
 			_check(not _game.music_v2 and not _game.combo_groove, "Ambience only turns both kinds of music off")
 			_button(p, "Combo beat").pressed.emit()
 			_check(not _game.music_v2 and _game.combo_groove, "Combo beat is the classic music")
-			_button(p, "2.0").pressed.emit()
-			_check(_game.music_v2, "2.0 switches back")
+			_button(p, "Music").pressed.emit()
+			_check(_game.music_v2, "Music switches back")
 			_button(p, "Drop to 40%").pressed.emit()
 			var hc = get_first_node_in_group("Player").health_component
 			_check(is_equal_approx(hc.health, hc.MaxHealth * 0.4), "Drop to 40% lowers health")

@@ -14,7 +14,7 @@ const TALL := 17.0                # px its digits stand over it
 const FIRE_ROOM := 44.0           # px over the baseline the fire can reach
 const FLAMES := [0.0, 26.0, 30.0, 34.0, 38.0]     # px the fire stands at each STEP of combo (0, 5, 10, 15, 20: the longest timer)
 const STEP := 5
-const LOW := 3.0                  # s left from which the heart beats (and the music thins: ComboLayers.held)...
+const LOW := 3.0                  # s left from which the heart beats (and the music thins: MusicDirector.THIN)...
 const BEATS := [3.0, 2.25, 1.6, 1.05, 0.6, 0.25]     # ...at these, closer and closer
 const HEART_FROM := 3             # combo: a shorter one ends quietly
 

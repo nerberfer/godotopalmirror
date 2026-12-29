@@ -185,6 +185,8 @@ func open_lid() -> void:
 	if vault:
 		get_tree().call_group("Dungeon", "on_vault_opened")    # more time on the clear chest
 	Sfx.play_at(("chest_clear_" + tier) if tier != "" else ("chest_open_vault" if vault else "chest_open"), global_position)
+	if tier == "":
+		Sfx.stinger("vault" if vault else "chest")
 	_tw = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)      # (the choice pauses the game)
 	_tw.tween_property(_lid, "rotation_degrees:x", LID_OPEN, LID_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tw.parallel().tween_property(light, "light_energy", GLOW_OPEN, LID_TIME)

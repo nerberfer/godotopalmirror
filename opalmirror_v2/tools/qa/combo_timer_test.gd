@@ -152,6 +152,8 @@ func _next_floor(game) -> void:
 	_hud = get_first_node_in_group("HUD")
 	_hud._close_skills()
 	await _frames(3)
+	var music = root.get_node("Sfx").director
+	_check("the music has the combo", music.count == _m.combo and music.in_fight() == (_m.combo > 0), "%d, %s" % [music.count, music._sec])
 
 
 func _still() -> void:

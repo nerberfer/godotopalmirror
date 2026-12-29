@@ -797,6 +797,8 @@ func _milestone(n: int) -> void:
 	if _aff("c_circle") > 0.0:
 		player.skill_fx.give_stamina(_aff("c_circle"))
 	player.get_tree().call_group("HUD", "milestone", n, _milestones)
+	if Game.music_v2:
+		Sfx.director.milestone()
 	# a gentle push outward (FOV), not a shake: the old shake and edge flash felt like being hit
 	player._fov_kick = maxf(player._fov_kick, 5.0)
 
@@ -1972,7 +1974,8 @@ func _physics_process(delta: float) -> void:
 			_word.erase(id)
 	Sfx.groove.primed = armed and (Game.combo_groove or Game.music_v2)   # the combo beat's drums play quieter while a move is primed
 	Sfx.groove.alive = (Game.combo_groove or Game.music_v2) and (armed or (phase != "" and phase != "ret"))   # ...and its string stays live while a swing plays (ComboGroove.stop clears both)
-	Sfx.layers.held = running() and time_left > StylePanel.LOW     # the combo's music plays as long as it lives, thinning at the end
+	Sfx.director.count = combo if alive else 0       # the combo's instruments play as long as it lives...
+	Sfx.director.left = time_left if running() else 99.0   # ...and drop out one by one over its last seconds
 	_roll = move_toward(_roll, 0.0, delta * 0.9)
 	var want := _roll if Game.settings.screen_shake else 0.0
 	if player and player.camera and want != _roll_applied:
@@ -2053,7 +2056,7 @@ func _physics_process(delta: float) -> void:
 		var last := _is_last() and not Game.kill_blows
 		var cue := "combo_encore_%d" if last else "combo_tick_%d"
 		if Game.combo_groove or Game.music_v2:
-			# the combo beat (ComboGroove) or music 2.0's layers and harp chords (ComboLayers)
+			# the combo beat (ComboGroove) or the music (MusicDirector)
 			Sfx.groove.tick(_tick_n, last, _beat_len() / maxf(_speed, 0.01), 1.5 if finisher_next() else 0.0)
 		else:
 			Sfx.play(cue % (_tick_n % TICK_STEPS), _cue_vol() + (1.5 if finisher_next() else 0.0))
@@ -2577,8 +2580,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var slain: Array = []                            # killing blows: [KillBlows.before, damage, crit]
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	var hit_exposed := false
-	if _hits == 0 and not landed_now.is_empty() and Game.music_v2 and Sfx.groove.has_method("strike"):
-		Sfx.groove.strike(_finisher)                 # music 2.0: a harp chord when a swing first lands
+	if _hits == 0 and not landed_now.is_empty() and Game.music_v2:
+		Sfx.groove.strike(_finisher)                 # two plucked notes when a swing first lands
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)

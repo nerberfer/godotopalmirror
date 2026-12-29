@@ -58,6 +58,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.
 - `hub.md`: The hub between runs: the round hall, its stations, the timed movement course.
 - `practice.md`: Combat practice: the arena behind the hub's dummy, its enemy menu, the combat lessons (the tutorial).
+- `music.md`: The music: explore and fight pieces, combo instruments, rooms, stingers, generators.
 - `progression.md`: Not built: what carries over between runs. The old unlock plan is shelved; class wins unlocking modifiers is the new direction.
 
 ## Skills (`.claude/skills/`)

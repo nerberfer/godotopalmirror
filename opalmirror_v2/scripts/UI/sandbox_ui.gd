@@ -767,10 +767,10 @@ func _build_player() -> void:
 		big.add_child(b)
 		bigs.append(b)
 
-	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
+	# the music (MusicDirector), the classic combo beat (ComboGroove), or neither: the floor's own ambience
 	var music := _row(r, "Music")
 	var chips: Array[Button] = []
-	for opt in [["2.0", true, true], ["Combo beat", false, true], ["Ambience only", false, false]]:
+	for opt in [["Music", true, true], ["Combo beat", false, true], ["Ambience only", false, false]]:
 		var b := _chip(opt[0], C_TEXT)
 		b.set_pressed_no_signal(Game.music_v2 == opt[1] and (Game.music_v2 or Game.combo_groove == opt[2]))
 		b.pressed.connect(func():

@@ -1,0 +1,13 @@
+# Music
+
+- The game's music is `MusicDirector` (`scripts/Audio/music_director.gd`, `Sfx.director`), made by Noah as "Music 2.1" (Dec 22 2026) and brought in from his branch with the combo instruments added (Drayton, Dec 29 2026). It follows the whole game: explore and fight pieces that swap on the beat with a resolve clip after a fight, layers from fast movement, the room's sound (a cavern muffles, a chasm keeps the drone), and stingers for the mirror and chests. Its header is the reference.
+- Music 2.0 (`ComboLayers`, `audio/music/v2`, 36 MB) is gone (Drayton, Dec 29 2026: "don't bother with the 2.0 switch"); it is in git history up to `3e6544f8`, and its generators (`make_combo_layers.py`, `make_dungeon_synth.py`, `sampler.py`) are still in `tools/audio/`. F1, Player tab, Music: "Music", "Combo beat" (the older trial, `COMBO_BEAT.md`), "Ambience only" (`Game.music_v2`, `Game.combo_groove`).
+- Combo instruments (Drayton approved the plan, Dec 29 2026; numbers are first guesses): six stems over the fight piece join at 1, 2, 4, 7, 11 and 16 combo (`COMBO_FROM`: hand drum, low string, plucked arpeggio, war drums, horn, choir). The first ones come early because he wants short combos to be heard too. `MeleeCombo` sets `count` (the living combo, 0 without one) and `left` (s on its timer) every frame.
+  - While a combo lives the fight music goes on with no enemy about, between rooms and through the mirror: the reason to hurry on is the timer, and the music calmed down under it.
+  - Over the timer's last 3 s (`THIN`, `StylePanel.LOW`) the instruments drop out one by one, the last to join first; a hit brings them back on the next beat. A lost combo drops them all.
+  - Each landed swing plucks two notes of the chord playing, higher as the combo grows (`strike`); a milestone adds a turn. Flawless notes take the same chord (`flawless_note`).
+  - In a fight no room muffles the music below `FIGHT_LP` 2200 Hz, or the instruments vanished in caverns and halls.
+- Levels are set by A-weighted measurement, not by ear: the full stack measures about 1 dB over music 2.0's. The music dips under enemy cues (`cue_dip`): those must never be buried (Drayton).
+- Sounds: `python3 tools/audio/make_biome_music.py` writes everything, `... combo` only the combo stems (needs numpy, scipy, ffmpeg). The combo stems are 16 bars, exactly twice the fight's loop, in the same player.
+- Not done: longer fight music (its loop is 27 s), boss music, a piece per area (Sandstone Halls plays everywhere).
+- Tests: `tools/qa/music21_test.gd` (sections, rooms, instruments joining, thinning and leaving), `combo_timer_test.gd` (the combo's music through the mirror).

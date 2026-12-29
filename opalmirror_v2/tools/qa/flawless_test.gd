@@ -73,7 +73,7 @@ func _run() -> void:
 	_m.press()
 	await _land()
 	_check("a perfect block: a Flawless counter", _m._step_grade == 2 and _m.flawless_count == 1)
-	var notes: Array = range(1, 25).map(func(n): return _m.get_node("/root/Sfx").layers.flawless_note(n))
+	var notes: Array = range(1, 25).map(func(n): return _m.get_node("/root/Sfx").director.flawless_note(n))
 	var up := true
 	for i in range(1, notes.size()):
 		up = up and notes[i] > notes[i - 1]
