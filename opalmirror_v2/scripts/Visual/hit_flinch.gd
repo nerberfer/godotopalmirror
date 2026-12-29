@@ -15,6 +15,11 @@ const SPRING_C := 19.0
 const MOST := 1.6                 # times a Solid hit
 const BUSY := 0.5                 # while an attack winds up, so its pose still reads
 const REEL_RATE := 5.2            # rad/s it rolls round while staggered
+## A `chain` is a worm: a blow buckles it where it lands and the bend runs out along the body, it doesn't tip over whole.
+const WAVE := 0.07                # s per m from the contact before a joint feels it
+const CHAIN_SNAP := 24.0
+const CHAIN_ARM := 0.35           # m from the contact at which a joint gets the full turn
+const REEL_LAG := 0.15            # rad each joint trails the one below it in the reel
 
 static var on := true             # F1: off = as before, to compare
 
@@ -27,9 +32,9 @@ var model: Node3D
 var _j: Array[Joint] = []
 var _links: Array[int] = []       # the chain's bones, in order
 var _at_link := {}                # bone -> its joint, on the chain
-var _hold := 0.0
 var _going := false
 var _reel_k := 0.0
+var _droop := Vector3.ZERO         # the axis a chain hangs over
 var _t := 0.0
 
 
@@ -41,6 +46,8 @@ class Joint:
 	var roll := 0.0
 	var turn := Vector3.ZERO      # now (axis x radians, model space)
 	var speed := Vector3.ZERO
+	var wait := 0.0               # s before the blow reaches it
+	var hold := 0.0
 	var to := Vector3.ZERO
 	var base := Quaternion.IDENTITY     # a node: its clip's own turn, and what was last put on it
 	var put := Quaternion.IDENTITY
@@ -103,32 +110,46 @@ func strike(at: Vector3, blow: Vector3, strength: float, busy: bool) -> void:
 	for i in _j.size():
 		var j := _j[i]
 		var turn := Vector3.ZERO
+		j.wait = 0.0
+		j.hold = HOLD
 		if j.open:
 			turn = Vector3.RIGHT * deg_to_rad(jaw_deg) * s
+		elif not _links.is_empty() and j.most > 0.0:
+			# below the blow it bends away, above it whips the other way: an S that starts at the contact
+			var arm := (c - _origin(j)) * per_m
+			j.wait = arm.length() * WAVE
+			turn = (arm / CHAIN_ARM).limit_length(1.0).cross(f) * j.most * s * ws[i] / near
 		elif j.most > 0.0:
 			var r := c - _origin(j)
 			r = (r + Vector3.UP * 0.4 * r.length()).normalized()      # a blow straight at the joint still throws it back
 			turn = r.cross(f).limit_length(1.0) * j.most * s * lerpf(0.25, 1.0, ws[i] / near)
 		j.to = (j.turn * 0.35 + turn).limit_length(j.most * MOST)
 		j.speed = Vector3.ZERO
-	_hold = HOLD
 	_going = true
 
 
 ## Once a frame (EnemyModel). `held`: stopped by the hit. `reeling`: a stagger has it.
 func step(delta: float, held: bool, reeling: bool) -> void:
 	if not reel.is_empty():
-		_reel_k = move_toward(_reel_k, 1.0 if reeling and on else 0.0, delta * 6.0)
+		if _reel_k <= 0.0:
+			_t = 0.0
+		_reel_k = move_toward(_reel_k, 1.0 if reeling and on else 0.0, delta * (6.0 if _links.is_empty() else 3.5))
 		if not held:
 			_t += delta
 	if not _going:
 		return
-	_hold -= delta
-	var over := held or _hold > 0.0
-	var rest := not over
+	var snap := SNAP if _links.is_empty() else CHAIN_SNAP
+	var rest := true
 	for j in _j:
-		if over:
-			j.turn = j.turn.lerp(j.to, 1.0 - exp(-SNAP * delta))
+		if j.wait > 0.0:
+			rest = false
+			if not held:
+				j.wait -= delta
+			continue
+		if held or j.hold > 0.0:
+			rest = false
+			j.hold -= delta
+			j.turn = j.turn.lerp(j.to, 1.0 - exp(-snap * delta))
 			continue
 		var left := minf(delta, 0.1)
 		while left > 0.0:
@@ -145,11 +166,23 @@ func step(delta: float, held: bool, reeling: bool) -> void:
 			j.speed = Vector3.ZERO
 
 
+## It is bent out of its clip's pose: whatever aims by where its parts are should wait.
+func bent() -> bool:
+	return _going or _reel_k > 0.0
+
+
 func _turn_of(j: Joint) -> Quaternion:
 	var v := j.turn
 	if _reel_k > 0.0 and j.roll > 0.0:
 		var a := _t * REEL_RATE
-		v += Vector3(0.45 + 0.6 * cos(a), 0.0, sin(a)) * j.roll * _reel_k * _reel_k
+		var k := smoothstep(0.0, 1.0, _reel_k)
+		if _links.is_empty():
+			v += Vector3(0.45 + 0.6 * cos(a), 0.0, sin(a)) * j.roll * k
+		else:
+			# it hangs the way its head points, and the sway climbs it from the sand to the head
+			var i := _j.find(j)
+			a -= REEL_LAG * i
+			v += (_droop * (0.3 + 0.2 * cos(a)) + _droop.cross(Vector3.UP) * 0.6 * sin(a)) * j.roll * k
 	return Quaternion(v.normalized(), v.length()) if v.length() > 0.0005 else Quaternion.IDENTITY
 
 
@@ -168,6 +201,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 		sk.set_bone_pose_rotation(j.bone, (pb.inverse() * q * pb * sk.get_bone_pose_rotation(j.bone)).normalized())
 	if _links.is_empty():
 		return
+	if _reel_k <= 0.0 or _droop == Vector3.ZERO:
+		var lean := sk.get_bone_pose_position(_links[-1]) - sk.get_bone_pose_position(_links[-4])
+		lean.y = 0.0
+		_droop = Vector3.UP.cross(lean.normalized()) if lean.length() > 0.02 else Vector3.RIGHT
 	var carry := Transform3D.IDENTITY           # what the joints so far do to the rest of the body
 	for b in _links:
 		var here := carry * sk.get_bone_pose_position(b)

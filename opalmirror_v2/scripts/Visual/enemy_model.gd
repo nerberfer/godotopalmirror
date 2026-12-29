@@ -1331,6 +1331,8 @@ func _face(snap: bool, delta: float) -> void:
 	var lock = enemy.get("face_lock")
 	if lock is Vector3 and lock != Vector3.ZERO:
 		d = lock                         # an attack has locked its aim: show where it will really hit
+	elif flinch_chain != "" and _flinch and _flinch.bent() and float(enemy.get("winding")) <= 0.0 and not snap:
+		return                           # a worm knocked off line: don't swing the whole body round after its mouth
 	elif face_travel and not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
 		d = enemy.velocity               # travelling (and above ground): head the way it goes
 		if move_forward != Vector3.ZERO:
