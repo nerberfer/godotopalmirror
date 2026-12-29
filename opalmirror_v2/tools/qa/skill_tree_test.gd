@@ -1414,12 +1414,25 @@ func _moves_new() -> void:
 	p._sliding = false
 	var steps := 0
 	_perks(["steady_hands"])
-	m._add_count(4)
+	m._clear_count()
+	m._add_count(20)
+	m.streak = 20
+	m._quality = 10.0
+	m._streak_add = 0
+	m._counted = true
+	await _frames(2)
+	var hud = get_first_node_in_group("HUD")
+	var climbed: float = m._climb()
 	m.hurt()
 	steps += int(m.running())
+	_check("Steady Hands: a hit halves the combo, its multiplier and its timer", m.combo == 10 and m.streak == 10 \
+			and is_equal_approx(m._quality, 5.0) and m._climb() < climbed and m._climb() > 1.0 and m.time_left <= m.timer_full(),
+			"%d combo, x%.2f -> x%.2f, %.1f s" % [m.combo, climbed, m._climb(), m.time_left])
+	await _frames(2)
+	_check("...it isn't shown as lost, and the panel has the new count", m.alive and hud._style_panel._lost <= 0.0 and hud._str_hits == 10)
 	m.hurt()
 	steps += int(m.running())
-	_check("Steady Hands: one hit a combo doesn't end it", steps == 1, str(steps))
+	_check("...only once a combo", steps == 1 and m.combo == 0, str(steps))
 	m._end_now()
 	_perks(["ghost_step"])
 	p.health_component.clear_invuln()

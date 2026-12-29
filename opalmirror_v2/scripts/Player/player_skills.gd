@@ -753,7 +753,8 @@ func steady(m: MeleeCombo) -> bool:
 	return true
 
 
-## Steady Hands with the combo timer, where a mistimed click costs nothing: once a combo, a hit doesn't end it.
+## Steady Hands with the combo timer, where a mistimed click costs nothing: once a combo, a hit halves it
+## instead of ending it (MeleeCombo._halve).
 func steady_hit(m: MeleeCombo) -> bool:
 	if not Game.perk("steady_hands") or _steady_in == m._string_serial:
 		return false

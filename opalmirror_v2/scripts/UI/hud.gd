@@ -812,6 +812,12 @@ func beat_held() -> void:
 		_arcs.held()
 
 
+## Steady Hands took a hit: the combo on the score panel drops to what is left of it (MeleeCombo._halve).
+func combo_halved(count: int, mult: float) -> void:
+	_str_hits = count
+	_str_mult = mult
+
+
 ## The combo was lost at `n` (MeleeCombo._watch_alive): the lit circle shatters, and from OVER_SOUND_FROM on a note falls.
 const OVER_SOUND_FROM := 3
 func combo_over(n: int) -> void:

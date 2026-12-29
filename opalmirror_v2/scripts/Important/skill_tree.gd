@@ -247,7 +247,7 @@ const WILDCARDS := [
 	["Treasure Map", "Chests offer 1 more item to choose from."],
 	["Well Traveled", "Small road nodes give double."],
 	["Lucky Seven", "Every 7th killing blow in a combo drops an item."],
-	["Steady Hands", "Once per combo, taking a hit doesn't end it."],
+	["Steady Hands", "Once per combo, taking a hit halves it instead of ending it."],
 	["Trophy Hunter", "Each elite you kill gives +3% damage for the run."],
 	["Overkill", "Excess damage from kills hits the nearest enemy within 6 m."],
 	["Variety Show", "Each different movement attack in a combo gives the rest of it +12%."],

@@ -692,8 +692,27 @@ func lose_combo() -> void:
 
 ## An enemy's hit cost you health (not a fall: Player.on_damage).
 func hurt() -> void:
-	if running() and not player.skill_fx.steady_hit(self):
+	if not running():
+		return
+	if player.skill_fx.steady_hit(self):
+		_halve()
+	else:
 		lose_combo()
+
+
+## Steady Hands took the hit: half the count (rounded up) and half of what the multiplier climbed by are left, and no more
+## time than that count's timer. The swing under way keeps what it would add; the score and the Flawless count stay.
+func _halve() -> void:
+	combo = (combo + 1) / 2
+	var coming := 0 if _counted else _streak_add
+	streak = (streak - coming + 1) / 2 + coming
+	_quality *= 0.5
+	_milestones = combo / _milestone_every()
+	_step_mile = (combo + _links) / _milestone_every() > _milestones
+	time_left = minf(time_left, timer_full())
+	_alive_n = combo                                 # (a lower count, but not a lost combo: _watch_alive)
+	_tick_streak = mini(_tick_streak, streak)        # (the ticks go on climbing)
+	player.get_tree().call_group("HUD", "combo_halved", combo, _climb())
 
 
 ## The combo for the next floor (Game.next_floor), and taking it up there with a full timer.
