@@ -3,16 +3,23 @@ extends Node3D
 ## Between fights a soft wind blows from you along the shortest way to the nearest enemies (Drayton, Dec 29 2026: "subtle wind showing
 ## the shortest way to the closest enemies"). notes/world-movement.md.
 
-const EVERY := 2.3             # s from one gust to the next
-const CALM := 0.8              # s after a fight before the first
-const SPEED := 11.0            # m/s, well past a run (6.2)
+# s from one gust to the next, and how strong it is: it says more when you need it (Drayton, Dec 29 2026: "it sometimes takes a second
+# to pick up before i start moving towards the next room")
+const FIRST := [0.12, 0.62]    # the first comes off the fight's last kill...
+const SECOND := [1.0, 0.5]
+const LOST := [1.5, 0.45]      # ...you stand still or go another way
+const WITH := [2.8, 0.3]       # ...you are going its way
+const HURRY := [1.2, 0.55]     # ...the combo is about to run out (HURRY_AT s) and you aren't
+const HURRY_AT := 4.0
+const TURN := 0.6              # the way turns by more than this (cosine): a gust at once, no sooner than TURN_GAP s after the last
+const TURN_GAP := 0.7
+const SPEED := 13.0            # m/s, twice a run (6.2)
 const REACH := 17.0            # m of the way a gust shows
-const NEAR := 9.0              # m: enemies closer than this need no wind
+const NEAR := 9.0              # m: enemies closer than this, with no wall between, need no wind
 const FIGHT := 26.0            # m: an enemy that is after you within this is a fight
 const STRANDS := 7
 const FLECKS := 9              # bits of dust or leaf carried along
 const TINTS := {"sandstone": Color(1.0, 0.9, 0.7), "grotto": Color(0.8, 1.0, 0.82), "amethyst": Color(0.88, 0.82, 1.0)}
-const STRENGTH := 0.42
 const SOUND := preload("res://audio/sfx/world/guide_wind.wav")
 const LOUD := -10.0            # dB at a gust's height: about as loud as the floor's own ambience
 const LULL := 0.4              # how much of it stays between gusts
@@ -20,7 +27,9 @@ const LULL := 0.4              # how much of it stays between gusts
 var dungeon: Node              # Dungeon
 var target: Node3D             # what it leads to, null while it is still
 var way := PackedVector3Array()
-var _t := CALM
+var _look_t := 0.0             # s until it looks for the way again
+var _quiet := 0.0              # s since the last gust, or since the fight ended
+var _count := 0                # gusts since the last fight
 var _gusts: Array = []         # [MeshInstance3D, m blown, m to blow]
 var _air: AudioStreamPlayer3D  # one breeze all along: gusts swell it and carry it past you, nothing restarts
 var _swell := 0.0
@@ -45,7 +54,7 @@ func _breathe(delta: float) -> void:
 	var want := 0.0
 	if on:
 		want = 1.0 if gone < SPEED * 0.9 else LULL
-	_swell = move_toward(_swell, want, delta * (1.3 if want > _swell else 0.55 if on else 0.9))
+	_swell = move_toward(_swell, want, delta * ((3.5 if _count == 1 else 1.6) if want > _swell else 0.55 if on else 0.9))
 	if _swell <= 0.001:
 		if _air.playing:
 			_air.stop()
@@ -66,19 +75,43 @@ func _process(delta: float) -> void:
 		if g[1] > g[2]:
 			g[0].queue_free()
 			_gusts.erase(g)
-	_t -= delta
-	if _t > 0.0:
-		return
-	_t = 0.4
+	_quiet += delta
 	var p: Player = dungeon.player
 	if not Game.guide_wind or p == null or not p.alive or _fighting(p):
 		target = null
-		_t = CALM
+		_quiet = 0.0
+		_count = 0
+		_look_t = 0.0
 		return
+	_look_t -= delta
+	if _look_t > 0.0 or _count == 0 and _quiet < FIRST[0]:
+		return
+	_look_t = 0.2
 	find(p.global_position)
-	if target != null:
-		_t = EVERY * randf_range(0.9, 1.15)
-		_blow(p)
+	if target == null:
+		return
+	var dir := _dir()
+	var need := _need(p, dir)
+	if _count == 0 or _quiet >= need[0] or _quiet >= TURN_GAP and dir.dot(_heading) < TURN:
+		_quiet = 0.0
+		_count += 1
+		_blow(p, need[1])
+
+
+## Which way it leads from where you stand.
+func _dir() -> Vector3:
+	var line := _even(way, 0.5, 3.0)
+	var d := line[line.size() - 1] - line[0]
+	d.y = 0.0
+	return d.normalized()
+
+
+func _need(p: Player, dir: Vector3) -> Array:
+	if _count < 2:
+		return FIRST if _count == 0 else SECOND
+	if Vector3(p.velocity.x, 0.0, p.velocity.z).dot(dir) > 2.5:
+		return WITH
+	return HURRY if p.melee.running() and p.melee.time_left < HURRY_AT else LOST
 
 
 func _fighting(p: Player) -> bool:
@@ -125,7 +158,7 @@ func find(from: Vector3) -> void:
 			best = l
 			target = f
 			way = path
-	if best < NEAR:
+	if best < NEAR and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.5, target.global_position + Vector3.UP, 1)).is_empty():
 		target = null
 
 
@@ -195,7 +228,7 @@ static func _even(path: PackedVector3Array, gap: float, far: float) -> PackedVec
 
 
 ## One gust. It starts upwind of you and passes through what you're looking at, so you see it turn whichever way you face.
-func _blow(p: Player) -> void:
+func _blow(p: Player, strength: float) -> void:
 	var feet := p.global_position
 	var floor_y: float = way[0].y if absf(way[0].y - feet.y) < 3.0 else feet.y - 1.0
 	var line := _even(way, 0.5, REACH)
@@ -229,7 +262,7 @@ func _blow(p: Player) -> void:
 		var sway := randf_range(0.1, 0.28)
 		var turn := randf_range(0.5, 0.9)
 		var ph := randf() * TAU
-		var late := randf_range(0.0, 5.0)
+		var late := randf_range(0.0, 5.0 if _count > 1 else 2.0)
 		var long := randf_range(0.25, 0.4) if fleck else randf_range(3.5, 6.0)
 		var wide := randf_range(0.35, 0.6) if fleck else randf_range(0.2, 0.42)
 		var a := randf_range(0.7, 1.0) if fleck else randf_range(0.5, 1.0)
@@ -254,7 +287,7 @@ func _blow(p: Player) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader
 	mat.set_shader_parameter("tint", TINTS.get(String(dungeon.ruin.biome), Color(0.95, 0.95, 1.0)))
-	mat.set_shader_parameter("strength", STRENGTH)
+	mat.set_shader_parameter("strength", strength)
 	m.material_override = mat
 	add_child(m)
 	_gusts.append([m, 0.0, line.size() * 0.35 + longest])
