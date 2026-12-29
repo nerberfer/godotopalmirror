@@ -53,6 +53,7 @@ func _physics_process(_delta: float) -> bool:
 	if game == null:
 		return false
 	if _f == 3:
+		game.kill_blows = false        # (finishers; killing blows: kill_blows_test.gd)
 		game.start_sandbox()
 		return false
 	if _f < 60:

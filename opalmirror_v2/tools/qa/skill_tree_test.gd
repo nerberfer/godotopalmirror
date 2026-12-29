@@ -38,6 +38,7 @@ func _physics_process(_delta: float) -> bool:
 
 
 func _run() -> void:
+	game.kill_blows = false                          # (finishers, as before: killing blows have kill_blows_test.gd)
 	Atk = load("res://scripts/Components/attack.gd")
 	ES = load("res://scripts/Enemies/enemy_status.gd")
 	var part := OS.get_environment("QA_PART")

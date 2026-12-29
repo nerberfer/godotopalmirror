@@ -2146,7 +2146,7 @@ func _on_blocked(enemy: Enemy, raw: float, perfect: bool, shot: bool) -> void:
 	_shake = maxf(_shake, 0.25)
 	Sfx.play("perfect_block" if perfect else "block")
 	_bastion_t = 0.0
-	if not blocking and Game.perk("aegis_strike"):
+	if not blocking and Game.perk("aegis_strike") and not Game.kill_blows:
 		skill_fx.aegis = true
 	if perfect:
 		if Game.perk("second_wind"):

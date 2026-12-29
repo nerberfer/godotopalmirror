@@ -24,6 +24,7 @@ func _physics_process(_delta: float) -> bool:
 	if game == null:
 		return false
 	if _f == 3:
+		game.kill_blows = false        # (finishers; killing blows: kill_blows_test.gd)
 		game.start_sandbox()
 		return false
 	if _f < 60:
@@ -85,17 +86,17 @@ func _stacking(items, game) -> void:
 	var eq: Dictionary = game.equipped.duplicate()
 	var head: Dictionary = eq.head.duplicate(true)
 	var haft: Dictionary = eq.haft.duplicate(true)
-	head.affixes = [{"id": "c_finisher", "v": 30.0}]
-	haft.affixes = [{"id": "c_finisher", "v": 30.0}]
+	head.affixes = [{"id": "c_finisher", "v": 60.0}]
+	haft.affixes = [{"id": "c_finisher", "v": 60.0}]
 	head.ilvl = 1
 	haft.ilvl = 1
 	eq.head = head
 	eq.haft = haft
 	var s: Dictionary = items.compute_stats(eq, game.boons)
-	_check("two +30% Finisher affixes add to +60%", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 60.0), str(s.combo))
-	eq.armor = {"kind": "armor", "type": "leather", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_finisher", "v": 30.0}]}
+	_check("two 60% Finisher affixes add to 120%", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 120.0), str(s.combo))
+	eq.armor = {"kind": "armor", "type": "leather", "rarity": 1, "ilvl": 1, "affixes": [{"id": "c_finisher", "v": 60.0}]}
 	s = items.compute_stats(eq, game.boons)
-	_check("a third one is capped at twice the top roll", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 60.0), str(s.combo))
+	_check("a third one is capped at twice the top roll", is_equal_approx(float(s.combo.get("c_finisher", 0.0)), 120.0), str(s.combo))
 
 
 func _effects(items, game, m) -> void:
@@ -107,8 +108,8 @@ func _effects(items, game, m) -> void:
 	m._quality = 0.0
 	m._milestones = 2
 	var base_enc: float = m._climb()
-	game.stats.combo = {"c_finisher": 20.0, "c_beat": 10.0, "c_dash": 30.0, "c_flawless": 1.0, "c_counter": 20.0,
-		"c_shield": 10.0, "c_variety": 5.0, "c_dodge": 0.05, "c_prime": 0.2, "c_link": 0.15, "c_encore": 4.0}
+	game.stats.combo = {"c_finisher": 40.0, "c_beat": 10.0, "c_dash": 30.0, "c_flawless": 1.0, "c_counter": 20.0,
+		"c_shield": 10.0, "c_variety": 5.0 / 6.0, "c_dodge": 0.05, "c_prime": 0.2, "c_link": 0.15, "c_encore": 4.0}
 	m._perfect = true
 	m._finisher = true
 	m._ctx = "dash"

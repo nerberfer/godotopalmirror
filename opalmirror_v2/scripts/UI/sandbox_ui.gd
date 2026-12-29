@@ -696,6 +696,20 @@ func _build_player() -> void:
 		fl.add_child(b)
 		ways.append(b)
 
+	# what the big moment is (KillBlows): to compare. Gear and skill texts only describe killing blows
+	var big := _row(r, "Big moment")
+	var bigs: Array[Button] = []
+	for opt in [["Killing blows", true], ["Finishers", false]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(Game.kill_blows == opt[1])
+		b.pressed.connect(func():
+			Game.kill_blows = opt[1]
+			for c in bigs:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Big moment[/b]\nKilling blows: a weapon hit that kills sets off gear and skills, never on bosses. All timed hits deal a bit more.\nFinishers: as it was, on the last swing of a loop. Texts still describe killing blows."))
+		big.add_child(b)
+		bigs.append(b)
+
 	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
 	var music := _row(r, "Music")
 	var chips: Array[Button] = []

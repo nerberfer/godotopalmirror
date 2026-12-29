@@ -1585,11 +1585,17 @@ func _drop_loot() -> void:
 	# weapon parts: elites always drop one (better odds), others sometimes
 	var part_chance := 0.0 if is_minion else (1.0 if not elite_traits.is_empty() else 0.12 * share)
 	if randf() < part_chance:
-		var luck := 0.6 if not elite_traits.is_empty() else 0.0
-		var d = PART_DROP_SCENE.instantiate()
-		d.item = ItemDB.roll_part(Game.floor_num, luck)
-		level.add_child(d)
-		d.global_position = floor_point() + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5))
+		drop_part(0.6 if not elite_traits.is_empty() else 0.0)
+
+
+## Drops a piece of gear where it stands (also Lucky Seven, KillBlows).
+func drop_part(luck: float = 0.0) -> void:
+	if not Game.practice.is_empty():
+		return
+	var d = PART_DROP_SCENE.instantiate()
+	d.item = ItemDB.roll_part(Game.floor_num, luck)
+	get_parent().add_child(d)
+	d.global_position = floor_point() + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5))
 
 func _spawn_puff() -> void:
 	if model:

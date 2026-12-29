@@ -1062,6 +1062,14 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 	_combo_pop_tw.tween_property(_combo_pop, "offset_top", 2.0, 0.85)
 
 
+## The hit just shown was worth more than it said (a killing blow with another move: KillBlows).
+func combo_more(count: int) -> void:
+	if _combo_list == null:
+		return
+	_combo_pop.text = _combo_pop.text.replace("Combo x%d" % _str_hits, "Combo x%d" % count)
+	_str_hits = count
+
+
 ## The combo reached a milestone: "5 combo!" pops beside the reticle like the hit text (just above it, a size
 ## bigger, in pink) with a chime and a burst out of the crosshair, and joins the list. `nth`: how many this combo has reached.
 const C_MILE := Color(1.0, 0.7, 0.86)

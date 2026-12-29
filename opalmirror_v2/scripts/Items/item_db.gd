@@ -374,14 +374,14 @@ const WEAR_PARTS := ["armor", "boots"]
 const GEM_PARTS := ["gem"]
 # (c_encore, c_circle and c_encore_mend keep the ids of the Encore and Full Circle they came from, for saved runs)
 const COMBO_AFFIXES := {
-	"c_finisher": {"text": "Finishers +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_finisher": {"text": "Killing blows also hit the nearest enemy within 3 m for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_beat": {"text": "Timed hits +%d%% damage", "min": 6.0, "max": 14.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_dash": {"text": "Dash strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
 	"c_jump": {"text": "Jump strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
 	"c_slide": {"text": "Slide strikes +%d%% damage", "min": 15.0, "max": 30.0, "tier": 1, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide"},
 	"c_flawless": {"text": "Flawless hits +%d combo count", "min": 1.0, "max": 1.0, "tier": 1, "rarity": 2, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	"c_counter": {"text": "Counters +%d%% damage", "min": 15.0, "max": 30.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
-	"c_variety": {"text": "Finishers +%d%% damage per different special in the combo", "min": 4.0, "max": 8.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": ""},
+	"c_variety": {"text": "Killing blows with a different move than the last: +%d combo count", "min": 1.0, "max": 1.0, "tier": 3, "rarity": 2, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	"c_dodge": {"text": "Dodge timing window +%.2f s", "min": 0.03, "max": 0.08, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_prime": {"text": "Movement strikes stay ready +%.1f s", "min": 0.1, "max": 0.3, "tier": 3, "rarity": 1, "slots": WEAR_PARTS, "move": ""},
 	"c_encore": {"text": "Each combo milestone: +%d%% damage until the combo ends", "min": 5.0, "max": 9.0, "tier": 5, "rarity": 3, "slots": WEAPON_PARTS, "move": "milestone"},
@@ -396,7 +396,7 @@ const COMBO_AFFIXES := {
 	"c_weave": {"text": "Spell damage +%d%% during a weapon combo", "min": 10.0, "max": 20.0, "tier": 1, "rarity": 1, "slots": ["staff"], "move": ""},
 	# gem triggers (Drayton, Dec 14 2026): the only affixes gems roll, and they roll only on gems.
 	# A gem keeps its own on-hit effect; these fire on combo events. Never poise or holds.
-	"c_ignite": {"text": "Finishers burn for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
+	"c_ignite": {"text": "Killing blows burn enemies within 3 m for %d%%", "min": 30.0, "max": 60.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_shock": {"text": "Flawless hits also shock enemies within 3 m for %d%%", "min": 25.0, "max": 50.0, "tier": 1, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_weak": {"text": "Crits on exposed enemies +%d%% damage", "min": 30.0, "max": 60.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
 	"c_mend": {"text": "Counters heal %d", "min": 3.0, "max": 6.0, "tier": 3, "rarity": 1, "slots": GEM_PARTS, "move": ""},
@@ -404,7 +404,7 @@ const COMBO_AFFIXES := {
 	"c_encore_mend": {"text": "Combo milestones heal %d", "min": 3.0, "max": 6.0, "tier": 5, "rarity": 1, "slots": GEM_PARTS, "move": "milestone"},
 	# infusions (synergy plan step 2): status sources on weapon parts, so a second element can run
 	# beside the gem's. Burn is % of the hit; poison stacks use STATUS_BASE.poison x the part's power.
-	"c_fin_ignite": {"text": "Finishers burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_fin_ignite": {"text": "Killing blows leave fire for 3 s that burns for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_dash_ignite": {"text": "Dash strikes burn for %d%%", "min": 25.0, "max": 45.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash"},
 	"c_beat_poison": {"text": "Timed hits poison x%d", "min": 1.0, "max": 1.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
 	"c_slide_poison": {"text": "Slide strikes poison x%d", "min": 3.0, "max": 3.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
@@ -413,11 +413,11 @@ const COMBO_AFFIXES := {
 	"c_dash_charge": {"text": "Dash strikes shock for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "dash", "flat": true},
 	"c_jump_charge": {"text": "Jump strikes shock for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump", "flat": true},
 	# Exposed and Siphon sources (Drayton, Dec 16 2026: like the other themes, only gems and these apply them)
-	"c_fin_expose": {"text": "Finishers expose for %.1f s", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
+	"c_fin_expose": {"text": "Killing blows expose the nearest enemy within 6 m for %.1f s", "min": 1.5, "max": 2.5, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter_expose": {"text": "Counters expose for %.1f s", "min": 1.5, "max": 2.5, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_jump_expose": {"text": "Jump strikes expose for %.1f s", "min": 1.0, "max": 2.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "jump"},
 	"c_slide_siphon": {"text": "Slide strikes siphon for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "slide", "flat": true},
-	"c_fin_siphon": {"text": "Finishers siphon for %d s", "min": 4.0, "max": 4.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
+	"c_fin_siphon": {"text": "Killing blows fill your blood shield by %d%% of max health", "min": 5.0, "max": 10.0, "tier": 2, "rarity": 1, "slots": WEAPON_PARTS, "move": ""},
 	"c_counter_siphon": {"text": "Dodge counters siphon for %d s", "min": 4.0, "max": 4.0, "tier": 3, "rarity": 1, "slots": WEAPON_PARTS, "move": "", "flat": true},
 }
 
@@ -429,7 +429,7 @@ const COMBO_AFFIXES := {
 const LEGENDARY_PROPS := {
 	# Burn
 	"furnace_heart": {"name": "Furnace Heart", "kind": "head", "theme": "burn",
-		"text": "Finishers on a burning enemy spread its remaining burn to all within 3 m"},
+		"text": "Killing blows on a burning enemy spread its remaining burn to all within 3 m"},
 	"ember_wake": {"name": "Ember Wake", "kind": "haft", "theme": "burn",
 		"text": "Dash strikes leave a line of fire for 3 s"},
 	"cinder_step": {"name": "Cinder Step", "kind": "boots", "theme": "burn",
@@ -438,7 +438,7 @@ const LEGENDARY_PROPS := {
 		"text": "Burns add up, to at most 3x the strongest"},
 	# Poison
 	"thousand_cuts": {"name": "Thousand Cuts", "kind": "head", "theme": "poison",
-		"text": "Timed plain attacks add 1 more poison stack; finishers tick every stack at once"},
+		"text": "Timed plain attacks add 1 more poison stack; killing blows on a poisoned enemy deal 3 s of poison to all other poisoned enemies"},
 	"vipers_fall": {"name": "Viper's Fall", "kind": "haft", "theme": "poison",
 		"text": "Jump strikes add poison stacks: half your combo count (at least 1)"},
 	"toxic_wake": {"name": "Toxic Wake", "kind": "boots", "theme": "poison",
@@ -447,7 +447,7 @@ const LEGENDARY_PROPS := {
 		"text": "On death, poison stacks jump to the nearest enemy within 6 m"},
 	# Chill
 	"shatterpoint": {"name": "Shatterpoint", "kind": "head", "theme": "chill",
-		"text": "Finishers always crit chilled enemies and throw shards: 30% of the hit and chill within 3 m"},
+		"text": "Killing blows on a chilled enemy throw shards: 50% of the hit and chill within 3 m"},
 	"glacial_run": {"name": "Glacial Run", "kind": "haft", "theme": "chill",
 		"text": "Slide strikes leave a 3 m strip of chilling ice for 4 s"},
 	"cold_snap": {"name": "Cold Snap", "kind": "armor", "theme": "chill",
@@ -532,7 +532,7 @@ const AFFIX_THEMES := {
 	"c_ignite": ["burn", "source"], "c_shock": ["charge", "source"], "c_chill": ["chill", "source"],
 	"c_weak": ["crit", "boost"],
 	"c_fin_expose": ["crit", "source"], "c_counter_expose": ["crit", "source"], "c_jump_expose": ["crit", "source"],
-	"c_slide_siphon": ["blood", "source"], "c_fin_siphon": ["blood", "source"], "c_counter_siphon": ["blood", "source"],
+	"c_slide_siphon": ["blood", "source"], "c_fin_siphon": ["blood", "boost"], "c_counter_siphon": ["blood", "source"],
 	"expose_time": ["crit", "boost"], "expose_pct": ["crit", "boost"], "siphon_pct": ["blood", "boost"], "blood_cap": ["blood", "boost"],
 	"c_fin_ignite": ["burn", "source"], "c_dash_ignite": ["burn", "source"], "c_beat_poison": ["poison", "source"],
 	"c_slide_poison": ["poison", "source"], "c_slide_chill": ["chill", "source"], "c_counter_chill": ["chill", "source"],
