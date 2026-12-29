@@ -2255,6 +2255,9 @@ func _ready_ruin() -> void:
 	# (_walks_out asks the map below, so async iterations are off, in project.godot: with them on the forced update came back with an
 	# empty map. Turning them off here instead left the map empty for good in one start of six, and no enemy could find its way)
 	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
+	var wind := GuideWind.new()
+	wind.dungeon = self
+	add_child(wind)
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:

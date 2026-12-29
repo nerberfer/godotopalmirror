@@ -682,6 +682,20 @@ func _build_player() -> void:
 		en.add_child(b)
 		moods.append(b)
 
+	# the wind that leads to the nearest enemies between fights (GuideWind)
+	var air := _row(r, "Wind")
+	var airs: Array[Button] = []
+	for opt in [["On", true], ["Off", false]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(Game.guide_wind == opt[1])
+		b.pressed.connect(func():
+			Game.guide_wind = opt[1]
+			for c in airs:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Wind[/b]\nBetween fights a soft wind blows the shortest way to the nearest enemies."))
+		air.add_child(b)
+		airs.append(b)
+
 	# what a Flawless hit takes (MeleeCombo._judge): to compare
 	var fl := _row(r, "Flawless")
 	var ways: Array[Button] = []
