@@ -128,6 +128,9 @@ func _take_apart() -> void:
 			_shards.append([mi, mi.position.normalized()])
 			continue
 		for t: MeshInstance3D in [mi] + mi.find_children("*", "MeshInstance3D", true, false):
+			if t.mesh is ArrayMesh and (t.mesh as ArrayMesh).surface_get_format(0) & (0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE):
+				t.visible = false        # its outline, a hull whose own normals sit in a custom array: it can't open out this way
+				continue
 			var mats := []
 			for s in t.mesh.get_surface_count():
 				mats.append(t.get_active_material(s))
@@ -158,9 +161,7 @@ static func _opening(mesh: Mesh) -> ArrayMesh:
 		shape[Mesh.ARRAY_VERTEX] = at
 		shape[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
 		shape[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
-		# (its outline's normals sit in a custom array, whose layout has to be told)
-		var kept: int = (mesh as ArrayMesh).surface_get_format(s) & (0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE) if mesh is ArrayMesh else 0
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [shape], {}, kept)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [shape])
 	out.custom_aabb = AABB(Vector3(-WIDEST, -1.0, -WIDEST), Vector3(WIDEST * 2.0, 2.0, WIDEST * 2.0))
 	_opened[mesh] = out
 	return out

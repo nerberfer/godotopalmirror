@@ -64,7 +64,7 @@ func _initialize() -> void:
 	# the arena: a boss floor's exit is always a fighting pit
 	var all_pit := true
 	for sd in [3, 11, 27, 40, 58, 91]:
-		var g := RuinGraph.new()
+		var g = load("res://scripts/World/Ruin/ruin_graph.gd").new()
 		g.boss_exit = true
 		g.generate(7 + sd % 3, sd)
 		if String(g.spaces[g.exit].kind) != "pit":
