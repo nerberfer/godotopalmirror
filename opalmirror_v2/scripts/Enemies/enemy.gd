@@ -545,7 +545,7 @@ func pick_ability(allowed: Array[String] = []) -> String:
 	if pick.alone and _claim_for < CLAIM_MAX and not floor_taken() and not _floor_free():
 		_claim = CLAIM                           # it wants you to itself: next, once the attacks under way are over
 		return ""
-	if not _group_clear(pick.windup):
+	if not _group_clear(pick.windup) or not _dodge_clear(pick):
 		return ""                                # someone else's attack lands about then: wait a moment
 	_claim = 0.0
 	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
@@ -573,7 +573,7 @@ func holds_floor() -> bool:
 func floor_taken() -> bool:
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
-		if e and e != self and e.holds_floor():
+		if e and e != self and not e._paused() and e.holds_floor():
 			return true
 	return false
 
@@ -582,12 +582,18 @@ func floor_taken() -> bool:
 func _floor_free() -> bool:
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
-		if e and e != self and not e.is_dead and e.state_machine.current_state is EnemyAbility and e.state_machine.current_state.name != "Grounded":
+		if e and e != self and not e.is_dead and not e._paused() and e.state_machine.current_state is EnemyAbility and e.state_machine.current_state.name != "Grounded":
 			return false
 	for n in get_tree().get_nodes_in_group("EnemyShot"):
 		if n.has_method("eta") and float(n.eta(player)) < 3.0:
 			return false
 	return true
+
+
+## The floor stops enemies far from you (Dungeon). One you left in the middle of an attack isn't about to land it: it used to
+## keep every other enemy from attacking until you came back (Dec 29 2026).
+func _paused() -> bool:
+	return process_mode == Node.PROCESS_MODE_DISABLED
 
 
 ## Groups take turns (Drayton, Dec 2026): attacks from different enemies land at least
@@ -598,13 +604,43 @@ func _group_clear(land: float) -> bool:
 		return false
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
-		if e == null or e == self or e.is_dead or e.strike_in > 50.0:
+		if e == null or e == self or e.is_dead or e.strike_in > 50.0 or e._paused():
 			continue
 		if takes_turns and e.scene_file_path == scene_file_path:
 			return false                         # a pack-mate is already coming
 		if absf(e.strike_in - land) < EnemyAbility.GROUP_GAP:
 			return false
 	return true
+
+
+## Two enemies never ask for a jump and then a slide, or the other way round, faster than you can do both (Drayton, Dec 29
+## 2026, with the pairings): you must land before you can slide, and get up before you can jump.
+func _dodge_clear(ab: EnemyAbility) -> bool:
+	var mine := ab.only_move()
+	if mine == "":
+		return true
+	var land := ab.lands_in()
+	var company := false
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e == null or e == self or e.is_dead or e._paused():
+			continue
+		company = true
+		var its := e.state_machine.current_state as EnemyAbility
+		if its and (e.winding > 0.0 or e.strike_in < 50.0) and not _apart(mine, land, its.only_move(), e.winding + its.lands_in() - its.windup if e.winding > 0.0 else e.strike_in):
+			return false
+	if company:                                  # (one that fights alone times its own shots)
+		for n in get_tree().get_nodes_in_group("EnemyShot"):
+			var by = n.get("dodged_by")
+			if by is Array and n.has_method("eta") and not _apart(mine, land, EnemyAbility.the_move(by), n.eta(player)):
+				return false
+	return true
+
+
+func _apart(mine: String, land: float, other: String, other_land: float) -> bool:
+	if other == "" or other == mine or other_land > 50.0:
+		return true
+	return land - other_land >= EnemyAbility.SWITCH_GAP[other] if land >= other_land else other_land - land >= EnemyAbility.SWITCH_GAP[mine]
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
@@ -1383,11 +1419,20 @@ func on_death() -> void:
 		tw.parallel().tween_property(_shadow, "scale", Vector3.ZERO, 0.3)
 	tw.tween_callback(queue_free)
 
+## A floor with more enemies than its loot was set for has each of them drop less (Dungeon.loot_share).
+func _loot_share() -> float:
+	var d := get_tree().get_first_node_in_group("Dungeon")
+	return float(d.loot_share) if d and "loot_share" in d else 1.0
+
+
 func _drop_loot() -> void:
 	if not Game.practice.is_empty():
 		return
 	var level := get_parent()
-	var n := randi_range(shard_drop.x, shard_drop.y)
+	var share := _loot_share()
+	var n := 0
+	for i in randi_range(shard_drop.x, shard_drop.y):
+		n += 1 if n == 0 or randf() < share else 0
 	for i in n:
 		var s: Node3D = SHARD_SCENE.instantiate()
 		level.add_child(s)
@@ -1396,18 +1441,18 @@ func _drop_loot() -> void:
 	var nc := 0
 	if not elite_traits.is_empty():
 		nc = randi_range(3, 5)
-	elif not is_minion and randf() < 0.4:
+	elif not is_minion and randf() < 0.4 * share:
 		nc = randi_range(1, 2)
 	for i in nc:
 		var cn: Node3D = COIN_SCENE.instantiate()
 		level.add_child(cn)
 		cn.global_position = floor_point() + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
-	if randf() < potion_chance * POTION_DROP_MULT:
+	if randf() < potion_chance * POTION_DROP_MULT * share:
 		var p: Node3D = POTION_SCENE.instantiate()
 		level.add_child(p)
 		p.global_position = floor_point() + Vector3(0, 0.4, 0)
 	# weapon parts: elites always drop one (better odds), others sometimes
-	var part_chance := 0.0 if is_minion else (1.0 if not elite_traits.is_empty() else 0.12)
+	var part_chance := 0.0 if is_minion else (1.0 if not elite_traits.is_empty() else 0.12 * share)
 	if randf() < part_chance:
 		var luck := 0.6 if not elite_traits.is_empty() else 0.0
 		var d = PART_DROP_SCENE.instantiate()

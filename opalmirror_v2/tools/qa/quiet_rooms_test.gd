@@ -2,7 +2,7 @@ extends SceneTree
 ## Quiet rooms, surprises and crystal trails on seeded floors (notes/world-movement.md, "Quiet rooms"):
 ##   floors  at most one room with no enemies or chest, never next to the start; crystals only in trails
 ##   play    on floors that have one: you walk into a buried pack's room and it bursts out round you; a dozing Sentry
-##           leaves you alone until you come near, or are lingering, or strike it, then attacks; a trapped chest springs its ambush once
+##           leaves you alone until you come near, or are lingering, or strike it, then attacks; a second wave comes once the first is half dead; a trapped chest springs its ambush once
 ##           you've taken something. The floor's count stays right and nothing attacks sooner than it should.
 ## Env: QA_FLOORS="1,2,3,4"  QA_SEEDS=6  QA_FROM=0  QA_PLAY=0 (floors only). Exits 1 on any problem.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/quiet_rooms_test.gd
@@ -12,7 +12,7 @@ var _cur: Array = []
 var _inst: Node = null
 var _d: Node = null
 var _bad := 0
-var _n := {"rooms": 0, "quiet": 0, "enemies": 0, "crystals": 0, "trails": 0, "buried": 0, "dozing": 0, "chest": 0, "floors": 0}
+var _n := {"rooms": 0, "quiet": 0, "enemies": 0, "crystals": 0, "trails": 0, "buried": 0, "wave": 0, "dozing": 0, "chest": 0, "floors": 0}
 var _busy := false
 
 
@@ -83,10 +83,10 @@ func _count() -> void:
 			full[r] = true
 		elif n.is_in_group("Surprise"):
 			_n[n.kind] += 1
-			if n.kind == "buried":
+			if n.kind in ["buried", "wave"]:
 				_n.enemies += n.enemies.size()
 				full[n.room] = true
-			if n.kind != "dozing" and n.enemies.size() < 2:
+			if n.kind == "chest" and n.enemies.size() < 2 or n.kind != "dozing" and n.enemies.is_empty():
 				_problem("only %d enemies to burst out (%s, %s)" % [n.enemies.size(), n.kind, _d.ruin.spaces[n.room].kind])
 		elif file == "chest.gd":                           # (the limit holds without a merchant or workbench)
 			full[r] = true
@@ -132,7 +132,8 @@ func _play(s: Node) -> void:
 	if s.kind == "dozing":
 		var e = s.sleeper
 		if not e.asleep:
-			_problem("the Sentry isn't dozing")
+			if get_nodes_in_group("Surprise").filter(func(o) -> bool: return o.kind == "dozing" and o.room == s.room).size() < 2:      # (two in one room: you woke this one with the other)
+				_problem("the Sentry isn't dozing")
 			return
 		await _frames(60)
 		if not e.asleep or e.strike_in < 50.0:
@@ -173,6 +174,12 @@ func _play(s: Node) -> void:
 		s.chest.take(s.chest.options.size() - 2)           # (the XP)
 	else:
 		_stand(at)
+		if s.kind == "wave":                               # the first of them half dead
+			await _frames(30)
+			if s.sprung:
+				_problem("the second wave came at once")
+			for e in s.others:
+				e.health_component.health *= 0.4
 	var due: int = s.enemies.size()
 	var t := 0
 	while t < 200 and (not s.sprung or get_nodes_in_group("Enemy").size() < here.size() + due):
@@ -206,5 +213,5 @@ func _play(s: Node) -> void:
 		if is_instance_valid(e) and not e.is_dead:
 			e.on_death()
 	await _frames(5)
-	if _d._enemies_alive != was - (due if s.kind == "buried" else 0):
-		_problem("%d left once they're dead, not %d" % [_d._enemies_alive, was - (due if s.kind == "buried" else 0)])
+	if _d._enemies_alive != was - (due if s.kind != "chest" else 0):
+		_problem("%d left once they're dead, not %d" % [_d._enemies_alive, was - (due if s.kind != "chest" else 0)])

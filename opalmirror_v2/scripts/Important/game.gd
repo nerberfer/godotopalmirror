@@ -263,6 +263,27 @@ func boss_met(boss: String) -> void:
 	_save_progress()
 
 
+## The fights a run deals (fight_deck.gd). "fights" in the save: biome -> the last cards dealt there, oldest first, so that the
+## next run deals others.
+const FIGHTS_KEPT := 40
+var fights_run: Array = []
+var _fights_dev := {}                # developer runs keep theirs out of the save
+
+func _fights() -> Dictionary:
+	return _fights_dev if dev_run or sandbox else progress.get_or_add("fights", {})
+
+
+func fights_seen(biome: String) -> Array:
+	return _fights().get(biome, [])
+
+
+func fights_dealt(biome: String, ids: Array) -> void:
+	var all: Array = fights_seen(biome) + ids
+	_fights()[biome] = all.slice(-FIGHTS_KEPT)
+	if not dev_run and not sandbox:
+		_save_progress()
+
+
 ## A floor boss died: kept at once, whatever happens to the run after it.
 func boss_beaten(boss: String) -> void:
 	bosses.append(boss)
@@ -355,6 +376,7 @@ func new_run() -> void:
 	boss_fight = {}
 	practice = {}
 	floor_hurt = false
+	fights_run = []
 	last_theme = -1
 	xp = 0
 	_xp_frac = 0.0

@@ -39,6 +39,9 @@ const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you
 const WIND_HEAVY := 1.75         # 1.5 mace beats: big hits and breakers (2.0 until the weapons sped up, Dec 24 2026)
 const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
 const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
+## s from an attack only a jump clears to another enemy's that only a slide does, and the other way round (first measured for
+## the Spore Puffer boss's throws).
+const SWITCH_GAP := {"jump": 1.05, "slide": 0.8}
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 
@@ -86,6 +89,20 @@ func evade(dist: float, hit_dist: float) -> bool:
 
 func usable(dist: float, sees: bool) -> bool:
 	return _cd <= 0.0 and dist >= min_range and dist <= max_range and (sees or not needs_sight)
+
+## "jump" or "slide" if that is the only move that clears it, else "".
+func only_move() -> String:
+	return the_move(dodged_by)
+
+
+static func the_move(moves: Array) -> String:
+	return String(moves[0]) if moves.size() == 1 and moves[0] in SWITCH_GAP else ""
+
+
+## s from its start until it reaches you, if it started now. An attack that travels adds its flight.
+func lands_in() -> float:
+	return windup
+
 
 ## Call when the attack is over.
 func finish() -> void:

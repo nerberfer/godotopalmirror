@@ -108,7 +108,7 @@ Sandstone has rooms of its own since Dec 22 2026 (`RuinGraph.BIOME_ROOMS`, `ruin
 - A quiet room is quiet on purpose: loot, the merchant, a view of where you're going. An empty fight room is a bug.
 - Movement side rooms are optional, off the main route, visible from it, and pay out a chest. They rejoin the route or have a quick way out.
 - Neighbouring rooms differ in at least two of: size, height, light, job.
-- Don't set enemy groupings here. Drayton looked at designed squads on Dec 21 2026 and kept the current system.
+- Don't set enemy groupings here. Floors 1 and 2 deal theirs from a deck since Dec 29 2026 ("Pairings" in `notes/enemy-design.md`); a new Sandstone room says there whether enemies can burst out of its floor (`SURPRISE_ROOMS`, `WAVE_ROOMS` in `dungeon.gd`).
 
 ## Finding your way
 

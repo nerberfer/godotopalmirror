@@ -36,6 +36,8 @@ var shooter: Enemy:
 		return _source if is_instance_valid(_source) else null
 var _source: Enemy
 var _moves: Array[String]
+var dodged_by: Array:
+	get: return _moves
 var _radius := START
 var _forward := Vector3.FORWARD
 var _limits := PackedFloat32Array()

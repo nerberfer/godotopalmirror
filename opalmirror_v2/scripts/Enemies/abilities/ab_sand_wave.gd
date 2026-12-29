@@ -64,6 +64,9 @@ func process(delta: float):
 	if _left <= -(WAVE_GAP * (waves - 1) + RECOVER):
 		finish()
 
+func lands_in() -> float:
+	return windup + maxf(enemy.distance_to_player() - slam_reach, 0.0) / SandWave.SPEED
+
 func physics_process(_delta: float):
 	enemy.stop()
 

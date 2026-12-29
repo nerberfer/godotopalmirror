@@ -42,6 +42,9 @@ func process(delta: float):
 	elif _left <= -0.35:
 		finish()
 
+func lands_in() -> float:
+	return windup + enemy.distance_to_player() / ARC.SPEED
+
 func physics_process(_delta: float):
 	enemy.stop()
 	if _fired and is_instance_valid(_arc) and enemy.player_alive():

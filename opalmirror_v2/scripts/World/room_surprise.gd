@@ -2,6 +2,7 @@ class_name RoomSurprise
 extends Node3D
 ## A room that isn't as empty as it looks (Drayton, Dec 23 2026; notes/world-movement.md, "Quiet rooms"). Dungeon makes one for:
 ##   buried  enemies under the floor that burst out round you once you are partway into the room
+##   wave    the same, but once the others in the room (`others`) are down to half their health
 ##   dozing  a Sentry standing there like a dead ruin, its eyes shut, that wakes as you come near or strike it
 ##   chest   a chest that springs enemies on you once you have taken something from it
 ## Buried enemies don't exist until they burst out (nothing can hit, lock on to or map them), but the floor bar counts
@@ -12,6 +13,7 @@ const IN := 4.5                  # m past every doorway that counts as partway i
 const NEAR := 7.5                # a dozing Sentry wakes this close...
 const LINGER := 3.0              # ... or after this long in its room
 const RING := Vector2(4.0, 8.5)  # m from you that they come up
+const WAVE_AT := 0.5             # share of the others' health left when the second wave comes
 const FIRST_ATTACK := 1.3        # s before the first of them may start an attack, and between each
 const STAGGER := 0.5
 
@@ -20,6 +22,7 @@ var room := -1
 var kind := "buried"
 var enemies: Array = []          # [[enemy kind, where on the floor]]
 var sleeper: Node3D = null       # dozing: the Sentry
+var others: Array = []           # wave: who is fighting already; buried: Sentries dozing over them, which wake with them
 var chest: Node3D = null
 var dust := Color(0.78, 0.67, 0.5)
 var sprung := false
@@ -40,8 +43,26 @@ func _physics_process(delta: float) -> void:
 		if _in_t > LINGER or (sleeper.distance_to_player() < NEAR and sleeper.can_see_player()):      # (from the hallway too)
 			sprung = true
 			sleeper.wake()
-	elif kind == "buried" and _inside(p.global_position, 0.0 if dungeon.only_hidden_left() else IN):
+	elif kind == "buried" and (_inside(p.global_position, 0.0 if dungeon.only_hidden_left() else IN) or _woken()):
 		spring()
+	elif kind == "wave" and _worn():
+		spring()
+
+
+## You struck a Sentry dozing over them.
+func _woken() -> bool:
+	return others.any(func(e) -> bool: return not is_instance_valid(e) or e.is_dead or not e.asleep)
+
+
+## The others have lost half their health between them.
+func _worn() -> bool:
+	var has := 0.0
+	var full := 0.0
+	for e in others:
+		if is_instance_valid(e) and not e.is_dead:
+			has += e.health_component.health / e.health_component.MaxHealth
+		full += 1.0
+	return has <= full * WAVE_AT
 
 
 ## In the room and at least `gap` m from each of its doorways (less in a small room).
@@ -76,6 +97,9 @@ func spring() -> void:
 		await get_tree().create_timer(WARN / 5.0, false, true).timeout
 		if not is_inside_tree():
 			return
+	for e in others:
+		if is_instance_valid(e) and not e.is_dead:
+			e.wake()
 	for i in enemies.size():
 		_burst(enemies[i][0], enemies[i][1], i)
 	if kind == "chest":
@@ -106,7 +130,7 @@ func _burst(what: String, at: Vector3, i: int) -> void:
 	e.global_position = at + Vector3.UP * 0.1
 	var to: Vector3 = dungeon.player.global_position - at
 	e.rotation.y = 0.0 if e.model else atan2(to.x, to.z)
-	if kind == "buried":
+	if kind != "chest":
 		dungeon.hidden -= 1
 		dungeon._enemies_alive -= 1              # (counted already: register_enemy counts it again)
 	else:

@@ -2,6 +2,7 @@ extends Node3D
 ## Main scene: builds a new random floor every time it loads, then wires up the
 ## player, HUD, enemies, loot and the exit.
 
+const FightDeck := preload("res://scripts/World/fight_deck.gd")
 const ENEMY_SCENES := {
 	"opalbuster": preload("res://scenes/enemies/opalbuster.tscn"),
 	"geodeback": preload("res://scenes/enemies/geodeback.tscn"),
@@ -2900,8 +2901,7 @@ const QUIET_MOST := 1
 const FILL_PAIR := 0.4           # how often a room filled past the floor's count gets two scarabs, not a lone enemy
 ## Rooms with open floor all round, where enemies can burst out of the ground.
 const SURPRISE_ROOMS := ["nave", "cavern", "rotunda", "great", "fallen_arches"]
-const BURIED_FIRST := 0.65       # how often it is scarabs, where a floor has a room for either
-const SECOND_SURPRISE := 0.5     # on the second Sandstone floor
+const WAVE_ROOMS := ["dune_bowl", "island", "chasm"]      # ... and these for a second wave: you are fighting there already
 const TRAP_CHANCE := 0.6         # how often the floor's chest is one that springs an ambush
 var hidden := 0                  # enemies still under the floor (RoomSurprise), in _enemies_alive but not in the tree
 var trap_room := -1              # the room of the chest with an ambush: no other fight in it
@@ -2922,6 +2922,9 @@ func only_hidden_left() -> bool:
 ## enemies it gets and the likelier they are elite. The count is the old floors' too, plus whatever it takes to leave no
 ## more than QUIET_MOST rooms empty: a scarab pack counts as three, so floor 1's went round only 4 of its 6 rooms.
 func _ruin_enemies() -> void:
+	if FightDeck.has(ruin.biome, Game.floor_num):
+		_deal_fights()
+		return
 	# the old floors' count, but never fewer than one more than the floor has rooms
 	var count: int = maxi(mini(3 + Game.floor_num * 2, 22), ruin.spaces.size() + 1)
 	var rooms: Array = range(ruin.spaces.size())
@@ -2986,13 +2989,9 @@ func _ruin_enemies() -> void:
 	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
 	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
 	_par_enemies = used
-	var asleep := _pick_surprises(groups, depth)
 	var placed := 0
 	for ri in rooms:
 		for g: Array in groups[ri]:
-			if ri in asleep and g[0] == "scarab":
-				_bury(ri, "scarab", int(g[1]))
-				continue
 			for _j in int(g[1]):
 				var e: Enemy = ENEMY_SCENES[g[0]].instantiate()
 				var spot := _enemy_spot(ri, g[0], e.flying, depth)
@@ -3004,15 +3003,127 @@ func _ruin_enemies() -> void:
 				entities.add_child(e)
 				e.global_position = spot + Vector3.UP * 0.05
 				register_enemy(e, true)
-				if ri in asleep:
-					e.doze()
-					var s := _surprise(ri, "dozing")
-					s.sleeper = e
-					continue
 				var late := float(depth.get(ri, 1)) / max_d
 				if (placed == 0 and late >= 0.5) or randf() < Game.elite_chance() * (0.5 + late):
 					e.make_elite(_roll_elite_traits())
 				placed += 1
+
+
+## Sandstone's fights are dealt as cards, a mix of enemies and how it starts (fight_deck.gd; Drayton, Dec 29 2026). There
+## are more enemies than before so that they can share rooms: their loot shrinks to match (loot_share).
+const DEALT_LOOT := 8.2          # enemies floors 1 and 2 held before this, which their loot was set for
+const DEALT_ELITES := 1.4        # floor 1 used to promise an elite in some rooms: this comes to as many
+const QUIET_CHANCE := 0.55       # how often one room is left empty (as often as before)
+var loot_share := 1.0            # Enemy._drop_loot
+
+func _deal_fights() -> void:
+	var depth := _room_depths()
+	var rooms: Array = range(ruin.spaces.size())
+	rooms.erase(ruin.start)
+	rooms.erase(trap_room)
+	if _boss != "":
+		rooms.erase(ruin.exit)                     # the boss's arena: it fights you alone
+		_spawn_boss()
+	rooms.shuffle()
+	var small := func(r: int) -> bool: return ruin.spaces[r].purpose == "passage"
+	if randf() < QUIET_CHANCE:                     # never next to the start; a chamber on a hallway if there is one
+		var can: Array = rooms.filter(func(r) -> bool: return int(depth.get(r, 1)) > 1)
+		can.sort_custom(func(a, b) -> bool: return small.call(a) and not small.call(b))
+		if not can.is_empty():
+			quiet_room = can[0]
+			rooms.erase(quiet_room)
+	rooms.sort_custom(func(a, b) -> bool: return int(depth.get(a, 1)) < int(depth.get(b, 1)))
+	var cards := FightDeck.deal(ruin.biome, Game.floor_num, rooms.map(func(r) -> Dictionary:
+		return {"small": small.call(r), "ambush": String(ruin.spaces[r].kind) in SURPRISE_ROOMS,
+				"wave": String(ruin.spaces[r].kind) in SURPRISE_ROOMS + WAVE_ROOMS}),
+		Game.fights_seen(ruin.biome), Game.fights_run)
+	Game.fights_dealt(ruin.biome, cards.map(func(c) -> String: return c.id))
+	var champion: bool = cards.any(func(c) -> bool: return c.start == "champion")      # (then the floor's other fights have no elite)
+	var used := 0
+	for i in rooms.size():
+		used += _set_fight(rooms[i], cards[i], depth, not champion)
+	loot_share = minf(DEALT_LOOT / maxf(used, 1.0), 1.0)
+	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
+	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
+	_par_enemies = used
+
+
+## Puts a card's enemies in room `ri`. Returns how many there are, those still under the floor included.
+func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := true) -> int:
+	var up: Array = []                             # standing there
+	var under: Array = []                          # [kind, how many] still to burst out
+	for g: Array in card.groups:
+		var n: int = mini(int(g[1]), CHAMBER_MOST) if ruin.spaces[ri].purpose == "passage" else int(g[1])
+		if card.start == "ambush" and not g[0] in SPAWN_ROOTED or card.start == "wave" and is_same(g, card.groups[-1]):
+			under.append([g[0], n])
+			continue
+		for _j in n:
+			var e: Enemy = ENEMY_SCENES[g[0]].instantiate()
+			var spot := _fight_spot(ri, g[0], e.flying, depth, up)
+			if spot == Vector3.INF:
+				e.free()
+				continue
+			entities.add_child(e)
+			e.global_position = spot + Vector3.UP * 0.05
+			register_enemy(e, true)
+			up.append(e)
+			if card.start == "ambush":
+				e.doze()
+	if card.start == "champion":                   # the biggest of them: a Burrower, else a Sentry
+		var best: Array = up.filter(func(e) -> bool: return kind_of(e) != "scarab")
+		if not best.is_empty():
+			best[-1].make_elite(_roll_elite_traits())
+	elif elites:
+		for e: Enemy in up:
+			if not e.asleep and randf() < Game.elite_chance() * DEALT_ELITES:
+				e.make_elite(_roll_elite_traits())
+	if under.is_empty():
+		for e: Enemy in up:
+			if e.asleep:
+				_surprise(ri, "dozing").sleeper = e
+		return up.size()
+	var s := _bury(ri, under, "wave" if card.start == "wave" else "buried")
+	s.others = up
+	return up.size() + s.enemies.size()
+
+
+## Where one of a fight's enemies stands: those that can't walk deep in the room and well apart, so that they cover it; the
+## others between them and the way you come in.
+const FIGHT_TRIES := 4
+func _fight_spot(ri: int, kind: String, flying: bool, depth: Dictionary, others: Array) -> Vector3:
+	var way_in := _way_in(ri, depth)
+	var best := Vector3.INF
+	var top := -INF
+	for k in FIGHT_TRIES:
+		var at := _enemy_spot(ri, kind, flying, depth)
+		if at == Vector3.INF:
+			break
+		_taken.pop_back()
+		var score := at.distance_to(way_in) * (1.0 if kind in SPAWN_ROOTED else -0.5)
+		if kind in SPAWN_ROOTED:
+			for o: Enemy in others:
+				if kind_of(o) in SPAWN_ROOTED:
+					score += at.distance_to(o.global_position)
+		if score > top:
+			top = score
+			best = at
+	if best == Vector3.INF:
+		return _room_spot(ri, 0.5, 0.85)
+	_taken.append(best)
+	return best
+
+
+## The doorway of room `ri` nearest the start.
+func _way_in(ri: int, depth: Dictionary) -> Vector3:
+	var best := 999
+	var at: Vector3 = ruin.spaces[ri].center
+	for d in ruin.spaces[ri].doors:
+		var l: Dictionary = ruin.links[d.link]
+		var far := int(depth.get(l.b if l.a == ri else l.a, 99))
+		if far < best:
+			best = far
+			at = d.pos
+	return at
 
 
 func _fits_room(kind: String, pack: int, r: int) -> bool:
@@ -3052,21 +3163,6 @@ func _fill_quiet_rooms(groups: Dictionary, depth: Dictionary) -> int:
 	return added
 
 
-## Sandstone rooms that only look empty: where the room's one group is scarabs they lie under the sand, where it is a
-## Sentry it dozes. One on the first floor, one or two on the second.
-func _pick_surprises(groups: Dictionary, depth: Dictionary) -> Array:
-	if ruin.biome != "sandstone":
-		return []
-	var can: Array = groups.keys().filter(func(r) -> bool:
-		return groups[r].size() == 1 and (groups[r][0][0] == "sentry" or (groups[r][0][0] == "scarab" and groups[r][0][1] > 1 and String(ruin.spaces[r].kind) in SURPRISE_ROOMS)))
-	can.shuffle()
-	var first := "scarab" if randf() < BURIED_FIRST else "sentry"
-	var rank := func(r: int) -> int:               # (not the room next to the start, if it can be helped)
-		return (0 if int(depth.get(r, 1)) > 1 else 2) + (0 if groups[r][0][0] == first else 1)
-	can.sort_custom(func(a, b) -> bool: return rank.call(a) < rank.call(b))
-	return can.slice(0, 1 + (1 if Game.floor_num > 1 and randf() < SECOND_SURPRISE else 0))
-
-
 func _surprise(ri: int, kind: String) -> RoomSurprise:
 	var s := RoomSurprise.new()
 	s.dungeon = self
@@ -3080,19 +3176,20 @@ func _surprise(ri: int, kind: String) -> RoomSurprise:
 	return s
 
 
-## `n` enemies under the floor of space ri, spread over it.
-func _bury(ri: int, kind: String, n: int) -> void:
-	var s := _surprise(ri, "buried")
-	for k in n:
-		var at := _enemy_spot(ri, kind, false)
-		if at == Vector3.INF:
-			at = _room_spot(ri, 0.5, 0.85)
-		if at != Vector3.INF:
-			s.enemies.append([kind, at])
+## Enemies under the floor of space ri (`rows`: [kind, how many]...), spread over it. "buried" ones burst out as you walk in,
+## a "wave" when the others are half dead.
+func _bury(ri: int, rows: Array, how: String) -> RoomSurprise:
+	var s := _surprise(ri, how)
+	for row: Array in rows:
+		for k in int(row[1]):
+			var at := _enemy_spot(ri, row[0], false)
+			if at == Vector3.INF:
+				at = _room_spot(ri, 0.5, 0.85)
+			if at != Vector3.INF:
+				s.enemies.append([row[0], at])
 	hidden += s.enemies.size()
 	_enemies_alive += s.enemies.size()
-	if s.enemies.is_empty():
-		s.queue_free()
+	return s
 
 
 ## What a trapped chest springs on you: a scarab pack in Sandstone, two of the biome's smaller enemies after it.
