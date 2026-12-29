@@ -5,6 +5,7 @@ extends Control
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
+const Unlocks := preload("res://scripts/Important/unlocks.gd")
 const ROW := Vector2(214, 33)
 const PITCH := 36.0
 
@@ -32,7 +33,7 @@ func _add_row(i: int) -> void:
 	row.add_child(b)
 	var bar := MenuArt.bar(ROW - Vector2(0, 2))
 	b.add_child(bar)
-	var name_l := MenuArt.label("Save %d" % (i + 1), 13)
+	var name_l := MenuArt.label("Save %d%s" % [i + 1, "  (testing)" if Unlocks.test_save(i + 1) else ""], 13)
 	name_l.position = Vector2(8, 0)
 	b.add_child(name_l)
 	var gold := MenuArt.letter_mat(name_l)

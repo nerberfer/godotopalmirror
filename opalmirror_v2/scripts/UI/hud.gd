@@ -107,10 +107,12 @@ const PracticeScreen := preload("res://scripts/UI/practice_screen.gd")
 const LessonScreen := preload("res://scripts/UI/lesson_screen.gd")
 const PracticeAsk := preload("res://scripts/UI/practice_ask.gd")
 const ClassScreen := preload("res://scripts/UI/class_screen.gd")
+const OpalScreen := preload("res://scripts/UI/opal_screen.gd")
 var _practice_screen: PracticeScreen
 var _lesson_screen: LessonScreen
 var _practice_ask: PracticeAsk   # the hub's mirror, before you ever practiced
 var _class_screen: ClassScreen    # the hub's mirror
+var _opal_screen: OpalScreen      # the hub's pool
 var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
@@ -202,6 +204,11 @@ func _ready() -> void:
 		add_child(_class_screen)
 		_class_screen.visibility_changed.connect(func():
 			if not _class_screen.visible and _menu_open:
+				_close_pause())
+		_opal_screen = OpalScreen.new()
+		add_child(_opal_screen)
+		_opal_screen.visibility_changed.connect(func():
+			if not _opal_screen.visible and _menu_open:
 				_close_pause())
 		_practice_ask = PracticeAsk.new()
 		add_child(_practice_ask)
@@ -408,6 +415,12 @@ func show_run_log() -> void:
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_run_log.open()
+
+
+## The hub's pool.
+func show_opal_pool() -> void:
+	if not _menu_open:
+		_open_page(_opal_screen.open)
 
 
 func setup_minimap(gen: DungeonGenerator, grid: GridMap, portal: Node3D, reveal_all: bool) -> void:

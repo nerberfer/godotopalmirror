@@ -6,6 +6,7 @@ extends Node3D
 ##   the training dummy      to hit; Interact: on to the practice arena (Practice)
 ##   the cracked mirror      the sandbox
 ##   the book                past runs
+##   the pool                opal for what this save hasn't unlocked (opal_screen.gd)
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
 ##                           a symbol on its front for each class that has (HubSeals)
 ##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
@@ -35,6 +36,7 @@ var figures := {}                # boss -> its HubStation
 var mirror: Node3D
 var sandbox_mirror: Node3D
 var book: HubStation
+var pool: HubStation
 var dummy: Enemy
 var time := -1.0                 # seconds on the course, below 0 while you aren't
 var _last_s := 0.0
@@ -55,6 +57,8 @@ func _ready() -> void:
 	for deg: float in [150.0, 165.0, 185.0]:         # over the pedestals
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()
+	pool = _station(RuinHub.pool(), "Opal Pool", "Spend opal", 1.9, 3.0, 0.0)
+	pool.used.connect(hud.show_opal_pool)
 	_lines()
 	_hazards()
 	var decor := HubDecor.new()

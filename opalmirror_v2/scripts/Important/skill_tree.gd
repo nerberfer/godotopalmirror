@@ -301,9 +301,14 @@ var fusions: Array = []         # this run's three Fusions' ids, in GAP_ANGS ord
 var _roll := RandomNumberGenerator.new()     # this run's rolls
 var _road := RandomNumberGenerator.new()     # the roads: the same every run
 var _bag: Array = []
+var _without: Array = []
+var _sure: Array = []
 
 
-func _init(tree_seed: int, cls: String) -> void:
+## `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks.
+func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = []) -> void:
+	_without = without
+	_sure = sure
 	run_seed = tree_seed
 	player_class = cls
 	_roll.seed = tree_seed
@@ -511,7 +516,10 @@ func _chain(a: String, b: String, n: int, arc: Array = []) -> void:
 func _cluster(key: String, ang: float, r: float, radius: float, region: String, data: Dictionary, ring_n: int, needs: String = "") -> Array:
 	var mid := _polar(ang, r)
 	var notable_at := [2, 4] if ring_n == 6 else [2, 4, 6]
-	var keys := _for_class(data["keys"], needs)
+	var keys := _for_class(data["keys"], needs).filter(func(w): return not w[0] in _without)
+	var bought := keys.filter(func(w): return perk_id(w[0]) in _sure)
+	if not bought.is_empty():
+		keys = bought
 	var keystone: Array = keys[_roll.randi_range(0, keys.size() - 1)]
 	var picks := _shuffled(_for_class(data.notables, needs), _roll).filter(func(w): return w[0] != CLASHES.get(keystone[0], ""))
 	var ids: Array = []

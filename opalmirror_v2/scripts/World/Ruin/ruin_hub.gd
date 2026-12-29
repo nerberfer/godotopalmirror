@@ -86,6 +86,10 @@ static func book() -> Vector3:
 	return round_at(-60.0, 12.4)
 
 
+static func pool() -> Vector3:                           # the basin you spend opal at
+	return round_at(0.0, 13.0)
+
+
 ## Turned to face the hall's middle.
 static func inward(p: Vector3) -> float:
 	return atan2(-p.x, -p.z)

@@ -119,12 +119,23 @@ func _rolls() -> void:
 	_check("none on floor 1", early == 0, str(early))
 	_check("2 to 3% of what drops from floor 2 on", n > 350 and n < 620, "%d of 20000" % n)
 	_check("all Epic, 2 bonuses, weapon, armor and boots only", bad.is_empty(), str(bad.slice(0, 2)))
-	game.cursed_unlocked = false
+	var was := [game.slot, game.progress, game.sandbox, game.dev_run]      # a save that hasn't bought them
+	game.slot = 2
+	game.progress = {}
+	game.sandbox = false
+	game.dev_run = false
 	var locked := 0
 	for i in 3000:
 		locked += int(DB.roll_part(4).has("curse"))
-	game.cursed_unlocked = true
-	_check("none while the unlock is off", locked == 0, str(locked))
+	game.progress = {"unlocks": ["cursed_items"]}
+	var bought := 0
+	for i in 3000:
+		bought += int(DB.roll_part(4).has("curse"))
+	game.slot = was[0]
+	game.progress = was[1]
+	game.sandbox = was[2]
+	game.dev_run = was[3]
+	_check("none until opal unlocks them", locked == 0 and bought > 0, "%d, then %d" % [locked, bought])
 	bad = []
 	for i in 6000:
 		var kind: String = C.KINDS[i % 5]

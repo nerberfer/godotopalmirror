@@ -111,6 +111,7 @@ func _process(delta: float) -> void:
 		if _wake < 0.0:
 			_wake = 0.0
 			Sfx.play("mirror_awaken")
+			Sfx.stinger("mirror")
 		_wake += delta
 		if _wake >= WAKE_TIME:
 			_flash = 1.0

@@ -123,6 +123,10 @@ func _fill_stats() -> void:
 			c.queue_free()
 	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
 			"Time": RunLogScreen.clock(Game.run_time)}
+	if not Game.all_open():
+		values["Opal"] = "+%d" % Game.opal_run
+	for cls: String in Game.classes_run:
+		values[ItemDB.CLASSES[cls].name] = "Unlocked"
 	for k: String in values:
 		_stats.add_child(MenuArt.label(k, 9, MenuArt.C_DIM))
 		var v := MenuArt.label(values[k], 9)

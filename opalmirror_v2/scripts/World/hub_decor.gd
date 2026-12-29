@@ -35,7 +35,7 @@ func _ready() -> void:
 	_banners()
 	_library()
 	_armoury(RuinHub.round_at(240.0, 1.0), _wall())
-	_pool(RuinHub.round_at(0.0, 13.0))
+	_pool(RuinHub.pool())
 	_growing()
 	_lamp(RuinHub.round_at(105.0, 11.8) + Vector3.UP * 3.0, Color(1.0, 0.72, 0.42), 1.6, 7.0)      # (the free wall)
 	for c: Array in [[78, 11.6, 9, 0.4], [100.5, 11.8, 8, 0.4], [291.5, 12.2, 6, 0.0], [308, 12.4, 5, 0.0], [141, 12.0, 4, 0.0], [159.5, 12.1, 4, 0.0],

@@ -22,7 +22,7 @@ var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var island := false       # beyond the last floor's mirror, on the last boss's island (Dungeon._ready_island)
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
-var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; F1 Player tab: Music switches back to the combo beat)
+var music_v2 := true    # the music that follows the game (MusicDirector); off: the classic combo beat, or only ambience (F1 Player tab: Music)
 var flawless_timing := true   # a Flawless hit takes a click dead on the cue too, and has its own note and opal look (MeleeCombo._judge; F1 Player tab: Flawless)
 var guide_wind := true    # with a combo, between fights, a soft wind blows toward the nearest enemies (GuideWind; F1 Player tab: Wind)
 var enemy_holds := false  # combo hits hold an enemy (Enemy.beat_hold: no new attack until its poise runs out), as before Dec 28 2026; off: they attack on their own rhythm, in turns (Enemy._my_turn; a trial, F1 Player tab: Enemies)
@@ -143,6 +143,7 @@ signal keybinds_changed
 
 # ---- persistent ----
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
+const Unlocks := preload("res://scripts/Important/unlocks.gd")
 var slot := 0                   # the open save file, 1 to SaveSlots.COUNT; 0 before one is picked: nothing is kept
 var last_slot := 1              # the one played last
 var progress: Dictionary = {}   # what it holds (SaveSlots.fresh)
@@ -232,6 +233,7 @@ func open_slot(i: int) -> void:
 	best_level = int(progress.get("best_level", 1))
 	if ItemDB.CLASSES.has(progress.get("class", "")):
 		player_class = progress["class"]
+	_keep_class()
 	RunLog.path = SaveSlots.runs_path(i)
 	_save_progress()
 	_save()
@@ -295,8 +297,13 @@ func boss_beaten(boss: String) -> void:
 	bosses.append(boss)
 	boss_met(boss)
 	if slot > 0 and not dev_run and not sandbox:
+		var had := open_classes()
 		SaveSlots.add_boss(progress, player_class, boss)
 		_save_progress()
+		for cls: String in open_classes():
+			if cls not in had:
+				classes_run.append(cls)
+				get_tree().call_group("HUD", "show_pickup", "%s unlocked" % ItemDB.CLASSES[cls].name, Color(1.0, 0.8, 0.4))
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -405,6 +412,8 @@ func new_run() -> void:
 	combo_place = 0
 	bosses = []
 	floors_cleared = []
+	opal_run = 0
+	classes_run = []
 	trophies = 0
 	potions = 1
 	bag = []
@@ -646,7 +655,8 @@ const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "
 
 ## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
 func new_tree(tree_seed: int) -> void:
-	tree = SkillTree.new(tree_seed, player_class)
+	var all := all_open()
+	tree = SkillTree.new(tree_seed, player_class, [] if all else Unlocks.locked_keys(progress), [] if all else progress.get("new_keys", []))
 	skills = {}
 	perks = {}
 	fresh_skills = {}
@@ -812,9 +822,10 @@ func roll_shop_floor() -> void:
 
 # ---------------- cursed items ----------------
 
-## Whether they turn up at all. An opal unlock between runs later (Drayton, Dec 29 2026: "it can be unlocked from the start
-## for now"; notes/progression.md).
-var cursed_unlocked := true
+## Whether they turn up at all: an opal unlock (Drayton, Dec 29 2026; Unlocks, notes/progression.md).
+var cursed_unlocked: bool:
+	get:
+		return all_open() or Unlocks.has(progress, Unlocks.CURSED)
 
 ## A cursed item you put on this floor: it can't come off until the next. The sandbox has no next floor, so there it comes off.
 func bound(item) -> bool:
@@ -1147,6 +1158,53 @@ func start_run_as(cls: String) -> void:
 	start_run()
 
 
+# ---------------- unlocks (Unlocks, notes/progression.md) ----------------
+
+var opal_run := 0                 # opal this run has earned
+
+var classes_run: Array = []       # classes this run has opened
+
+## The classes this save can play (Unlocks.class_open). The free sandbox has them all.
+func open_classes() -> Array:
+	return ItemDB.CLASSES.keys().filter(func(c): return slot <= 0 or Unlocks.test_save(slot) or Unlocks.class_open(progress, c))
+
+
+## Another save or the sandbox can leave you as a class this save hasn't opened: back to its own.
+func _keep_class() -> void:
+	if player_class not in open_classes():
+		var own: String = progress.get("class", "guardian")
+		player_class = own if own in open_classes() else "guardian"
+
+
+## Nothing is locked: the testing save, the sandbox, developer runs, and with no save open (tests).
+func all_open() -> bool:
+	return slot <= 0 or sandbox or dev_run or dev_start or dev_floor > 1 or Unlocks.test_save(slot)
+
+
+## This floor is cleared: its opal is yours at once, whatever happens to the run after it. Returns how much.
+func earn_opal() -> int:
+	if slot <= 0 or sandbox or dev_run:
+		return 0
+	var n := Unlocks.pay(progress, floor_num, island)
+	opal_run += n
+	_save_progress()
+	return n
+
+
+func buy_unlock(id: String) -> bool:
+	if all_open() or not Unlocks.buy(progress, id):
+		return false
+	_save_progress()
+	return true
+
+
+## The run that has begun has rolled the keystones bought since the last one.
+func _rolled_new_keys() -> void:
+	if not all_open() and progress.has("new_keys"):
+		progress.erase("new_keys")
+		_save_progress()
+
+
 # ---------------- the hub ----------------
 
 var hub := false                  # in the round hall between runs (Hub): neither a run nor a floor
@@ -1166,6 +1224,7 @@ func go_hub() -> void:
 
 ## You as you stand in the hub: your class's kit, nothing else. (The title screen's hall is already there when a save is picked.)
 func enter_hub() -> void:
+	_keep_class()
 	new_run()
 	hub = true
 	potions = max_potions()
@@ -1214,6 +1273,7 @@ func start_run() -> void:
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
 	dev_floor = 1
+	_rolled_new_keys()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
@@ -1425,6 +1485,7 @@ func restart_run() -> void:
 	_record_best()
 	_log_run("left")
 	new_run()
+	_rolled_new_keys()
 	run_live = not sandbox
 	if sandbox:
 		potions = max_potions()

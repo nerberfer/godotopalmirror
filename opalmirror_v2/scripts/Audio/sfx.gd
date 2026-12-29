@@ -309,9 +309,9 @@ var _amb_path := ""
 var _amb_tween: Tween = null                 # the crossfade in progress (the bed's lift waits for it)
 var _amb_theme := ""                         # the theme last asked for (to switch the bed on and off)
 var _fight: Array[AudioStreamPlayer] = []
-var groove = null                            # the music system in use: classic or layers (Game.music_v2)
+var groove = null                            # the music system in use: director or classic (Game.music_v2)
 var classic: ComboGroove = null              # the combo beat (Game.combo_groove)
-var layers: ComboLayers = null               # music 2.0
+var director: MusicDirector = null           # the music (Game.music_v2)
 
 
 func _ready() -> void:
@@ -342,9 +342,9 @@ func _ready() -> void:
 		_fight.append(f)
 	classic = ComboGroove.new()
 	add_child(classic)
-	layers = ComboLayers.new()
-	add_child(layers)
-	groove = layers if Game.music_v2 else classic
+	director = MusicDirector.new()
+	add_child(director)
+	groove = director if Game.music_v2 else classic
 	Game.settings_changed.connect(_apply_volume)
 	_apply_volume()
 	get_tree().node_added.connect(_on_node_added)
@@ -456,7 +456,7 @@ const FLAWLESS_OCTAVES := Vector2i(52, 88)  # midi: the lowest and highest it so
 const FLAWLESS_MID := 68.0                  # ...loudest here, FLAWLESS_FALL dB down an octave away, four times that at two
 const FLAWLESS_FALL := 7.0
 func flawless(n: int) -> void:
-	var note: int = layers.flawless_note(n)
+	var note: int = director.flawless_note(n)
 	var m := FLAWLESS_OCTAVES.x + posmod(note - FLAWLESS_OCTAVES.x, 12)
 	while m < FLAWLESS_OCTAVES.y:
 		play("flawless", -FLAWLESS_FALL * pow((m - FLAWLESS_MID) / 12.0, 2.0), pow(2.0, (m - FLAWLESS_MIDI) / 12.0))
@@ -514,11 +514,11 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 		groove.stop()                               # a new floor or run: no beat carries over (but with a combo)
 	Game.carried = false
 	if Game.music_v2:
-		# music 2.0 plays its own synced bed and layers in place of the floor's ambience loop
+		# the music plays its own synced pieces in place of the floor's ambience loop
 		_quiet_classic()
-		layers.start()
+		director.start()
 		return
-	layers.halt()
+	director.halt()
 	var path: String = AMBIENCE.get(theme_id, AMBIENCE[""])
 	var db := AMBIENCE_DB
 	if Game.combo_groove and ResourceLoader.exists(ComboGroove.BED):
@@ -549,23 +549,27 @@ func play_ambience(theme_id: String, fresh := true) -> void:
 
 ## Switch between the combo beat's bed and the floor's own ambience (Game.combo_groove changed).
 func refresh_ambience() -> void:
-	if _amb_path != "" or layers._running:
+	if _amb_path != "" or director._running:
 		play_ambience(_amb_theme, false)
 
 
-## Switch between music 2.0 and the classic combo beat (the sandbox's Music button).
+## Switch between the music, the classic combo beat and plain ambience (the F1 menu's Music row).
 func switch_music() -> void:
 	groove.stop()
-	groove = layers if Game.music_v2 else classic
-	if Game.music_v2:
-		play_ambience(_amb_theme, false)
-	else:
-		layers.halt()
+	groove = director if Game.music_v2 else classic
+	if not Game.music_v2:
+		director.halt()
 		_amb_path = ""
-		play_ambience(_amb_theme, false)
+	play_ambience(_amb_theme, false)
 
 
-## Fade out the classic bed, its fight layers and the floor loop (music 2.0 took over).
+## A music stinger: "mirror" as the exit mirror wakes, "chest", "vault".
+func stinger(kind: String) -> void:
+	if groove == director:
+		director.stinger(kind)
+
+
+## Fade out the classic bed, its fight layers and the floor loop (the music took over).
 func _quiet_classic() -> void:
 	_amb_path = ""
 	_start_fight(false)
@@ -619,7 +623,7 @@ func fight_levels(low: float, high: float) -> void:
 func stop_ambience() -> void:
 	_amb_path = ""
 	groove.stop()
-	layers.halt()
+	director.halt()
 	_start_fight(false)
 	for a in _amb:
 		if a.playing:

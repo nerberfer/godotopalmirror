@@ -21,9 +21,20 @@
 - New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
-## Opal unlocks (not built)
+## Opal unlocks (built Dec 29 2026)
 
-- Cursed items will be one of the things opals unlock between runs (Drayton, Dec 29 2026: "i also think this should be one of the opal unlockables between runs rather than being available immediately, but we can implement that system later and it can be unlocked from the start for now"). The switch is `Game.cursed_unlocked` (on); while it is off none roll. What they are: "Cursed items" in `items.md`.
+First piece of the plan above. Code: `scripts/Important/unlocks.gd` (prices, lists), `Game.all_open`, `earn_opal`, `buy_unlock`; screen `scripts/UI/opal_screen.gd`. Test: `tools/qa/opal_unlock_test.gd`.
+
+- Save 1 has everything unlocked, for testing; saves 2 and 3 play as at release (Drayton, Dec 29 2026: "on save file 1 we leave everything unlocked for testing purposes, but file 2 and 3 could be preserved for true games as the players would experience it at release"). Only while the game runs from the Godot editor (`Unlocks.test_save`), so an exported game has no open save (Claude's addition). The title screen and the hub's pause menu mark it "testing". The sandbox and developer runs have everything on any save and pay no opal.
+- Older saves keep all they hold and start with 0 opal and nothing bought. Opal is also counted on save 1, unseen.
+- Opal: clearing a floor (its last enemy) pays 1, 3, 6, 12, 20, 30 on floors 1 to 6, the last boss 50, and 5 more the first time a save clears each floor. It is saved at once, so dying or quitting keeps it. Shown as a pickup line and on the end screen. Numbers are Claude's first guesses.
+- What starts locked: 40 of the 64 rolled keystones (each of the 12 branches starts with two) and cursed items. Open from the start: every move, status, notable, Fusion and Wildcard. Prices: a branch's locked keystones cost 5, 12, 25 and 40, in any order; cursed items 30; 694 for everything, five or six wins. Which two start and the price order come from the shelved doc below: simple first, not weak first. Drayton hasn't gone through the lists.
+- The next real run after buying a keystone is sure to roll it (`new_keys` in the save; one of them if you bought several in a branch).
+- Bought at the hub's pool, which was only decoration (Claude's pick). The first click asks, the second pays.
+- Cursed items as an unlock: Drayton, Dec 29 2026 ("this should be one of the opal unlockables between runs"). `Game.cursed_unlocked`.
+- A new keystone must be added to `Unlocks.KEYS`; the test fails without it.
+- Classes (Drayton, Dec 29 2026, picked "Guardian only" over all three from the start): a new save has the Guardian; its first floor 2 boss win opens the Grappler, the Grappler's opens the Arcanist, at once, even if the run then fails. A class that had already beaten a boss or won stays open. `Unlocks.class_open`, `Game.open_classes`. The class screen shows a locked one with how to open it; practice and the lessons offer only open ones; a pickup line and the end screen announce it. The sandbox has all three and never leaves you as a locked one (`Game._keep_class`). No opal price.
+- Not built: relics and their slots, modifiers and depth.
 
 ## The shelved plan (Dec 21 2026)
 
