@@ -847,12 +847,12 @@ func _track_at(u: float) -> Array:
 ## Between strikes the arm stays in sight (Drayton, Dec 29 2026): a swing's follow-through used to carry fist and axe
 ## right off the screen until the next wind-up brought them back, 0.4 s with nothing in your hand. Past the first
 ## number the nearer of fist and head slows down, and it never gets past the second. In half screen heights from the
-## middle. `k` (MeleeCombo; moved over, wrist lifted): 0 through the strike itself, so its path and what it hits are the
+## middle. `k` (MeleeCombo; moved over, wrist let go): 0 through the strike itself, so its path and what it hits are the
 ## swing as authored. The next wind-up blends from the settled arm (`from`).
 const IN_VIEW := ["hatchet"]
-const VIEW_LOW := Vector2(0.66, 0.83)
-const VIEW_SIDE := Vector2(1.0, 1.35)
-const VIEW_LIFT := 42.0          # deg the wrist brings a head hanging below the view back up toward level
+const VIEW_LOW := Vector2(0.74, 0.9)       # the fist
+const VIEW_SIDE := Vector2(1.0, 1.35)      # the nearer of fist and head
+const VIEW_LOOSE := 0.8            # how far the wrist and forearm come back to how they are at rest
 var _view_k := Vector2.ZERO
 var _view_from := Vector2.ZERO
 
@@ -862,32 +862,35 @@ func set_combo_view(k: Vector2, from: Vector2) -> void:
 	_view_from = from
 
 
+func keeps_in_view() -> bool:
+	return HandMotion.on and Game.equipped.head.type in IN_VIEW
+
+
 func combo_view() -> Vector2:
 	return _view_k
 
 
-## These joints with the whole arm moved over by as much as it takes.
+## The arm after a strike: the wrist lets go of the cut (the follow-throughs end with the forearm rolled right over,
+## and the next cock turns it the other way: 150 deg in a quarter second, plain to see once the arm stays in sight),
+## and shoulder and elbow alone bring the fist into view. A wrist that lifts the axe by itself looks broken (Drayton).
 func _kept_in_view(q: Array, k: Vector2) -> Array:
-	if k == Vector2.ZERO or not HandMotion.on or not Game.equipped.head.type in IN_VIEW:
+	if k == Vector2.ZERO or not keeps_in_view():
 		return q
+	q = q.duplicate()
+	for j in [4, 5, 6]:
+		q[j] = lerpf(float(q[j]), float(ArmRig.REST[j]), VIEW_LOOSE * k.y)
 	var pz := ArmRig.pose(q)
-	var H := pz.hand as Basis
 	var fist := pz.grip as Vector3
-	var head := fist + H * _off.weapon_turn(q).inverse() * (_w3d.strike_local() - Vector3(0, _off._hand_y, 0))
+	var head := fist + (pz.hand as Basis) * _off.weapon_turn(q).inverse() * (_w3d.strike_local() - Vector3(0, _off._hand_y, 0))
 	var tf := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
 	var a := Vector2(fist.x, fist.y) / (maxf(-fist.z, 0.05) * tf)
-	var b := Vector2(head.x, head.y) / (maxf(-head.z, 0.05) * tf)
-	var by := Vector2.ZERO
-	by.y = _over(-maxf(a.y, b.y), VIEW_LOW)
-	if a.x > 0.0 and b.x > 0.0:
-		by.x = -_over(minf(a.x, b.x), VIEW_SIDE)
-	elif a.x < 0.0 and b.x < 0.0:
-		by.x = _over(-maxf(a.x, b.x), VIEW_SIDE)
-	if by == Vector2.ZERO:
-		return q
-	by *= k.x * tf * maxf(-fist.z, 0.05)
-	var lift := deg_to_rad(VIEW_LIFT) * k.y * smoothstep(0.0, 0.3, _over(-maxf(a.y, b.y), VIEW_LOW))
-	return ArmRig.moved(q, Vector3(by.x, by.y, 0.0), Basis(Vector3.BACK, -lift if head.x < fist.x else lift))
+	var b := head.x / (maxf(-head.z, 0.05) * tf)
+	var by := Vector2(0.0, _over(-a.y, VIEW_LOW))
+	if a.x > 0.0 and b > 0.0:
+		by.x = -_over(minf(a.x, b), VIEW_SIDE)
+	elif a.x < 0.0 and b < 0.0:
+		by.x = _over(-maxf(a.x, b), VIEW_SIDE)
+	return ArmRig.reached(q, by * k.x * tf * maxf(-fist.z, 0.05)) if by != Vector2.ZERO else q
 
 
 ## How far v is over a soft limit (it slows from `soft.x` and never passes `soft.y`).
@@ -976,12 +979,12 @@ func _sample_trail(delta: float) -> void:
 		_w3d.looks.set_swinging(_trail_on)
 	if _off and is_instance_valid(_off.looks):
 		_off.looks.set_swinging(_bash_k > 0.0 or _cast_k > 0.0 or _fire_k > 0.0)
-	if _trail_on and _use3d:
+	if _trail_on and _use3d and not (keeps_in_view() and _view_k.y > 0.12):     # the cut, not the axe coming back up
 		var b := _w3d.blade_screen()
 		if b.size() == 2:
 			var k := scale.x
 			_trail.push(b[0] / k - _rig.position, b[1] / k - _rig.position)
-	elif _trail_on:
+	elif _trail_on and not _use3d:
 		var xf := _weapon.transform
 		_trail.push(xf * _blade_a, xf * _blade_b)
 	_trail.age(delta)

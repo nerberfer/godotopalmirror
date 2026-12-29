@@ -2231,6 +2231,7 @@ var _rear_from := 0.0            # how far reared back the strike was let go fro
 var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
 var _from_tu := 0.0
 var _from_tw := 0.0
+const VIEW_JOIN := 0.65           # share of the way to the cock
 var _view_from := Vector2.ZERO   # how much the last swing was being kept in view when this one started
 
 
@@ -2301,6 +2302,10 @@ func _apply_pose(tremble: float) -> void:
 	var w := 1.0
 	match phase:
 		"wind":
+			if viewmodel.keeps_in_view() and _view_from.y > 0.0:
+				# the drawn arm has already let go of the last cut: it joins this wind-up further on, not back
+				# where that one's twisted follow-through ended
+				u = maxf(u, _trk("cock", TRACK_COCK) * VIEW_JOIN * _view_from.y)
 			# the arm comes over from wherever the last swing left it across the whole wind-up, gently
 			# at both ends (it can start on the far side of the screen)
 			var a := clampf(_t / (maxf(_wind_len, 0.001) * 0.85), 0.0, 1.0)
@@ -2315,7 +2320,7 @@ func _apply_pose(tremble: float) -> void:
 	match phase:
 		"follow":
 			var ft := _t / maxf(float(_step.follow), 0.001)
-			view = Vector2(minf(ft / 0.35, 1.0), smoothstep(0.1, 1.0, ft))
+			view = Vector2(minf(ft / 0.35, 1.0), smoothstep(0.0, 1.0, ft))
 		"hold", "ret":
 			view = Vector2.ONE
 	viewmodel.set_combo_view(view, _view_from)
