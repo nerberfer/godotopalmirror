@@ -1365,6 +1365,17 @@ func restart_run() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
+## From the killing blow on, the end screen's delay included.
+func player_dead() -> bool:
+	var p := get_tree().get_first_node_in_group("Player") as Player
+	return p != null and not p.alive
+
+
+## The interact key just went down and you can use it (chests, the merchant, the workbench, mirrors).
+func interacted() -> bool:
+	return Input.is_action_just_pressed("interact") and not get_tree().paused and not player_dead()
+
+
 func on_player_died() -> void:
 	_record_best()
 	_log_run("died")

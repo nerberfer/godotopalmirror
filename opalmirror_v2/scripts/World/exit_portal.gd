@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 		if p == null or Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() > 1.5:
 			solid.collision_layer = SOLID_LAYER
 	# Last: stepping through takes this floor, and the mirror with it, out of the tree on the spot.
-	if _inside and not get_tree().paused and Input.is_action_just_pressed("interact"):
+	if _inside and Game.interacted():
 		Sfx.play("mirror_enter" if awake else "mirror_slumber")
 		entered.emit()
 

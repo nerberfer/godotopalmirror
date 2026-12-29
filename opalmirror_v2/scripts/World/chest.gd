@@ -165,7 +165,7 @@ func _prompt() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _inside and not opened and not get_tree().paused and Input.is_action_just_pressed("interact"):
+	if _inside and not opened and Game.interacted():
 		get_tree().call_group("HUD", "show_symbol" if last else "show_chest", self)
 
 

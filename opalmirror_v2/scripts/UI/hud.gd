@@ -235,6 +235,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.player_dead() and not _death_panel.visible:      # (dying: a menu opened now would sit over the end screen)
+		return
 	if event.is_action_pressed("map") and not _menu_open:
 		_minimap.toggle_big()
 		get_viewport().set_input_as_handled()

@@ -72,7 +72,7 @@ func _name_it() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _inside and not used and not get_tree().paused and Input.is_action_just_pressed("interact"):
+	if _inside and not used and Game.interacted():
 		get_tree().call_group("HUD", "show_workbench", _made)
 
 

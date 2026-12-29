@@ -159,7 +159,7 @@ func _process(delta: float) -> void:
 		_turn_to(atan2(to.x, to.z), delta)
 	# close up, the name comes down into view
 	_tag.position.y = minf(TAG_Y, 1.55 + flat * 0.47)
-	if _inside and not get_tree().paused and Input.is_action_just_pressed("interact"):
+	if _inside and Game.interacted():
 		get_tree().call_group("HUD", "show_shop", offers, _on_shop_closed.bind(Game.coins))
 
 
