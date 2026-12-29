@@ -226,7 +226,8 @@ const PIT_HOLD_CHANCE := 0.5
 func _ready() -> void:
 	add_to_group("Enemy")
 	player = get_tree().get_first_node_in_group("Player") as Player
-	health_component.set_max(max_health * Game.enemy_health_mult(), max_health * Game.enemy_health_mult())
+	var hp := max_health * Game.enemy_health_mult() * (1.0 if boss else Game.combo_health_mult())
+	health_component.set_max(hp, hp)
 	attack_damage *= Game.enemy_damage_mult() * damage_scale
 	# States must decide velocity *before* we move, so run them first.
 	state_machine.process_physics_priority = -1

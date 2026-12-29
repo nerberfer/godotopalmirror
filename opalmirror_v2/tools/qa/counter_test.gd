@@ -260,6 +260,7 @@ func _physics_process(delta: float) -> bool:
 		_e = _grab()
 		var slam = _e.get_node("StateMachine/Slam")
 		slam.breaker = true
+		_game.combo_timer = false                    # (with the timer any hit ends it: combo_timer_test.gd)
 		var res := []
 		for brk in [false, true]:
 			slam.breaker = brk
@@ -269,6 +270,7 @@ func _physics_process(delta: float) -> bool:
 			_m._last_move = ""
 			_e.hit_player(1.0)
 			res.append(_m.streak)
+		_game.combo_timer = true
 		slam.breaker = false
 		_check("breaker", res == [4, 0], "streak after a plain / breaker hit = %s" % [res])
 		_game.god = true

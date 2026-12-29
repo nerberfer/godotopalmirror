@@ -1287,9 +1287,17 @@ func _strikes() -> void:
 	m.combo = 25
 	var plain: float = m._climb()
 	_perks(["standing_ovation"])
+	root.get_node("Game").combo_timer = false        # (without the timer's slower climb)
+	_perks([])
+	plain = m._climb()
+	_perks(["standing_ovation"])
 	_check("Standing Ovation: 5 past 20 combo count twice", is_equal_approx(m._climb() - plain, m.STREAK_STEP * 5.0), "%.2f, %.2f" % [plain, m._climb()])
 	m.combo = 20
 	_check("...and nothing before", is_equal_approx(m._climb(), plain))
+	root.get_node("Game").combo_timer = true
+	m.streak = 90
+	_check("...and with the timer it can reach x5", is_equal_approx(m._climb(), 5.0), "%.2f" % m._climb())
+	m.streak = 24
 	m._end_now()
 	m._clear_count()
 	# Riptide: the plain step after a slide strike
@@ -1395,14 +1403,12 @@ func _moves_new() -> void:
 	p._sliding = false
 	var steps := 0
 	_perks(["steady_hands"])
-	m._ctx = ""
-	m._start_step()
-	for i in 200:
-		await physics_frame
-		if m._can_chain():
-			steps += int(fx.steady(m)) + int(fx.steady(m))
-			break
-	_check("Steady Hands: one slip a string", steps == 1, str(steps))
+	m._add_count(4)
+	m.hurt()
+	steps += int(m.running())
+	m.hurt()
+	steps += int(m.running())
+	_check("Steady Hands: one hit a combo doesn't end it", steps == 1, str(steps))
 	m._end_now()
 	_perks(["ghost_step"])
 	p.health_component.clear_invuln()

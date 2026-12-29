@@ -22,6 +22,7 @@ func _physics_process(dt: float) -> bool:
 	if _f == 3:
 		game.player_class = "guardian"
 		game.start_sandbox()
+		game.combo_timer = false                # (the late click ends the combo: the rules before the combo timer)
 	if _f == 50:
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee

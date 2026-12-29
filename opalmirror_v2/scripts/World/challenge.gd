@@ -30,13 +30,13 @@ const LIST := [
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
-		"how": "As the ring closes, dash, jump or slide to the next one. {attack} up close", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
+		"how": "Hits fill the timer round your crosshair. Dash, jump or slide to the next one before it runs out", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
 		"how": "Dash, jump or slide just before it hits you. Then {attack}", "says": "It wakes", "foes": ["sentry"], "lesson": true},
 	{"id": "block", "name": "Perfect Block", "goal": "Land 2 counters from a block", "n": 2, "pic": "strike",
 		"how": "{block} just before it hits you. Then {attack}", "foes": ["sentry"], "lesson": true, "cls": "guardian"},
 	{"id": "exam", "name": "Final Fight", "goal": "Defeat them all", "n": 3, "pic": "foe",
-		"how": "Swing in time, and dodge what comes at you", "says": "Now for real", "foes": ["sentry", "scarab", "scarab"]},
+		"how": "Swing in time and dodge: getting hit ends your combo", "says": "Now for real", "foes": ["sentry", "scarab", "scarab"]},
 ]
 ## Older saves: this one counted for these ("moves" until Dec 26 2026; "mix" came a day later).
 const OLD := {"mix": "chain", "dash": "moves", "jump": "moves", "slide": "moves"}
@@ -223,6 +223,8 @@ func _coach() -> Array:
 	if FROM.has(def.id):
 		return _coach_alone(now)
 	if m.phase in ["", "glance"]:
+		if def.id == "chain" and m.running() and not _hit.is_empty():
+			return ["To the next one: dash ({dash}), jump ({jump}) or slide ({slide})", true]
 		if def.id == "hook":
 			return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
 		return ["{attack} to swing" if _apart() < FAR else "Walk up to the dummy", false]
@@ -320,7 +322,7 @@ func _on_landed(hit: Dictionary) -> void:
 	match def.id:
 		"beat":
 			if not done:
-				count = mini(int(hit.count), def.n) - 1    # (it starts over with the combo)
+				count = count if hit.timed else 0          # (in a row and in time: the combo itself outlives a slip)
 			_add(true)
 		"dash", "jump", "slide":
 			_add(hit.move == def.id)                   # (by itself or in a combo)

@@ -23,6 +23,7 @@ var island := false       # beyond the last floor's mirror, on the last boss's i
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
 var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; F1 Player tab: Music switches back to the combo beat)
+var combo_timer := true   # combos run on a timer that hits fill, and end when you lose health (MeleeCombo.running; a trial, F1 Player tab: Combo rules)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)
@@ -501,6 +502,12 @@ func _apply_dev_effects() -> void:
 ## since from there builds take off. Health grows slower than damage does, so builds still kill faster every floor.
 func enemy_health_mult() -> float:
 	return 1.0 + 0.18 * (floor_num - 1) + 0.08 * pow(_deep(), 2.0)
+
+## Regular enemies (not bosses) from floor 3, on top of that: combos last with the combo timer, and one-hit too many of them.
+const COMBO_HEALTH := 1.5
+
+func combo_health_mult() -> float:
+	return COMBO_HEALTH if combo_timer and floor_num >= 3 else 1.0
 
 ## Floors past the second.
 func _deep() -> int:

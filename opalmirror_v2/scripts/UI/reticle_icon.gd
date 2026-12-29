@@ -30,6 +30,12 @@ func _hoop(r: float, c: Color, w := 1.0, part := 1.0) -> void:
 	draw_arc(Vector2.ONE * SIZE * 0.5, r, -PI * 0.5, -PI * 0.5 + TAU * part, 40, c, w, false)
 
 
+## The combo timer: it runs down, and a hit (`hit` over 0) fills it.
+func _timer(hit: float) -> void:
+	_hoop(10.5, Color(Arcs.C_TIMER, 0.22), 1.5, 0.6)
+	_hoop(10.5, Arcs.C_TIMER, 1.5, 0.6 if hit > 0.0 else 0.6 - 0.25 * _t / LAND)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, SIZE, SIZE), Color(0.04, 0.03, 0.05, 0.85))
 	draw_rect(Rect2(0.5, 0.5, SIZE - 1, SIZE - 1), Color(0.55, 0.42, 0.22, 0.8), false, 1.0)
@@ -52,13 +58,15 @@ func _draw() -> void:
 	var gold: Color = Arcs.C_RING[2]
 	match kind:
 		"close", "double":
-			_hoop(to, Color(Arcs.C_ALIVE, 0.6))      # (lit: the combo is alive)
+			_hoop(to, Color(1, 1, 1, 0.35))
+			_timer(after)
 			var a := 0.25 + 0.6 * k if after <= 0.0 else 1.0 - after
 			_hoop(closing, Color(gold if after <= 0.0 else Arcs.C_CLICK, a), 1.0 if after <= 0.0 else 2.5)
 			if kind == "double":
 				_hoop(closing + 2.2, Color(gold, a * 0.7))
 		"move":                                        # the same, met by a movement ability
-			_hoop(to, Color(Arcs.C_ALIVE, 0.6))      # (lit: the combo is alive)
+			_hoop(to, Color(1, 1, 1, 0.35))
+			_timer(0.0)
 			if after <= 0.0:
 				_hoop(closing, Color(gold, 0.25 + 0.6 * k))
 			else:

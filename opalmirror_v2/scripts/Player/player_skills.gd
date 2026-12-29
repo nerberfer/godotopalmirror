@@ -26,6 +26,7 @@ const SKYFALL_R := 4.0
 const SWEEP_DEG := 60.0          # each side of where you look
 const TUG_TIME := 0.07           # Undertow: about a metre at Enemy.YANK_SPEED
 const MILE_R := 4.0            # Searing and Sanguine Crescendo
+const CURTAIN_MOST := 5        # (combos last a floor with the combo timer)
 const CURTAIN := 0.1           # Curtain Call: more for each finisher already landed in the combo
 const HEARTH_R := 6.0
 const RIME_REACH := 1.4
@@ -49,6 +50,7 @@ const DASH_REACH := 1.4          # what a dash passes: this from its body
 const BLITZ := 0.6
 const EDGE := 2.0
 const RUSH := 0.2
+const RUSH_MOST := 5
 const RUNNING := 1.4
 const GHOST := 0.5
 const AIR_STEP := 0.15
@@ -469,14 +471,14 @@ func on_hit(e: Enemy, dmg: float) -> void:
 func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
 	if m._finisher and Game.perk("curtain_call"):
-		k *= 1.0 + CURTAIN * m._finishers
+		k *= 1.0 + CURTAIN * mini(m._finishers, CURTAIN_MOST)
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
 		k *= 1.0 + 0.02 * m.grapple_speed
 	if m._ctx == "dash":
 		if Game.perk("blade_rush") and _rushes[0] == m._string_serial:
-			k *= 1.0 + RUSH * _rushes[1]
+			k *= 1.0 + RUSH * mini(_rushes[1], RUSH_MOST)
 		if m.step_i == 0 and not m._looped and Game.perk("running_start"):
 			k *= RUNNING
 	if m._step_counter and m._step_counter_kind in ["dash", "jump", "slide"] and Game.perk("razors_edge"):
@@ -728,7 +730,16 @@ func lucky_step(timed: bool) -> bool:
 
 ## Steady Hands: does this mistimed click count as timed? Once a string, and only where a timed one would go on.
 func steady(m: MeleeCombo) -> bool:
-	if not Game.perk("steady_hands") or _steady_in == m._string_serial or not m._can_chain():
+	if Game.combo_timer or not Game.perk("steady_hands") or _steady_in == m._string_serial or not m._can_chain():
+		return false
+	_steady_in = m._string_serial
+	p.get_tree().call_group("HUD", "beat_held")
+	return true
+
+
+## Steady Hands with the combo timer, where a mistimed click costs nothing: once a combo, a hit doesn't end it.
+func steady_hit(m: MeleeCombo) -> bool:
+	if not Game.perk("steady_hands") or _steady_in == m._string_serial:
 		return false
 	_steady_in = m._string_serial
 	p.get_tree().call_group("HUD", "beat_held")

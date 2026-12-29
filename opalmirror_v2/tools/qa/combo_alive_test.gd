@@ -24,6 +24,7 @@ func _run() -> void:
 	var game = root.get_node("Game")
 	game.player_class = "guardian"
 	game.start_sandbox()
+	game.combo_timer = false                    # (the rules before the combo timer; those have combo_timer_test.gd)
 	await _frames(50)
 	_p = get_first_node_in_group("Player")
 	_m = _p.melee

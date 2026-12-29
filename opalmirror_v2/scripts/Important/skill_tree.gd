@@ -201,7 +201,7 @@ const MOVES := {
 			["Running Start", "Dash strikes that open a combo deal +40%."]],
 		"keys": [
 			["Double Dash", "+1 stamina bar, and dash twice in the air.", {"stam_max": 1.0}],
-			["Blade Rush", "Dash strikes add 1 more to your combo count, and each in a combo deals 20% more than the last."],
+			["Blade Rush", "Dash strikes add 1 more to your combo count, and each in a combo deals 20% more than the last, up to +100%."],
 			["Blitz", "Dashes on the beat cut enemies you pass for 60% of a normal hit."],
 			["Phantom", "Dash twice as far, passing through enemies."],
 			["Razor's Edge", "Dodge counters deal double damage."]]},
@@ -237,17 +237,17 @@ const MOVES := {
 
 # A milestone: every 5 combo (MeleeCombo.MILESTONE).
 const COMBO_NOTABLES := [
-	["Curtain Call", "Finishers deal +10% for each one already landed in the combo."],
+	["Curtain Call", "Finishers deal +10% for each one already landed in the combo, up to +50%."],
 	["Long Stride", "Combo milestones refund 1 stamina."],
 	["Full Voice", "Milestones come every 4 combo instead of 5."]]
-const COMBO_KEY := ["Standing Ovation", "Past 20 combo, your damage multiplier climbs twice as fast."]
+const COMBO_KEY := ["Standing Ovation", "Past 20 combo, your damage multiplier climbs twice as fast, up to x5."]
 # One in front of each class's start, all different: skills for the whole run that fit any build.
 const WILDCARDS := [
 	["Collector", "+10% damage per different status on the enemy."],
 	["Treasure Map", "Chests offer 1 more item to choose from."],
 	["Well Traveled", "Small road nodes give double."],
 	["Lucky Seven", "Every 7th timed hit in a row counts as a finisher."],
-	["Steady Hands", "Once per combo, a mistimed click doesn't break it."],
+	["Steady Hands", "Once per combo, taking a hit doesn't end it."],
 	["Trophy Hunter", "Each elite you kill gives +3% damage for the run."],
 	["Overkill", "Excess damage from kills hits the nearest enemy within 6 m."],
 	["Variety Show", "Each different movement attack in a combo gives the rest of it +12%."],
