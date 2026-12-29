@@ -23,6 +23,7 @@ var _hits := 0
 var _high := 0
 var _landed := 0
 var _ledge: StaticBody3D = null
+var _home := Vector3.ZERO
 
 
 func _check(ok: bool, what: String) -> void:
@@ -118,6 +119,7 @@ func _to_rim() -> void:
 	col.shape = box
 	_ledge.add_child(col)
 	root.add_child(_ledge)
+	_home = _e.global_position
 	_ledge.global_position = _e.floor_point() + Vector3(5, 5.75, 0)
 	_p.global_position = _ledge.global_position + Vector3.UP * 1.4
 	_p.velocity = Vector3.ZERO
@@ -177,10 +179,12 @@ func _physics_process(_delta: float) -> bool:
 					busy += int(_states[s])
 			print("%s, you up on a ledge: lost %.0f health, %s" % [_kind, 1.0e6 - _p.health_component.health, str(_states)])
 			_check(busy > RIM / 4, "it keeps attacking with you up on a ledge (%d%% of the time)" % (100 * busy / RIM))
-			_e.state_machine.transition_to("EnemyWander")
 	elif _t > 40 + BOUNCE + RIM and _t < 40 + BOUNCE + RIM + 40:
 		_p.global_position = _ledge.global_position + Vector3.UP * 1.3        # (the Sentry's wind can blow you off it)
 		_p.velocity = Vector3.ZERO
+		if _t == 40 + BOUNCE + RIM + 10:
+			_e.global_position = _home                   # (a flyer may be over the ledge itself: its floor)
+			_e.state_machine.transition_to("EnemyWander")
 	elif _t > 40 + BOUNCE + RIM + 40:
 		_check(_states.size() > 0 and _e.out_of_pit() and _state_now() == "EnemyWander", "unhurt, it waits below for you to come down (%s, provoked %s)" % [_state_now(), _e.provoked])
 		_next()

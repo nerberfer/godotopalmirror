@@ -64,7 +64,7 @@ func _process(_delta: float) -> void:
 			_choose()
 	if st is EnemyChase:
 		var d := enemy.distance_to_player()
-		if next == "Claw" and d > CLAW_GIVE_UP:
+		if next == "Claw" and (d > CLAW_GIVE_UP or enemy.height_gap() > EnemyWander.BOSS_WAKE_GAP + 1.0):    # (up over its head, too)
 			_set_next("Lunge" if last == "Lash" else "Lash")
 		enemy._seq = [next]
 

@@ -108,10 +108,46 @@ func _run() -> void:
 	_check("+50% health from floor 3", is_equal_approx(game.combo_health_mult(), 1.5))
 	game.floor_num = 1
 	_check("none on floor 1", is_equal_approx(game.combo_health_mult(), 1.0))
+	await _through_the_mirror(game)
 	game.combo_timer = false
 	await _frames(3)
 	_check("switched off: the old rules", not _m.running() and is_equal_approx(_m._eased(6.0), 6.0))
 	quit(1 if _bad else 0)
+
+
+## A combo goes to the next floor whole, its timer full; one that is over doesn't, nor does any into a new run.
+func _through_the_mirror(game) -> void:
+	_m.lose_combo()
+	await _still()
+	await _frames(30)
+	await _combo(3)
+	_m._quality = 2.0
+	_m.time_left = 1.0
+	var had := [_m.combo, _m.streak, _m.string_damage, _m._climb(), _hud._combo_list.rows().size()]
+	_e = null
+	await _next_floor(game)
+	var has := [_m.combo, _m.streak, _m.string_damage, _m._climb(), _hud._combo_list.rows().size()]
+	_check("the combo goes through the mirror", _m.running() and _m.alive and has == had and _hud._str_hits == 3, "%s, %s" % [had, has])
+	_check("...with a full timer", _m.time_left > _m.timer_full() - 0.5, "%.1f of %.1f s" % [_m.time_left, _m.timer_full()])
+	_m.lose_combo()
+	await _frames(3)
+	await _next_floor(game)
+	_check("a lost one doesn't", not _m.running() and _m.combo == 0 and _hud._combo_list.rows().is_empty())
+	_m._add_count(4)
+	game._keep_combo()
+	game.new_run()
+	_check("nor does one into a new run", game.take_kept("melee").is_empty() and game.take_kept("hud").is_empty())
+
+
+func _next_floor(game) -> void:
+	_hud = null
+	game.next_floor()
+	await _frames(12)
+	_p = get_first_node_in_group("Player")
+	_m = _p.melee
+	_hud = get_first_node_in_group("HUD")
+	_hud._close_skills()
+	await _frames(3)
 
 
 func _still() -> void:
@@ -157,8 +193,8 @@ func _frames(n: int) -> void:
 	for i in n:
 		await physics_frame
 		if _hud:
-			_overs += 1 if _hud._combo_bar._lost > _over_was else 0
-			_over_was = _hud._combo_bar._lost
+			_overs += 1 if _hud._style_panel._lost > _over_was else 0
+			_over_was = _hud._style_panel._lost
 		if _e and _hold:
 			var fwd: Vector3 = -_p.get_node("Head").global_transform.basis.z
 			fwd.y = 0.0

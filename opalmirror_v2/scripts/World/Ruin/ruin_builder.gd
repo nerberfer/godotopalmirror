@@ -2759,6 +2759,7 @@ const PIT_PLATS := [           # [faces before the doorway, width along the wall
 const PIT_PIER_UP := 1.8       # the climbing pedestal's top above the floor
 const PIT_PED := 2.6           # ... and how wide it is
 var pit_routes: Array = []     # per pit: [doorway, [platform tops and centres...], pier top] (tests climb them)
+var pit_decks: Array = []      # its climb's platforms: [back edge's middle at the top, along the wall, inward, width, the pit's floor, material]
 var pit_gates: Array = []      # the boss pit's doorways: [floor middle, normal out of the pit]
 
 
@@ -2869,7 +2870,11 @@ func _pit(s: Dictionary, si: int) -> void:
 			var al: Vector2 = f[1]
 			var inn: Vector2 = f[2]
 			var ptop: float = top - float(pl[2])
-			_pit_platform(Vector3(at.x, ptop, at.y), Vector3(al.x, 0, al.y), Vector3(inn.x, 0, inn.y), pl[1])
+			if boss_pit:                                     # (Dungeon hangs them: they fall when the fight starts, PitDeck)
+				pit_decks.append([Vector3(at.x, ptop, at.y), Vector3(al.x, 0, al.y), Vector3(inn.x, 0, inn.y), pl[1], y, _mat("wood", "wood", _group)])
+				_claim(Vector3(at.x, ptop, at.y) + Vector3(inn.x, 0, inn.y) * (PIT_PLAT_D * 0.5 - 0.15), 2.0)
+			else:
+				_pit_platform(Vector3(at.x, ptop, at.y), Vector3(al.x, 0, al.y), Vector3(inn.x, 0, inn.y), pl[1])
 			tops.append([Vector3(at.x, ptop, at.y) + Vector3(inn.x, 0, inn.y) * PIT_PLAT_D * 0.5, ptop])
 			if pl[0] > 0:
 				_torch(Vector3(at.x, ptop, at.y), Vector3(inn.x, 0, inn.y), 2.6)          # (lights the way up)

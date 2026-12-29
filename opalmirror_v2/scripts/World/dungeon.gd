@@ -1509,6 +1509,11 @@ func _shut_pit(shut: bool) -> void:
 			g.slam()
 		else:
 			g.open()
+	for pd: PitDeck in _pit_decks:
+		if shut:
+			pd.crumble()
+		else:
+			pd.rebuild()
 	Sfx.play("gate_shut" if shut else "gate_open")
 	if shut:
 		player.add_shake(0.25)
@@ -2111,6 +2116,7 @@ var ruin: RuinGraph = null
 var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawned in the exit pit
 var _boss_enemy: Enemy = null  # ... once it's there
 var _pit_gates: Array = []     # the boss pit's gates (PitGate)
+var _pit_decks: Array = []     # its climb's platforms (PitDeck): down with the gates
 var _pit_sealed := false       # they stay shut until every other enemy is dead (_check_pit)
 var _pit_boss: Enemy = null    # who fights in it (in the sandbox too)
 var _pit_shut := false         # ... and they're down again for that fight (_watch_pit)
@@ -2179,6 +2185,11 @@ func _ready_ruin() -> void:
 		gate.setup(pg[0], pg[1], not _pit_sealed)
 		gate.left = _others_alive
 		_pit_gates.append(gate)
+	for pd in b.pit_decks:
+		var deck := PitDeck.new()
+		nav_region.add_child(deck)
+		deck.callv("setup", pd)
+		_pit_decks.append(deck)
 	var st: Dictionary = ruin.spaces[ruin.start]
 	# until the colliders exist, hold the player just inside the first doorway (always kept
 	# clear); _place_ruin_player then picks the final, checked spot

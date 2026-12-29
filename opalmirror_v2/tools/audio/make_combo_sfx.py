@@ -161,4 +161,22 @@ def over():
 
 
 save(out + "/combo_over.wav", over(), 0.75)
+
+
+def heart():
+    # the combo timer's last seconds (Drayton, Dec 28 2026): one heartbeat, da-dum, two soft skin thuds that sag in pitch, the second lower
+    n = int(SR * 0.42)
+    x = np.zeros(n)
+    for at, f0, g in [(0.0, 88.0, 1.0), (0.15, 70.0, 0.75)]:
+        m = n - int(SR * at)
+        t = np.arange(m) / SR
+        f = f0 * (0.62 + 0.75 * np.exp(-t / 0.035))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        thud = (np.sin(ph) + 0.4 * np.sin(2 * ph) * np.exp(-t / 0.05) + 0.18 * np.sin(3 * ph) * np.exp(-t / 0.03)) * env(m, 0.004, 0.07)
+        skin = np.convolve(rng.standard_normal(m), np.ones(30) / 30, mode="same") * env(m, 0.001, 0.012) * 1.6
+        x[n - m:] += (thud + skin) * g
+    return x * np.clip((n / SR - np.arange(n) / SR) / 0.06, 0, 1)
+
+
+save(out + "/combo_heart.wav", heart(), 0.85)
 print("ok")

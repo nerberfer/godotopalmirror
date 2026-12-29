@@ -22,6 +22,16 @@ const C_LINE := Color(0.62, 0.6, 0.56, 0.7)
 var _rows: Array = []             # [text, color]
 
 
+## The rows, and putting them back: a combo carried to the next floor.
+func rows() -> Array:
+	return _rows
+
+
+func keep(kept: Array) -> void:
+	_rows = kept
+	queue_redraw()
+
+
 func clear_rows() -> void:
 	_rows.clear()
 	queue_redraw()

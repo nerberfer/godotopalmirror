@@ -805,7 +805,7 @@ func beat_miss(d: float = 0.0, charge: bool = false) -> void:
 ## Steady Hands let a mistimed click pass.
 func beat_held() -> void:
 	if Game.combo_timer:
-		_combo_bar.saved()
+		_style_panel.saved()
 	elif _arcs:
 		_arcs.held()
 
@@ -814,7 +814,7 @@ func beat_held() -> void:
 const OVER_SOUND_FROM := 3
 func combo_over(n: int) -> void:
 	if Game.combo_timer:
-		_combo_bar.lost()
+		_style_panel.lost()
 	elif _arcs:
 		_arcs.combo_over(n)
 	if n >= OVER_SOUND_FROM:
@@ -859,12 +859,10 @@ func _tick_timing_hint(delta: float) -> void:
 
 
 ## The style rank panel: right side, below the minimap, with the string list under it.
-const ComboBar := preload("res://scripts/UI/combo_bar.gd")
-var _combo_bar: ComboBar
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
-	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -34))
+	_place(_style_box, Vector2(1, 0.5), Vector2(-206, -26))
 	root.add_child(_style_box)
 	_style_panel = StylePanel.new()
 	_style_panel.size = Vector2(200, 70)
@@ -875,10 +873,13 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
-	_combo_bar = ComboBar.new()
-	_combo_bar.custom_minimum_size = Vector2(200, 34)
-	_place(_combo_bar, Vector2(0.5, 1), Vector2(-100, -40))
-	root.add_child(_combo_bar)
+	var kept: Dictionary = Game.take_kept("hud")       # a combo carried through the mirror
+	if not kept.is_empty():
+		_str_hits = kept.hits
+		_str_mult = kept.mult
+		_str_flawless = kept.flawless
+		_str_score = kept.score
+		_combo_list.keep(kept.rows)
 	# "5 combo!", popped just above the reticle at a milestone
 	_mile_pop = _label("", Game.FONT_BODY, C_MILE)
 	_mile_pop.custom_minimum_size = Vector2(120, 0)
@@ -920,19 +921,23 @@ func _update_style(delta: float) -> void:
 			return
 	_style_box.visible = not _menu_open
 	_combo_list.visible = not _menu_open
-	_combo_bar.show_time(_melee, delta)
-	_combo_bar.visible = _combo_bar.visible and not _menu_open
 	var m := _melee
 	var sp := _style_panel
 	sp.hits = _str_hits                              # the last string's own numbers
 	sp.mult = _str_mult
 	sp.flawless = _str_flawless
 	sp.score = _str_score
+	sp.show_time(m, delta)
 	sp.queue_redraw()
 	# lit while the combo is alive, dark the moment it is over (Drayton, Dec 27 2026)
 	var light := Color.WHITE if m.alive else C_COMBO_OVER
 	sp.modulate = sp.modulate.lerp(light, minf(delta * 14.0, 1.0))
 	_combo_list.modulate = sp.modulate
+
+
+## What the panel and the list show, for the next floor (Game.next_floor).
+func kept_combo() -> Dictionary:
+	return {"hits": _str_hits, "mult": _str_mult, "flawless": _str_flawless, "score": _str_score, "rows": _combo_list.rows()}
 
 
 ## The first health lost on a floor: the opal chest is gone (the floor bar's gem loses its opal colour).
