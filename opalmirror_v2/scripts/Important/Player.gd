@@ -2590,6 +2590,7 @@ func _end_zip(dir: Vector3, jumped: bool, arrived: bool) -> void:
 			var atk := Attack.new(dmg, self, float(st.knockback))
 			atk.crit = crit
 			_hook_enemy.take_hit(atk)
+			melee.refill()
 			viewmodel.swing(float(st.attack_speed) * 1.5)
 			_shake = maxf(_shake, 0.5)
 		velocity *= 0.3
@@ -2643,6 +2644,7 @@ func _bash() -> void:
 			e.apply_charge()
 		hit = true
 	if hit:
+		melee.refill()
 		_shake = maxf(_shake, 0.5)
 		viewmodel.kick(1.0)
 
@@ -2679,6 +2681,8 @@ func on_damage(attack: Attack) -> void:
 		Game.floor_hurt = true                       # health lost (not to a fall): this floor's chest won't be opal
 		get_tree().call_group("HUD", "opal_lost")
 	melee.player_hit()
+	if not attack.fall and attack.damage > 0.0:
+		melee.hurt()
 	_shake = 1.0
 	Game.rumble(0.5, 0.8, 0.22)
 	if _drink_t > 0.0:

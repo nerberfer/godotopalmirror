@@ -210,6 +210,11 @@ func _whiff() -> void:
 	_counted = true
 	if spare_whiff > 0.0:
 		return
+	if running():                                    # it adds nothing, and costs nothing but the time
+		streak = maxi(streak - _streak_add, 0)
+		if player.in_fight():
+			player.get_tree().call_group("HUD", "combo_whiff")
+		return
 	_string_serial += 1
 	var had := _string_hits > 0 or streak > 0   # swinging at air with nothing going: no fuss
 	streak = 0
@@ -344,6 +349,7 @@ func head_changed() -> void:
 	if h == _last_head:
 		return
 	_last_head = h
+	lose_combo()
 	armed = false
 	_opener = false
 	_counter_pending = false
@@ -550,12 +556,12 @@ func spell_cast(kind: String) -> Dictionary:
 	_spell_ctx = _move_special(kind) if kind in ["blink", "ward"] else ""
 	_spell_time = _spell_arm()
 	var mult := 1.0
-	if _spell_next > 0:
+	if _spell_next > 0 or running():
 		mult = _climb()
 	if _spell_next > 0 or streak > 0:
 		mult *= 1.0 + _aff("c_weave") / 100.0         # the Weave affix: spells during a weapon string
 	cast.emit(_string_serial if _spell_next > 0 else 0)
-	return {"string": _string_serial if _spell_next > 0 or _spell_opened_string else 0, "mult": mult}
+	return {"string": _string_serial if _spell_next > 0 or _spell_opened_string or running() else 0, "mult": mult}
 
 
 func _clear_spell_window() -> void:
@@ -581,6 +587,12 @@ func staff_spell_route() -> String:
 
 
 func spell_landed(string_id: int, damage: float) -> void:
+	if damage > 0.0 and player.alive:
+		refill()
+	_tally(string_id, damage)
+
+
+func _tally(string_id: int, damage: float) -> void:
 	if string_id != 0 and string_id == _string_serial and player.alive:
 		_add_score(damage)
 
@@ -588,12 +600,12 @@ func spell_landed(string_id: int, damage: float) -> void:
 ## The string a status applied right now belongs to (0: no string going). Its damage-over-time
 ## ticks count toward that string's score while it is still the current one (EnemyStatus).
 func status_string() -> int:
-	return _string_serial if (phase != "" or armed or _string_hits > 0) else 0
+	return _string_serial if (phase != "" or armed or _string_hits > 0 or running()) else 0
 
 
 ## The combo count while a string is going, else 0 (`combo` keeps the last string's), with the swing under way.
 func live_count() -> int:
-	if phase == "" and not armed and _spell_time <= 0.0:
+	if phase == "" and not armed and _spell_time <= 0.0 and not running():
 		return 0
 	return combo + (_links if phase != "" and not _counted else 0)
 
@@ -604,6 +616,63 @@ func _clear_count() -> void:
 	_string_hits = 0
 	_milestones = 0
 	_finishers = 0
+
+
+## The combo timer (a trial, Drayton, Dec 28 2026; Game.combo_timer, F1 Player tab). A combo is no longer tied to the swings:
+## it lives as long as its timer, which every hit fills, and the bigger the combo the longer it is ("combo building up a
+## timer is really nice [...] the movement incentive to the next room is just to beat the timer"). Swings that miss and clicks off the
+## beat add nothing and don't end it; losing health does. A swing begun in time still counts if it lands.
+const TIMER_BASE := 5.0          # s
+const TIMER_STEP := 0.5          # s more for each combo...
+const TIMER_MAX := 15.0          # ...up to this
+var time_left := 0.0
+var _running := false
+var _streak_add := 0             # what this swing added to the streak: taken back if it hits nothing
+var _carried := false            # a swing from rest that goes on with the combo: it hits with the combo's multiplier
+
+func running() -> bool:
+	return _running and Game.combo_timer
+
+
+func timer_full() -> float:
+	return minf(TIMER_BASE + TIMER_STEP * combo, TIMER_MAX)
+
+
+func refill() -> void:
+	if running():
+		time_left = timer_full()
+
+
+## The timer ran out, you were hit, or you changed weapon head: count and multiplier are gone.
+func lose_combo() -> void:
+	if not _running:
+		return
+	_running = false
+	time_left = 0.0
+	_string_serial += 1
+	streak = 0
+	_streak_add = 0
+	_quality = 0.0
+	_carried = false
+	string_damage = 0.0
+	_specials.clear()
+	_clear_count()
+	player.get_tree().call_group("HUD", "combo_string_start")
+	player.get_tree().call_group("HUD", "beat_hit", 0, false)
+
+
+## An enemy's hit cost you health (not a fall: Player.on_damage).
+func hurt() -> void:
+	if running() and not player.skill_fx.steady_hit(self):
+		lose_combo()
+
+
+func _run_timer(delta: float) -> void:
+	if not _running:
+		return
+	time_left = maxf(time_left - delta, 0.0)
+	if not Game.combo_timer or time_left <= 0.0 and phase not in ["wind", "charge", "active"]:
+		lose_combo()
 
 
 ## Whether the combo on the screen is alive: it has landed a hit and can still go on (a click, a move, a dodge or a perfect
@@ -624,7 +693,7 @@ func _goes_on() -> bool:
 
 
 func _watch_alive() -> void:
-	var now := combo > 0 and not _spent and _goes_on()
+	var now := running() if Game.combo_timer else combo > 0 and not _spent and _goes_on()
 	if alive and (not now or combo < _alive_n):       # (a lower count: lost and begun again between two looks)
 		_spent = combo > 0 and not now
 		player.get_tree().call_group("HUD", "combo_over", _alive_n)
@@ -641,6 +710,9 @@ func _add_count(n: int) -> void:
 	var every := _milestone_every()
 	var was := combo / every
 	combo += n
+	if Game.combo_timer and combo > 0:
+		_running = true
+		time_left = timer_full()
 	if combo / every > was:
 		_milestone(combo / every * every)
 
@@ -658,19 +730,21 @@ func _milestone(n: int) -> void:
 
 
 func status_landed(string_id: int, damage: float) -> void:
-	spell_landed(string_id, damage)
+	_tally(string_id, damage)                        # (damage over time doesn't fill the timer)
 
 
 ## Keep weapon step one available for the first swing after a spell opener.
 func _open_spell_string() -> void:
 	step_i = -1
 	_speed = _current_speed()
-	_string_serial += 1
 	_spell_opened_string = true
 	_spell_socket = ""
 	_missed = false
 	_counter_pending = false
 	_counter_t = -1.0
+	if running():
+		return                                       # it goes on with the combo you have
+	_string_serial += 1
 	_clear_count()
 	_string_counter = false
 	_quality = 0.0
@@ -690,7 +764,18 @@ func _climb() -> float:
 	var n := streak + _quality
 	if Game.perk("standing_ovation"):
 		n += maxi(live_count() - OVATION, 0)
-	return streak_mult(n) * (1.0 + _aff("c_encore") / 100.0 * _milestones)
+	return _eased(streak_mult(n)) * (1.0 + _aff("c_encore") / 100.0 * _milestones)
+
+
+## With the combo timer combos last, so past EASE_FROM the multiplier climbs slower, up to MULT_MAX (Standing Ovation: MULT_OVATION).
+const EASE_FROM := 2.5
+const EASE := 0.33
+const MULT_MAX := 4.0
+const MULT_OVATION := 5.0
+func _eased(m: float) -> float:
+	if not Game.combo_timer or m <= EASE_FROM:
+		return m
+	return minf(EASE_FROM + (m - EASE_FROM) * EASE, MULT_OVATION if Game.perk("standing_ovation") else MULT_MAX)
 
 
 func _arm_time() -> float:
@@ -747,7 +832,7 @@ func _role_mult() -> float:
 ## lasts, so it's the number the HUD shows (Drayton: the shown multiplier dipped mid-combo when
 ## it included the finisher and counter bonuses, which apply to one hit only).
 func _run_mult() -> float:
-	if not _perfect:
+	if not _perfect and not _carried:
 		return 1.0
 	return _climb()
 
@@ -780,7 +865,7 @@ func _sure_crit(e: Enemy) -> bool:
 func next_blow(e: Enemy) -> float:
 	if not handles_current():
 		return 0.0
-	var was := [_step, _ctx, _perfect, _finisher, _step_counter, _step_counter_kind, _specials, streak, step_i, _looped, _step_grade]
+	var was := [_step, _ctx, _perfect, _finisher, _step_counter, _step_counter_kind, _specials, streak, step_i, _looped, _step_grade, _carried]
 	var under_way := phase in ["wind", "charge", "active"] and not _step_hit
 	if not under_way:
 		_suppose_next()
@@ -800,6 +885,7 @@ func next_blow(e: Enemy) -> float:
 	step_i = was[8]
 	_looped = was[9]
 	_step_grade = was[10]
+	_carried = was[11]
 	return dmg
 
 
@@ -859,7 +945,8 @@ func _suppose_next() -> void:
 		_specials[move] = true
 	else:
 		_step = _chain()[step_i]
-	streak = streak + 1 + (1 if _earned() else 0) if timed else 0
+	_carried = running() and not timed
+	streak = streak + 1 + (1 if _earned() else 0) if timed or _carried else 0
 	_finisher = timed and _is_last()
 
 
@@ -1291,6 +1378,7 @@ func ring_cue(left: float, window: float) -> void:
 
 ## The Gulping Mossback's jaws shut on you (AbGulp): the combo is over, whatever was primed.
 func drop_combo() -> void:
+	lose_combo()
 	armed = false
 	_opener = false
 	_counter_pending = false
@@ -1369,6 +1457,7 @@ func _threat_soon() -> bool:
 ## A combo breaker landed (Enemy.hit_player; later-floor enemies only): the string is over,
 ## streak and count lost, as on a whiff, and the swing stops.
 func break_string() -> void:
+	lose_combo()
 	_whiff()
 	_dodge_wait = 0.0
 	_counter_pending = false
@@ -1454,6 +1543,8 @@ func _prime(ctx: String, next_step: int, spell_slot: String = "") -> void:
 ## Primed: the click fires the special step, counted as timed.
 func _fire_armed() -> void:
 	_held = Input.is_action_pressed("attack")
+	if running():
+		_sloppy = false
 	step_i = _armed_step
 	_ctx = _armed_pick()
 	_perfect_next = not _opener                      # an opener from a plain move isn't timed
@@ -1495,6 +1586,8 @@ func _disarm() -> void:
 	_counter_pending = false
 	if phase == "" and _spell_time <= 0.0:
 		step_i = 0
+		if running():
+			return
 		streak = 0
 		_quality = 0.0
 		_specials.clear()
@@ -1504,6 +1597,9 @@ func _disarm() -> void:
 ## A guard cancel that wasn't a perfect block: the string ends (streak lost).
 func _guard_drop() -> void:
 	step_i = 0
+	if running():                                    # (only this pass through the swings is over)
+		_end_now()
+		return
 	streak = 0
 	_quality = 0.0
 	_specials.clear()
@@ -1520,7 +1616,8 @@ func cancel() -> void:
 
 
 func _end_now() -> void:
-	_string_serial += 1
+	if not running():
+		_string_serial += 1
 	_clear_spell_window()
 	_spell_socket = ""
 	_spell_opened_string = false
@@ -1552,7 +1649,7 @@ func _start_step() -> void:
 	_looped = step_i >= _chain().size()          # past the finisher: the swings start over
 	step_i = step_i % _chain().size()
 	_ticked = false
-	if step_i == 0 and not _looped and not _spell_opened_string \
+	if step_i == 0 and not _looped and not _spell_opened_string and not running() \
 			and not (_counter_pending and _counter_kind == "carry" and streak > 0):     # (carried over from a loop just finished: still the same one)
 		# a new string
 		_specials.clear()
@@ -1617,12 +1714,22 @@ func _start_step() -> void:
 	_chain_dodges = 0
 	_links = 1 + move_link
 	_counted = false
-	streak = streak + 1 + move_link if _perfect else move_link
-	if step_i == 0 and not _looped and not _perfect and not _step_counter and _aff("c_headstart") > 0.0:
+	var was := streak
+	_carried = false
+	if running() and not _perfect:
+		_carried = not _sloppy
+		if _sloppy:
+			_links = 0                               # off the beat: it adds nothing and hits without the multiplier
+		else:
+			streak += _links
+	else:
+		streak = streak + 1 + move_link if _perfect else move_link
+	_streak_add = streak - was
+	if step_i == 0 and not running() and not _looped and not _perfect and not _step_counter and _aff("c_headstart") > 0.0:
 		streak += int(_aff("c_headstart"))           # the Head start affix: a new string starts at a link
 		_links += int(_aff("c_headstart"))
 	_step_mile = (combo + _links) / _milestone_every() > combo / _milestone_every()
-	if not _perfect:
+	if not _perfect and not running():
 		_quality = 0.0
 	var lucky: bool = player.skill_fx.lucky_step(_perfect)      # Lucky Seven
 	_finisher = _perfect and (_is_last() or lucky)
@@ -1701,6 +1808,7 @@ func _start_step() -> void:
 # ---------------- per frame ----------------
 
 func _physics_process(delta: float) -> void:
+	_run_timer(delta)
 	_watch_alive()
 	_update_swing_cam()
 	for id in _word.keys():
@@ -1888,8 +1996,14 @@ func _charge_phase(delta: float) -> void:
 			_broken = true                           # off the beat: big hit, but the combo ends
 			_perfect = false
 			_finisher = false
-			streak = 0
-			_quality = 0.0
+			if running():
+				streak = maxi(streak - _streak_add, 0)
+				_streak_add = 0
+				_links = 0
+				_carried = false
+			else:
+				streak = 0
+				_quality = 0.0
 			player.get_tree().call_group("HUD", "beat_miss", _charge_t - CHARGE_TIME, true)
 		else:
 			player.get_tree().call_group("HUD", "beat_ok")
@@ -1910,6 +2024,8 @@ func _extend_holds(t: float) -> void:
 
 
 func _chain_next() -> void:
+	if running():
+		_sloppy = false                              # back on the beat
 	if _move_chain:
 		_ctx = _next_ctx if _next_ctx == "grapple" else _armed_pick()
 		armed = false
@@ -2318,7 +2434,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		if _step.get("shield_break", false) and enemy.shield_hits > 0:
 			enemy.shield_hits = 0
 			enemy.call("_update_shield")
-		player.melee_beat = _run_mult() if _perfect else 0.0
+		player.melee_beat = _run_mult() if _perfect or _carried else 0.0
 		player.melee_bonus = _bonus_mult()
 		# the hit mark: size, impact and colour from the running multiplier (Forge to opal)
 		player.melee_slash = {"timed": _perfect and not _sloppy, "grade": _step_grade,

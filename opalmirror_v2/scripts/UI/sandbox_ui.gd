@@ -654,6 +654,20 @@ func _build_player() -> void:
 		_opal.mouse_entered.connect(func(): _popup.show_for(_opal, "[b]Opal chest[/b]\nOn while you've lost no health this floor. Click to toggle."))
 		purse.add_child(_opal)
 
+	# the combo timer (MeleeCombo.running), or the rules before it: to compare
+	var rules := _row(r, "Combo rules")
+	var kinds: Array[Button] = []
+	for opt in [["Timer", true], ["Before", false]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(Game.combo_timer == opt[1])
+		b.pressed.connect(func():
+			Game.combo_timer = opt[1]
+			for c in kinds:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Combo rules[/b]\nTimer: hits fill it, misses don't end a combo, losing health does. The multiplier tops out at x4 and enemies have +50% health from floor 3.\nBefore: as it was. Health changes on enemies that appear after you switch."))
+		rules.add_child(b)
+		kinds.append(b)
+
 	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
 	var music := _row(r, "Music")
 	var chips: Array[Button] = []

@@ -465,7 +465,7 @@ func _pry_step() -> void:
 	if melee.armed:
 		melee.keep_counter()
 		melee.keep_primed()
-	if _struck and (melee.streak < _links or (melee.streak == 0 and melee.phase == "active")):
+	if _struck and (melee.streak < _links or melee.running() and melee.streak == _links or (melee.streak == 0 and melee.phase == "active")):
 		_give_up()                                   # off the beat: that one doesn't hold them
 	elif _struck:
 		_wedge()

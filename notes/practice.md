@@ -28,6 +28,7 @@
   - Kept in the save (`challenges`, `Game.challenge_done`). Older saves: `Challenge.OLD` counts "moves" for the three strikes and "chain" for "mix", and whoever finished the older final test ("exam") is done.
   - What lands is told by `MeleeCombo.landed` and `cast`. Its text hangs on the HUD, not on `Practice`: anything in the world is drawn at the world view's size.
   - Test: `tools/qa/challenge_test.gd` (`CHALLENGE_PART=1`, `2`, `3`).
+- With the combo timer (Dec 28 2026): Rhythm counts timed hits in a row itself, since the combo outlives a slip; Keep It Alive teaches the timer; Final Fight says that getting hit ends your combo.
 - Test: `tools/qa/practice_test.gd` (every enemy and boss; `PRACTICE_PART=1` and `2` run half each).
 - Keeping the lessons true (Drayton, Dec 24 2026: "make sure we keep this updated as the movement and combat system is refined"). After a change to combat or movement, before pushing it:
   1. Read every lesson in `Challenge.LIST` (`goal`, `how`), not only the obvious one, and ask whether it is still true and still teaches what we want players to do. A test can't tell: when free movement strikes became weaker, every test passed while a lesson still sold them as a bonus.
