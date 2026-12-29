@@ -2117,6 +2117,7 @@ func _block_check(attack: Attack):
 	guard -= raw * float(st.guard_cost)
 	attack.damage = raw * float(st.block_pass)
 	attack.knockback *= 0.3
+	attack.blocked = guard > 0.0
 	if guard <= 0.0:
 		# guard break: the overflow comes through, and the shield drops for a moment
 		attack.damage += -guard / maxf(float(st.guard_cost), 0.01)
@@ -2677,7 +2678,7 @@ func on_damage(attack: Attack) -> void:
 	if not attack.fall:
 		get_tree().call_group("Dungeon", "on_player_hurt")
 	melee.player_hit()
-	if not attack.fall and attack.damage > 0.0:
+	if not attack.fall and not attack.blocked and attack.damage > 0.0:
 		melee.hurt()
 	_shake = 1.0
 	Game.rumble(0.5, 0.8, 0.22)

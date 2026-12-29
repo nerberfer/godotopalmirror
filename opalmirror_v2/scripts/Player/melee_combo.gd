@@ -690,7 +690,7 @@ func lose_combo() -> void:
 	player.get_tree().call_group("HUD", "beat_hit", 0, false)
 
 
-## An enemy's hit cost you health (not a fall: Player.on_damage).
+## An enemy's hit cost you health (not a fall or a hit your shield blocked: Player.on_damage).
 func hurt() -> void:
 	if not running():
 		return

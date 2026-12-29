@@ -110,12 +110,15 @@ func _physics_process(_delta: float) -> bool:
 		3:  # plain: cancel in recovery, no perfect block -> the string ends after the window
 			if _m.phase in ["follow", "hold", "ret"]:
 				_m.streak = maxi(_m.streak, 2)               # (the dummy may have been knocked out of reach)
+				_m._running = true                           # (...so whether its combo timer is running is set here too)
+				_m.time_left = 5.0
 				_m.guard_cancel(0.18)
 				_wait_f = _f + 20                            # ~0.33 s > 0.23 s window
 				_stage = 4
 		4:
 			if _f == _wait_f:
-				_check("no perfect block ends the string", _m.streak == 0 and _m.step_i == 0 and not _m.armed,
+				_check("no perfect block: back to the first swing, the combo itself goes on (combo timer)",
+						_m.running() and _m.streak >= 2 and _m.step_i == 0 and not _m.armed,
 						"streak=%d step=%d armed=%s" % [_m.streak, _m.step_i, _m.armed])
 				_stage = 5
 		5:  # wind-up: once the lock is over, start a swing and cancel it in its wind-up

@@ -709,7 +709,7 @@ func _build_player() -> void:
 			Game.combo_timer = opt[1]
 			for c in kinds:
 				c.set_pressed_no_signal(c == b))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Combo rules[/b]\nTimer: hits fill it, misses don't end a combo, losing health does. The multiplier tops out at x4 and enemies have +50% health from floor 3.\nBefore: as it was. Health changes on enemies that appear after you switch."))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Combo rules[/b]\nTimer: hits fill it, misses don't end a combo, losing health does (not through a block). The multiplier tops out at x4 and enemies have +50% health from floor 3.\nBefore: as it was. Health changes on enemies that appear after you switch."))
 		rules.add_child(b)
 		kinds.append(b)
 

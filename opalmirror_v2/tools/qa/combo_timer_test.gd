@@ -96,6 +96,24 @@ func _run() -> void:
 	fall.fall = true
 	_p.on_damage(fall)
 	_check("a fall doesn't end it", _m.running())
+	var kept := [_m.combo, _m.streak]
+	Input.action_press("block")                      # out of the swing, and too late for a perfect block
+	await _frames(40)
+	var hp: float = _p.health_component.health
+	_p.health_component.clear_invuln()
+	_p.health_component.damage(Atk.new(8.0, _e))
+	await _frames(20)
+	_check("a normal block lets damage through and keeps the combo", _p.health_component.health < hp and _p.blocking
+			and _m.running() and [_m.combo, _m.streak] == kept and _overs == 0, "%.1f of %.1f health, %d combo" % [_p.health_component.health, hp, _m.combo])
+	_p.guard = 1.0
+	_p.health_component.clear_invuln()
+	_p.health_component.damage(Atk.new(8.0, _e))
+	await _frames(3)
+	_check("a broken guard ends it", not _m.running() and _overs == 1)
+	Input.action_release("block")
+	await _frames(100)
+	_overs = 0
+	await _combo(3)
 	_p.on_damage(Atk.new(5.0, _e))
 	await _frames(2)
 	_check("a hit ends it", not _m.running() and _m.streak == 0 and _overs == 1)

@@ -19,6 +19,8 @@ var slashed: bool = false
 var status_tick: bool = false
 ## The ground or an abyss, not a hit: it doesn't cost the opal chest (Player.on_damage).
 var fall: bool = false
+## A raised shield took it without breaking: the rest that comes through doesn't end the combo (Player.on_damage).
+var blocked: bool = false
 ## Set by a Geodeback shell plate that took the hit (PlateShell.absorb): how hard it was (0 = it didn't).
 var stone: float = 0.0
 
