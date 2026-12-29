@@ -516,7 +516,7 @@ func absorb(attack: Attack) -> bool:
 		DamageNumber.spawn(lvl, at + Vector3.UP * 0.3, attack.damage, NUM_COLOR)
 	# heavy: the plate is driven in and springs back, the body rocks, chips and dust by how hard it was, a deep
 	# crunch, and the player's swing stops longer and shakes (MeleeCombo.stone_hit)
-	enemy.react_hit(away, 0.8 + 0.6 * strength, strength > 0.9)
+	enemy.react_hit(away, 0.8 + 0.6 * strength, strength > 0.9, at)
 	_dent(i, strength)
 	FX.debris(lvl, at, STONE, int(6 + 8 * strength), 2.4 + 1.6 * strength, 0.12 + 0.06 * strength)
 	FX.puffs(lvl, at, Color(0.62, 0.56, 0.52), int(2 + 3 * strength), 0.7, 0.28)
@@ -550,7 +550,7 @@ func _clink(at: Vector3, away: Vector3) -> void:
 	FX.debris(lvl, at, STONE, 4, 2.0, 0.1)
 	FX.burst(lvl, at - away * 0.2, Color(1.0, 0.92, 0.75), 5, 2.6, 0.08)
 	Sfx.play_at("hit_stone", at, -3.0, 0.7)
-	enemy.react_hit(away, 0.2)
+	enemy.react_hit(away, 0.2, false, at)
 
 
 func _break(i: int, at: Vector3, toward: Vector3) -> void:

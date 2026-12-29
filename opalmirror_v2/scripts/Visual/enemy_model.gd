@@ -71,12 +71,18 @@ var _aim: Node3D = null
 ## Death (Drayton, Dec 20 2026: one topple for every enemy and sinking through the floor looked arcadey and silly):
 ## the model's own clip, played once and held. A finisher or Flawless kill plays the heavy clip if there is one.
 @export var death_clip := "die"
-## Bones a hit snaps, and the most degrees a Solid hit turns each (HitFlinch); the jaw drops open by flinch_jaw_deg.
+## Bones or nodes a hit snaps, and the most degrees a Solid hit turns each (HitFlinch); the jaw drops open by
+## flinch_jaw_deg (negative: it opens the other way). flinch_chain: bone name prefix of a body without parents.
 @export var flinch := {}
 @export var flinch_jaw := ""
 @export var flinch_jaw_deg := 16.0
 ## The clip it reels in while a stagger stops it (Enemy.is_stunned); "" = none, it idles.
 @export var stagger_clip := ""
+## Only out of these clips (empty: any): a stagger mustn't pull it out of the ground, its shell or the air.
+@export var stagger_from: Array[String] = []
+## Joints that roll round while staggered, and how far, for a model without such a clip.
+@export var flinch_reel := {}
+@export var flinch_chain := ""
 @export var death_heavy_clip := ""
 ## How it reaches the floor if it died above it: "drop" (falls) or "drift" (sinks gently over DRIFT_TIME, in step
 ## with its clip).
@@ -315,7 +321,11 @@ func _ready() -> void:
 			_flinch.parts = flinch
 			_flinch.jaw = flinch_jaw
 			_flinch.jaw_deg = flinch_jaw_deg
+			_flinch.chain = flinch_chain
+			_flinch.reel = flinch_reel
+			_flinch.model = _model
 			sks[0].add_child(_flinch)
+			_flinch.setup(ap)
 	if ap:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)
@@ -393,6 +403,8 @@ func _process(delta: float) -> void:
 		_end_step(delta)
 		return
 	if _dead:
+		if _flinch:
+			_flinch.step(delta, false, false)       # the blow that killed it springs back as it falls
 		_die_step(delta)
 		return
 	if sprite == null or not is_instance_valid(sprite):
@@ -402,7 +414,8 @@ func _process(delta: float) -> void:
 		return
 	var held: bool = enemy.has_method("body_held") and enemy.body_held()
 	if _flinch:
-		_flinch.held = held
+		_flinch.step(delta, held, enemy.has_method("is_stunned") and enemy.is_stunned()
+				and (stagger_from.is_empty() or _clip in stagger_from))
 	if not _dozing:
 		_play()
 		if held and ap:
@@ -1181,7 +1194,8 @@ func _play() -> void:
 	var moving := move_map.has(clip) and ground > 0.3
 	if moving:
 		clip = move_map[clip]
-	var reel: bool = stagger_clip != "" and HitFlinch.on and enemy.has_method("is_stunned") and enemy.is_stunned()
+	var reel: bool = stagger_clip != "" and HitFlinch.on and enemy.has_method("is_stunned") and enemy.is_stunned() \
+			and (_clip == stagger_clip or stagger_from.is_empty() or _clip in stagger_from)
 	if reel:
 		moving = false
 		clip = stagger_clip
@@ -1302,6 +1316,9 @@ func _exit_tree() -> void:
 
 
 func _ground_speed() -> float:
+	# thrown back by a hit isn't travelling: it would walk off that way and turn its back on you
+	if HitFlinch.on and enemy.has_method("is_stunned") and float(enemy.get("_stun")) > 0.0 and (enemy.get("_knock") as Vector3).length() > 0.3:
+		return 0.0
 	var v = enemy.get("velocity")
 	return Vector2(v.x, v.z).length() if v is Vector3 else 0.0
 

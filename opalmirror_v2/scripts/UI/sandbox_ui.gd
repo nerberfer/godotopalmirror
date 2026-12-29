@@ -752,7 +752,7 @@ func _build_player() -> void:
 			HitFlinch.on = opt[1]
 			for c in hands:
 				c.set_pressed_no_signal(c == b))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Animation[/b]\nRework: your hands trail a turn, dip as you land and pull back in a dash. A Toad flinches where you hit it and reels when staggered.\nBefore: as it was."))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Animation[/b]\nRework: your hands trail a turn, dip as you land and pull back in a dash. Enemies flinch where you hit them and reel when staggered.\nBefore: as it was."))
 		hm.add_child(b)
 		hands.append(b)
 

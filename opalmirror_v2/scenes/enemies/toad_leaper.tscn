@@ -102,6 +102,7 @@ face_travel = false
 flinch = {"Head": 24.0, "Chest": 9.0, "ArmR": 14.0, "ArmL": 14.0}
 flinch_jaw = "Jaw"
 stagger_clip = "stunned"
+stagger_from = Array[String](["idle", "walk", "tongue", "swipe", "land"])
 death_knock = 1.2
 death_thud = 0.5
 death_dust = Color(0.42, 0.5, 0.36, 1)
