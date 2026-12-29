@@ -286,6 +286,7 @@ func _physics_process(_delta: float) -> bool:
 	var game = root.get_node_or_null("Game")
 	if _frame == 3:
 		game.player_class = "guardian"
+		game.enemy_holds = true                 # (its hold checks are about the rules before Dec 28 2026; fight_pace_test has today's)
 		game.start_sandbox()
 	if _frame == 50:
 		p = get_first_node_in_group("Player")

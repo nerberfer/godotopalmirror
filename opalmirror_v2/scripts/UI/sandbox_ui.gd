@@ -668,6 +668,20 @@ func _build_player() -> void:
 		rules.add_child(b)
 		kinds.append(b)
 
+	# whether your hits hold enemies (Enemy.beat_hold), or they fight back on their own rhythm: to compare
+	var en := _row(r, "Enemies")
+	var moods: Array[Button] = []
+	for opt in [["No holds", false], ["Holds", true]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(Game.enemy_holds == opt[1])
+		b.pressed.connect(func():
+			Game.enemy_holds = opt[1]
+			for c in moods:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Enemies[/b]\nNo holds: your hits don't delay their attacks, only slow their feet. Groups take turns, with a breather after 3 attacks.\nHolds: as it was. A few hits in a row keep an enemy from attacking."))
+		en.add_child(b)
+		moods.append(b)
+
 	# what a Flawless hit takes (MeleeCombo._judge): to compare
 	var fl := _row(r, "Flawless")
 	var ways: Array[Button] = []

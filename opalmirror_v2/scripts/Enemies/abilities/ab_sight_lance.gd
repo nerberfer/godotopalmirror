@@ -62,6 +62,12 @@ func _init() -> void:
 	return_state = "EnemyKite"
 
 
+## Without holds it opens up on you point blank too, or a wisp you stay on top of would never attack (all three of its attacks
+## start at 3 m, and your hits slow it as it backs off).
+func usable(dist: float, sees: bool) -> bool:
+	return super.usable(dist if Game.enemy_holds else maxf(dist, min_range), sees)
+
+
 func enter():
 	_t = 0.0
 	_fired = false

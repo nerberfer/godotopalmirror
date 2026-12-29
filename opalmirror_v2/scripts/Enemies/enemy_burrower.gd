@@ -25,6 +25,8 @@ func process(delta: float):
 	if enemy.is_on_wall() and _retreat > 0.0:
 		_retreat = minf(_retreat, 0.4)
 	var dist := enemy.distance_to_player()
+	if _retreat > 0.0 and enemy.dragging() and dist <= CLOSE:
+		_retreat = 0.0                           # you're on top of it: it fights instead of backing off
 	if _retreat > 0.0:
 		if enemy._hold_t <= 0.0:
 			_retreat = 0.0 if dist >= NEAR else maxf(0.0, _retreat - delta)
@@ -55,7 +57,7 @@ func _can_follow(next: String, dist: float) -> bool:
 	return ability.usable(dist, enemy.can_see_player())
 
 func physics_process(_delta: float):
-	if not enemy.player_alive() or enemy._hold_t > 0.0:
+	if not enemy.player_alive() or enemy._hold_t > 0.0 or enemy.dragging() and dist_close():
 		enemy.stop()
 		return
 	var dist := enemy.distance_to_player()
@@ -68,3 +70,7 @@ func physics_process(_delta: float):
 		enemy.move(toward.cross(Vector3.UP), enemy.walk_speed)
 	else:
 		enemy.stop()
+
+
+func dist_close() -> bool:
+	return enemy.distance_to_player() <= CLOSE

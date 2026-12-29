@@ -128,6 +128,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _f == 3:
 		_game.player_class = "guardian"
+		_game.enemy_holds = true                 # (its hold checks are about the rules before Dec 28 2026; fight_pace_test has today's)
 		_game.start_sandbox()
 		return false
 	if _f < 50:

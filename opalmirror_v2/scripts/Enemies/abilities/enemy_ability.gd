@@ -38,6 +38,7 @@ const WIND_QUICK := 0.9          # ~one sickle beat: cheap pack attacks only (sc
 const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you're in, then dodge
 const WIND_HEAVY := 1.75         # 1.5 mace beats: big hits and breakers (2.0 until the weapons sped up, Dec 24 2026)
 const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
+const OPENING := 1.2             # ...and without holds this long: with the next wind-up, room for the counter and a swing or two
 const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
 ## s from an attack only a jump clears to another enemy's that only a slide does, and the other way round (first measured for
 ## the Spore Puffer boss's throws).
@@ -107,7 +108,8 @@ func lands_in() -> float:
 ## Call when the attack is over.
 func finish() -> void:
 	_cd = cooldown
-	enemy.attack_timer = maxf(enemy.attack_gap, RECOVER_MIN)   # a counter always lands before the next one starts
+	var rest := RECOVER_MIN if Game.enemy_holds or enemy.boss or "frenzied" in enemy.elite_traits else OPENING
+	enemy.attack_timer = maxf(enemy.attack_gap, rest)   # a counter always lands before the next one starts
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0
 	enemy.calm()

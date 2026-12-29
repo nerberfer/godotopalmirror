@@ -179,6 +179,8 @@ var model: Node3D = null
 @onready var plate_shell: PlateShell = get_node_or_null("PlateShell") as PlateShell
 var _poise := 0.0
 var _hold_t := 0.0
+var _drag_t := 0.0             # without holds (Game.enemy_holds): s a hit still slows its feet, so it can't slip out of your combo
+const DRAG_TIME := 1.1
 var _hold_cd := 0.0
 ## Seconds until the attack it is winding up lands (set by telegraph); the player's dodge
 ## on this beat primes a counter. Large when nothing is coming.
@@ -412,7 +414,7 @@ func _physics_process(delta: float) -> void:
 func move(dir: Vector3, spd: float) -> void:
 	dir.y = 0.0
 	_move_dir = dir.normalized() if dir.length() > 0.001 else Vector3.ZERO
-	_move_speed = spd * (HOLD_MOVE if _hold_t > 0.0 else 1.0)
+	_move_speed = spd * (HOLD_MOVE if _hold_t > 0.0 or dragging() else 1.0)
 
 func stop() -> void:
 	_move_dir = Vector3.ZERO
@@ -565,9 +567,10 @@ func pick_ability(allowed: Array[String] = []) -> String:
 	if pick.alone and _claim_for < CLAIM_MAX and not floor_taken() and not _floor_free():
 		_claim = CLAIM                           # it wants you to itself: next, once the attacks under way are over
 		return ""
-	if not _group_clear(pick.windup) or not _dodge_clear(pick):
+	if not _group_clear(pick.windup) or not _dodge_clear(pick) or not _my_turn(pick):
 		return ""                                # someone else's attack lands about then: wait a moment
 	_claim = 0.0
+	_take_turn(pick)
 	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
 		_seq.pop_front()
 	_ability_sound(pick)
@@ -631,6 +634,91 @@ func _group_clear(land: float) -> bool:
 		if absf(e.strike_in - land) < EnemyAbility.GROUP_GAP:
 			return false
 	return true
+
+
+## A group fights in turns (Drayton, Dec 28 2026, with holds gone: "i definitely would want there to be logic behind these attacks
+## though and i wouldn't want the player to feel like they were up against undodgeable spam"). However many there are, their
+## attacks reach you TURN_GAP apart, a swing's time. After TURN_RUN of them in a row comes a breather, TURN_REST long. The
+## one you are hitting goes first, the one that went last lets the others go, and one you can't see waits longer. Not bosses: they have their own rhythm.
+const TURN_GAP := 1.6            # s between two enemies' attacks reaching you: a swing, and time to get back to it
+const TURN_RUN := 2              # this many without a pause between them...
+const TURN_REST := 3.0           # ...then at least this long to the next
+const TURN_AGAIN := 0.6          # s more for the one that went last, and while the one you are hitting is about to answer
+const TURN_UNSEEN := 0.6         # s more for one out of your view
+const TURN_VIEW := 0.5           # (cos: 60 degrees to either side of where you look)
+const TURN_KEEP := 6.0           # s an attack that has landed is remembered
+static var turns: Array = []     # [when it reaches you, whose], oldest first, times on `_clock`
+var _turn: Array = []            # the last of them that is this one's: it follows the attack while it is on its way
+
+
+static func _clock() -> float:
+	return Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
+
+
+func _in_view() -> bool:
+	var head := player.get_node_or_null("Head") as Node3D
+	if head == null:
+		return true
+	var look := -head.global_transform.basis.z
+	look.y = 0.0
+	var to := global_position - player.global_position
+	to.y = 0.0
+	return look.normalized().dot(to.normalized()) > TURN_VIEW
+
+
+func _company() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and not e.is_dead and not e.dummy and not e._paused() and e.state_machine and not (e.state_machine.current_state is EnemyWander):
+			return true
+	return false
+
+
+## Someone else is under your blows and ready to answer them.
+func _other_struck() -> bool:
+	for n in get_tree().get_nodes_in_group("Enemy"):
+		var e := n as Enemy
+		if e and e != self and not e.is_dead and not e._paused() and e._drag_t > 0.0 and e.attack_timer <= 0.0 and not (e.state_machine.current_state is EnemyAbility):
+			return true
+	return false
+
+
+func _my_turn(ab: EnemyAbility) -> bool:
+	if boss or Game.enemy_holds:
+		return true
+	var now := _clock()
+	turns = turns.filter(func(t: Array) -> bool: return t[0] > now - TURN_KEEP)
+	var others := turns.filter(func(t: Array) -> bool: return t[1] != get_instance_id())
+	if others.is_empty() and not _company():
+		return true                              # alone, it keeps its own rhythm
+	var land := now + ab.lands_in()
+	var before := turns.filter(func(t: Array) -> bool: return t[0] <= land)
+	before.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var gap := TURN_GAP + (0.0 if _in_view() else TURN_UNSEEN)
+	if _drag_t <= 0.0 and (_other_struck() or not before.is_empty() and before.back()[1] == get_instance_id()):
+		gap += TURN_AGAIN
+	var run := 0
+	for i in before.size():
+		run = run + 1 if i > 0 and before[i][0] - before[i - 1][0] < TURN_REST else 1
+	if run >= TURN_RUN:
+		gap = maxf(gap, TURN_REST)
+	for t: Array in turns:
+		if land - t[0] < gap and t[0] - land < TURN_GAP:
+			return false
+	return true
+
+
+func _take_turn(ab: EnemyAbility) -> void:
+	_turn = [_clock() + ab.lands_in(), get_instance_id()]
+	turns.append(_turn)
+
+
+## Keeps the turn's time true while the attack is on its way (a dive, a burrow and a charge only know as they go).
+func _track_turn() -> void:
+	if _turn.is_empty() or strike_in > 50.0 or strike_in < 0.0:
+		return
+	var ab := state_machine.current_state as EnemyAbility
+	_turn[0] = _clock() + strike_in + (ab.lands_in() - ab.windup if ab and winding > 0.0 else 0.0)
 
 
 ## Two enemies never ask for a jump and then a slide, or the other way round, faster than you can do both (Drayton, Dec 29
@@ -1172,7 +1260,10 @@ func _poise_max() -> float:
 func beat_hold(time: float, cost: float, free: bool = false) -> bool:
 	if free and not is_dead:
 		countered.emit()
-	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free):
+	if boss or unstoppable or is_dead or dummy or (_hold_cd > 0.0 and not free and Game.enemy_holds):
+		return false
+	if not Game.enemy_holds:
+		_drag_t = DRAG_TIME                      # its feet only: it attacks on its own rhythm (Drayton, Dec 28 2026)
 		return false
 	if free:
 		_hold_cd = 0.0
@@ -1247,6 +1338,11 @@ func is_held() -> bool:
 	return _hold_t > 0.0
 
 
+## Slowed by your last hit, unless an attack of its own is under way.
+func dragging() -> bool:
+	return _drag_t > 0.0 and winding <= 0.0 and strike_in > 50.0
+
+
 ## `interrupt`: only the shield bash and a fully charged hatchet strike (Drayton, Dec 21 2026) knock an
 ## enemy out of an attack it is winding up; every other stagger lets an attack already under way play on
 ## untouched (no AI pause either: that stalled the wind-up while `strike_in` kept counting, so a dodge
@@ -1277,6 +1373,8 @@ func _tick_status(delta: float) -> void:
 		strike_in = strike_in - delta if strike_in > -1.0 else 99.0   # after ~50 s and looked like an attack)
 	winding = maxf(winding - delta, 0.0)
 	_hold_cd = maxf(_hold_cd - delta, 0.0)
+	_drag_t = maxf(_drag_t - delta, 0.0)
+	_track_turn()
 	if _hold_t > 0.0:
 		_hold_t -= delta
 		if _hold_t <= 0.0:

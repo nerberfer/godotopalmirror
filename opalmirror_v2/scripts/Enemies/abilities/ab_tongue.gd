@@ -13,7 +13,8 @@ class_name AbTongue
 ##   wobbling as it comes back), not a beam.
 ## Committed: a combo hold or a stagger can't cut it. About half the time (chain_chance) it goes
 ## straight into a committed Hop (AbHop.chained), so you slide and then jump: the second dodge
-## chains onto the first counter (MeleeCombo chained dodges). Without the hop, its throat opens now.
+## chains onto the first counter (MeleeCombo chained dodges). Without holds only when it is alone with you: in a group two in a row eat
+## the breather (Enemy._my_turn). Without the hop, its throat opens now.
 const HEIGHT := 1.6
 const THROAT_OPEN := 1.5           # s the throat sac stays open (weak spot) after the sequence
 const PAST := 3.0                  # m the tongue reaches beyond its max range: backing off won't clear it
@@ -235,7 +236,7 @@ func _contact(p: Player) -> void:
 ## The tongue is back in: maybe hop straight at you (the two-beat sequence), else the throat opens.
 func finish() -> void:
 	var hop := enemy.state_machine.get_node_or_null("Hop")
-	if hop is AbHop and randf() < chain_chance and enemy.player_alive() and (hop as AbHop).chain_ok() \
+	if hop is AbHop and randf() < chain_chance and (Game.enemy_holds or not enemy._company()) and enemy.player_alive() and (hop as AbHop).chain_ok() \
 			and enemy._group_clear((hop as AbHop).windup):
 		_cd = cooldown
 		(hop as AbHop).chained = true

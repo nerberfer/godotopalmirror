@@ -24,6 +24,7 @@ var dev_start := false    # main-menu dev tool: the next run is a developer run 
 var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
 var music_v2 := true    # music 2.0: the dungeon synth bed and the layers combat brings in (ComboLayers; F1 Player tab: Music switches back to the combo beat)
 var flawless_timing := true   # a Flawless hit takes a click dead on the cue too, and has its own note and opal look (MeleeCombo._judge; F1 Player tab: Flawless)
+var enemy_holds := false  # combo hits hold an enemy (Enemy.beat_hold: no new attack until its poise runs out), as before Dec 28 2026; off: they attack on their own rhythm, in turns (Enemy._my_turn; a trial, F1 Player tab: Enemies)
 var combo_timer := true   # combos run on a timer that hits fill, and end when you lose health (MeleeCombo.running; a trial, F1 Player tab: Combo rules)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat
