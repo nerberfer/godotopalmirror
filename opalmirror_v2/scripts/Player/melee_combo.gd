@@ -1903,6 +1903,7 @@ func _start_step() -> void:
 	# counts too; a swing that was ended outright has no track left (Viewmodel.combo_end)
 	_from_track = viewmodel.combo_track()
 	_from_tu = viewmodel.combo_track_u()
+	_view_from = viewmodel.combo_view()
 	_from_tw = viewmodel.combo_track_w() if not _from_track.is_empty() else 0.0
 	_wind_len = float(_step.wind) * (PERFECT_WIND if _perfect else 1.0)
 	var entry_min := _wind_len + _chain_entry()      # the least time the trip over from the last swing takes
@@ -2230,6 +2231,7 @@ var _rear_from := 0.0            # how far reared back the strike was let go fro
 var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
 var _from_tu := 0.0
 var _from_tw := 0.0
+var _view_from := Vector2.ZERO   # how much the last swing was being kept in view when this one started
 
 
 const ENTRY_GAP := 20.0          # deg: a swing whose own start is further than this from the arm is entered directly
@@ -2308,6 +2310,15 @@ func _apply_pose(tremble: float) -> void:
 		"ret":
 			w = 1.0 - _recover_k(float(_step.hold) + _t)
 	viewmodel.set_combo_carry(phase == "wind" and _direct)
+	# the arm keeps in sight from the end of one strike until the next one's cock (Viewmodel.IN_VIEW)
+	var view := Vector2.ZERO
+	match phase:
+		"follow":
+			var ft := _t / maxf(float(_step.follow), 0.001)
+			view = Vector2(minf(ft / 0.35, 1.0), smoothstep(0.1, 1.0, ft))
+		"hold", "ret":
+			view = Vector2.ONE
+	viewmodel.set_combo_view(view, _view_from)
 	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
 
 

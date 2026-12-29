@@ -184,6 +184,20 @@ static func carry(a: Array, b: Array, w: float) -> Array:
 	return out
 
 
+## Joints q with the fist moved by `by` and turned by `spin` (camera space), the elbow where it was round the arm.
+static func moved(q: Array, by: Vector3, spin := Basis.IDENTITY) -> Array:
+	var pz := pose(q)
+	var sw := []
+	keep_swivel(q, sw)
+	var H := (pz.hand as Basis).orthonormalized()
+	var was := _held(pz.grip, H, sw[0])
+	var now := _held((pz.grip as Vector3) + by, spin * H, sw[0])
+	var out := q.duplicate()
+	for j in 7:
+		out[j] = clampf(float(q[j]) + wrapf(float(now[j]) - float(was[j]), -180.0, 180.0), LIMITS[j].x, LIMITS[j].y)
+	return out
+
+
 ## The joints that hold the fist at grip with basis H and the elbow at phi round the shoulder-wrist line (as solve
 ## measures it; not kept in range).
 static func _held(grip: Vector3, H: Basis, phi: float) -> Array:

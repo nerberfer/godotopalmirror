@@ -499,9 +499,9 @@ func _update_3d() -> void:
 	if rig:
 		var q: Array = _off.pose_q() if tw < 1.0 or fw > 0.0 else ArmRig.REST   # the arm for the pose under the swing
 		if fw > 0.0:
-			q = ArmRig.mix(q, ArmRig.at(_from_track, _from_u), fw)
+			q = ArmRig.mix(q, _kept_in_view(ArmRig.at(_from_track, _from_u), _view_from), fw)
 		if tw > 0.0:
-			var qt := ArmRig.at(_track, _track_u)
+			var qt := _kept_in_view(ArmRig.at(_track, _track_u), _view_k)
 			q = ArmRig.carry(q, qt, tw) if _carry else ArmRig.mix(q, qt, tw)
 			if _rear_k > 0.0 and _rear_q.size() >= 7:
 				q = ArmRig.mix(q, _rear_q, _rear_k * tw)
@@ -842,6 +842,60 @@ func combo_track_w() -> float:
 ## keys (Catmull-Rom positions, cubic quaternions), so the swing never eases to a stop at a key.
 func _track_at(u: float) -> Array:
 	return track_eval(_track, u)
+
+
+## Between strikes the arm stays in sight (Drayton, Dec 29 2026): a swing's follow-through used to carry fist and axe
+## right off the screen until the next wind-up brought them back, 0.4 s with nothing in your hand. Past the first
+## number the nearer of fist and head slows down, and it never gets past the second. In half screen heights from the
+## middle. `k` (MeleeCombo; moved over, wrist lifted): 0 through the strike itself, so its path and what it hits are the
+## swing as authored. The next wind-up blends from the settled arm (`from`).
+const IN_VIEW := ["hatchet"]
+const VIEW_LOW := Vector2(0.66, 0.83)
+const VIEW_SIDE := Vector2(1.0, 1.35)
+const VIEW_LIFT := 42.0          # deg the wrist brings a head hanging below the view back up toward level
+var _view_k := Vector2.ZERO
+var _view_from := Vector2.ZERO
+
+
+func set_combo_view(k: Vector2, from: Vector2) -> void:
+	_view_k = k
+	_view_from = from
+
+
+func combo_view() -> Vector2:
+	return _view_k
+
+
+## These joints with the whole arm moved over by as much as it takes.
+func _kept_in_view(q: Array, k: Vector2) -> Array:
+	if k == Vector2.ZERO or not HandMotion.on or not Game.equipped.head.type in IN_VIEW:
+		return q
+	var pz := ArmRig.pose(q)
+	var H := pz.hand as Basis
+	var fist := pz.grip as Vector3
+	var head := fist + H * _off.weapon_turn(q).inverse() * (_w3d.strike_local() - Vector3(0, _off._hand_y, 0))
+	var tf := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
+	var a := Vector2(fist.x, fist.y) / (maxf(-fist.z, 0.05) * tf)
+	var b := Vector2(head.x, head.y) / (maxf(-head.z, 0.05) * tf)
+	var by := Vector2.ZERO
+	by.y = _over(-maxf(a.y, b.y), VIEW_LOW)
+	if a.x > 0.0 and b.x > 0.0:
+		by.x = -_over(minf(a.x, b.x), VIEW_SIDE)
+	elif a.x < 0.0 and b.x < 0.0:
+		by.x = _over(-maxf(a.x, b.x), VIEW_SIDE)
+	if by == Vector2.ZERO:
+		return q
+	by *= k.x * tf * maxf(-fist.z, 0.05)
+	var lift := deg_to_rad(VIEW_LIFT) * k.y * smoothstep(0.0, 0.3, _over(-maxf(a.y, b.y), VIEW_LOW))
+	return ArmRig.moved(q, Vector3(by.x, by.y, 0.0), Basis(Vector3.BACK, -lift if head.x < fist.x else lift))
+
+
+## How far v is over a soft limit (it slows from `soft.x` and never passes `soft.y`).
+static func _over(v: float, soft: Vector2) -> float:
+	if v <= soft.x:
+		return 0.0
+	var room := soft.y - soft.x
+	return v - soft.x - room * (1.0 - exp(-(v - soft.x) / room))
 
 
 ## A held strike (a charge) rears back past its cocked pose: `q` is that arm (the swing's track "rear"), `k` how far.

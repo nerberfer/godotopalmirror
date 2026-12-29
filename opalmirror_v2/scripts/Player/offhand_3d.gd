@@ -186,7 +186,7 @@ func pose_rig(q: Array, size_k: float = 1.0) -> void:
 		return
 	var pz := ArmRig.pose(q)
 	var s := w3d.pivot.basis.get_scale().x * size_k    # size_k: undoes the 2D pose's swell under an authored swing
-	var yawb := Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn + ArmRig.turn(q)))
+	var yawb := weapon_turn(q)
 	var H: Basis = pz.hand
 	var Pb := (H * yawb.inverse()).scaled(Vector3.ONE * s)
 	w3d.pivot.transform = Transform3D(Pb, (pz.grip as Vector3) - Pb * Vector3(0, _hand_y, 0))
@@ -217,6 +217,11 @@ func pose_rig(q: Array, size_k: float = 1.0) -> void:
 		_forearm.global_transform = Transform3D(Bt.scaled(Vector3.ONE * hs), wrist)
 		if _fore_skel:
 			_twist(Bt, Be)
+
+
+## How the fist is turned on the haft with these joints.
+func weapon_turn(q: Array) -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(_yaw - w3d.head_turn + ArmRig.turn(q)))
 
 
 ## A real forearm turns the hand by twisting along its length: the elbow end hardly rolls and the wrist end takes
