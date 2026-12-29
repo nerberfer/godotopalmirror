@@ -35,6 +35,8 @@ First piece of the plan above. Code: `scripts/Important/unlocks.gd` (prices, lis
 - A new keystone must be added to `Unlocks.KEYS`; the test fails without it.
 - Classes (Drayton, Dec 29 2026, picked "Guardian only" over all three from the start): a new save has the Guardian; its first floor 2 boss win opens the Grappler, the Grappler's opens the Arcanist, at once, even if the run then fails. A class that had already beaten a boss or won stays open. `Unlocks.class_open`, `Game.open_classes`. The class screen shows a locked one with how to open it; practice and the lessons offer only open ones; a pickup line and the end screen announce it. The sandbox has all three and never leaves you as a locked one (`Game._keep_class`). No opal price.
 - Not built: relics and their slots, modifiers and depth.
+- Next (Drayton, Dec 29 2026, on Claude's list: "i don't love starting weapons. the rest sound good though"): relics, then feats that open Wildcards (four of the ten open at first; feats count in lost runs too), modifiers, then a reward for each class's first win over each boss (27; off-hand parts or legendary properties). Looks as something dear for high-depth players later. No starting weapons to buy, no permanent stat boosts.
+- Being discussed (Drayton, Dec 29 2026): "start with a much smaller skill tree then have it expand through more unlocks". Nothing agreed.
 
 ## The shelved plan (Dec 21 2026)
 
