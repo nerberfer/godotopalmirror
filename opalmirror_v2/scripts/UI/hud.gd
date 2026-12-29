@@ -190,7 +190,7 @@ func _ready() -> void:
 	add_child(_chest_screen)
 	_chest_screen.closed.connect(func(): _menu_open = false)
 	_chest_screen.gear.pressed.connect(_open_inventory)
-	_chest_screen.tree.pressed.connect(show_skills)
+	_chest_screen.tree.pressed.connect(func(): show_skills())
 	_symbol_screen = SymbolScreen.new()
 	add_child(_symbol_screen)
 	_symbol_screen.closed.connect(func(): _menu_open = false)
@@ -236,8 +236,14 @@ func _ready() -> void:
 	_on_coins(Game.coins)
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)
-	if Game.level_screen:
+	if Game.level_screen and not Game.tree_open():      # (a save's first run: the levels, but no tree yet)
+		Game.level_screen = false
+		_say_levels.call_deferred()
+	elif Game.level_screen:
+		Game.tree_is_new()
 		show_level_screen.call_deferred()
+	elif Game.tree_is_new():
+		show_skills.call_deferred("Unlocked. Levels give points to spend.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -264,6 +270,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.close()
 		elif _skill_panel.visible:
 			_leave_skills()
+		elif not Game.tree_open():
+			show_pickup("The skill tree opens after your first run")
 		elif not _menu_open or _chest_screen.is_up():
 			show_skills()
 		get_viewport().set_input_as_handled()
@@ -1119,12 +1127,18 @@ func _ignore_mouse(n: Node) -> void:
 # ---------------- skill tree (K) ----------------
 
 ## Over a chest's choice too, to plan by (Drayton, Dec 22 2026); it closes back to it.
-func show_skills() -> void:
+func show_skills(says: String = "") -> void:
 	Game.lock_skills()
 	_chest_screen.put_aside()
-	_skill_panel.open("Skill Tree", "", ("Back to the chest  (%s)" if _chest_screen.aside else "Close  (%s)")
+	_skill_panel.open("Skill Tree", says, ("Back to the chest  (%s)" if _chest_screen.aside else "Close  (%s)")
 			% Game.key_name("quit" if Game.pad.active else "skills"))      # (in a menu the D-pad selects)
 	_open_menu(_skill_panel)
+
+func _say_levels() -> void:
+	var gained := Game.level - Game.mirror_from
+	show_message("LEVEL %d" % Game.level)
+	show_pickup("+%d max health · +%d%% damage" % [int(Game.LEVEL_HEALTH) * gained, roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0)], Color(0.75, 0.95, 1.0))
+
 
 ## The level-up screen (Drayton, Dec 14 2026): the new floor opens paused on the skill tree after
 ## the mirror, with what the levels gave; the only place skill points are spent.

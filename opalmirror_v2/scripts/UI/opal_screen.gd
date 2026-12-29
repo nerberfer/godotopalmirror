@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## The hub's opal pool: what opal unlocks for this save (Unlocks). The branches of the skill tree down the left, and cursed items;
-## the picked one's keystones beside them, those it starts with included. The first click on one asks, the second pays.
+## the picked one's keystones beside them, those it starts with included, or how to open a branch this save hasn't yet. The first click on one asks, the second pays.
 ## No class_name on purpose: the HUD preloads it.
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
@@ -13,6 +13,13 @@ const RIGHT_X := 134.0
 const ROW_H := 16.0
 const CARD_H := 34.0
 const C_OPAL := Color(0.62, 0.9, 1.0)
+const STATUS_SAYS := {
+	"burn": ["Burning enemies take damage over time.", "Ruby"],
+	"poison": ["Poison stacks up and deals damage over time.", "Malachite"],
+	"chill": ["Chilled enemies are slower. Enough chills freeze them.", "Sapphire"],
+	"charge": ["Hits arc between shocked enemies.", "Topaz"],
+	"crit": ["Exposed enemies take more damage.", "Amethyst"],
+	"blood": ["Siphon drains enemies and fills your blood shield.", "Emerald"]}
 const CURSED_SAYS := "From floor 2, items can turn up cursed: a big boon for a price, and it stays on until the next floor."
 
 var branches := {}               # branch -> its Button on the left
@@ -114,6 +121,10 @@ func close() -> void:
 	visible = false
 
 
+func _open_branch(branch: String) -> bool:
+	return branch == Unlocks.CURSED or Game.all_open() or Unlocks.branch_open(Game.progress, branch)
+
+
 func _owned(id: String) -> bool:
 	return Game.all_open() or Unlocks.has(Game.progress, id)
 
@@ -136,6 +147,8 @@ func _fill() -> void:
 		var n := branches[branch].get_meta("count") as Label
 		n.text = "%d/%d" % [got + free, ids.size() + free]
 		n.add_theme_color_override("font_color", C_OPAL if got == ids.size() else MenuArt.C_DIM)
+		if not _open_branch(branch):
+			n.text = "Locked"
 		(branches[branch].get_meta("bar") as Control).visible = branch == picked
 	for c in _list.get_children():
 		_list.remove_child(c)
@@ -143,6 +156,12 @@ func _fill() -> void:
 	cards.clear()
 	if picked == Unlocks.CURSED:
 		_card("Cursed Items", CURSED_SAYS, picked, Unlocks.CURSED_PRICE)
+		return
+	if not _open_branch(picked):
+		if SkillTree.STATUS.has(picked):
+			_card(_title(picked), "%s Adds its skills, the %s gem and its bonuses on items." % STATUS_SAYS[picked], picked, Unlocks.price(Game.progress, picked))
+		else:
+			_card(_title(picked), Unlocks.class_how(picked), "", 0)
 		return
 	for i in Unlocks.KEYS[picked].size():
 		var key: String = Unlocks.KEYS[picked][i]
@@ -156,7 +175,7 @@ func _fill() -> void:
 ## `price` 0: there from the start.
 func _card(title: String, says: String, id: String, price: int) -> void:
 	var wide := SIZE.x - RIGHT_X
-	var mine := price == 0 or _owned(id)
+	var mine := id != "" and (price == 0 or _owned(id))
 	var can := int(Game.progress.get("opal", 0)) >= price
 	var asking := _asking == id
 	var b := MenuArt.flat_button(Vector2(wide, CARD_H))
@@ -168,7 +187,7 @@ func _card(title: String, says: String, id: String, price: int) -> void:
 	b.add_child(face)
 	var dress := func(hot: bool) -> void:
 		var sb := MenuArt.box(0)
-		sb.border_color = C_OPAL if asking else (MenuArt.C_MARK if hot and not mine and can else MenuArt.C_DIM.darkened(0.6))
+		sb.border_color = C_OPAL if asking else (MenuArt.C_MARK if hot and not mine and can and id != "" else MenuArt.C_DIM.darkened(0.6))
 		face.add_theme_stylebox_override("panel", sb)
 	dress.call(false)
 	b.mouse_entered.connect(dress.bind(true))
@@ -176,8 +195,8 @@ func _card(title: String, says: String, id: String, price: int) -> void:
 	var name_ := MenuArt.label(title, Game.FONT_SMALL, _color(picked) if mine else MenuArt.C_TEXT)
 	name_.position = Vector2(7, 0)
 	b.add_child(name_)
-	var cost := MenuArt.label("Unlocked" if mine else ("Unlock for %d?" % price if asking else "%d opal" % price), Game.FONT_SMALL,
-			MenuArt.C_DIM if mine else (C_OPAL if can else MenuArt.C_NO.darkened(0.15)))
+	var cost := MenuArt.label("Locked" if id == "" else "Unlocked" if mine else ("Unlock for %d?" % price if asking else "%d opal" % price), Game.FONT_SMALL,
+			MenuArt.C_DIM if mine or id == "" else (C_OPAL if can else MenuArt.C_NO.darkened(0.15)))
 	cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cost.position = Vector2(wide - 107, 0)
 	cost.size.x = 100
@@ -189,7 +208,7 @@ func _card(title: String, says: String, id: String, price: int) -> void:
 	text.size = Vector2(wide - 14, CARD_H - 13)
 	b.add_child(text)
 	_list.add_child(b)
-	if not mine:
+	if not mine and id != "":
 		cards[id] = b
 		b.pressed.connect(_click.bind(id, can))
 

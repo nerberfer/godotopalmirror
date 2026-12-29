@@ -27,6 +27,7 @@ const C_ROAD_NAME := Color("cdbf9e")
 const C_DIM := Color("a99fbd")
 const C_GOOD := Color("8fe39a")
 const C_SHORT := Color("ff7b6e")
+const C_SHUT := Color("2a2438")  # what this save hasn't unlocked
 const C_FAR := Color("8f7a45")   # the part of a path your points don't reach
 const RADII := {"small": 4.5, "notable": 8.5, "key": 13.0, "wild": 15.0, "fusion": 14.0, "start": 17.0}
 const MIN_RADII := {"small": 1.3, "notable": 2.4, "key": 3.6, "wild": 4.0, "fusion": 3.8, "start": 4.5}
@@ -372,6 +373,9 @@ func _lay_pop(w: float) -> void:
 			where = t.CLASSES[cid].name
 	var kind: String = t.KIND_NAMES[n.kind]
 	var learned := Game.has_skill(_hover)
+	if t.shut.has(_hover):
+		_lay_shut(w, t.shut[_hover])
+		return
 	var way := "learned" if learned else ("in reach" if _path.size() == 1 else "shortest path: %d nodes" % _path.size())
 	if n.kind == "fusion":
 		where = "%s of %s and %s" % [where, _bb(t.COLORS[n.pair[0]], t.REGION_NAMES[n.pair[0]]), _bb(t.COLORS[n.pair[1]], t.REGION_NAMES[n.pair[1]])]
@@ -431,6 +435,21 @@ func _lay_pop(w: float) -> void:
 		h += 26.0
 	_pop.size = Vector2(w, h)
 	_pop_box.border_color = col
+
+
+## A node this save hasn't unlocked: only what opens it.
+func _lay_shut(w: float, by: String) -> void:
+	var status: bool = Game.tree.STATUS.has(by)
+	var name_: String = Game.tree.REGION_NAMES[by] if status else Game.tree.CLASSES[by].name
+	_pop_text.text = "[font_size=%d]%s[/font_size]\n%s" % [Game.font_px(11), _bb(C_DIM, "Locked"),
+			"Unlock %s at the hub's Opal Pool" % name_ if status else Game.Unlocks.class_how(by)]
+	_pop_text.position = Vector2(6, 3)
+	_pop_text.size = Vector2(w - 12.0, 10.0)
+	_pop_text.size.y = _pop_text.get_content_height() + 3.0
+	for l: Label in [_pop_cost, _pop_have, _pop_after]:
+		l.visible = false
+	_pop.size = Vector2(w, _pop_text.size.y + 5.0)
+	_pop_box.border_color = C_DIM.darkened(0.4)
 
 
 ## The closest spot to the node that leaves the whole path in view (Drayton, Dec 21 2026: "the tooltip can obscure the
@@ -518,7 +537,7 @@ func _draw() -> void:
 			continue
 		var on: bool = _lit(l[0]) and _lit(l[1])
 		var out: bool = on and _marked_out(l[0]) or on and _marked_out(l[1])
-		draw_line(a, b, C_SHORT if out else (C_ON if on else C_LINK), maxf((3.0 if on else 2.0) * zoom, 0.8 if on else 0.5))
+		draw_line(a, b, C_SHORT if out else (C_ON if on else C_SHUT if t.shut.has(l[0]) or t.shut.has(l[1]) else C_LINK), maxf((3.0 if on else 2.0) * zoom, 0.8 if on else 0.5))
 	if not _lights.is_empty():                     # the light running to the next node of a learned path
 		var next: Array = _lights[0]
 		var k := clampf(1.0 - next[1] / next[2], 0.0, 1.0)
@@ -550,12 +569,17 @@ func _draw() -> void:
 		var px := Game.font_px(10 if zoom >= 0.35 else 8)
 		var text: String = l.text
 		var dim: bool = l.region == "class" and not text.begins_with(t.CLASSES[t.player_class].name)
+		if t.shut.has(t.clusters.get(l.key, [""])[-1]):
+			text += " (locked)"
+			c = C_DIM
 		_text(font, px, to_px(l.pos), text, c.darkened(0.4) if dim else c, l.dir.x)
 	if zoom >= NAMES_FROM:
 		var spots: Dictionary = _name_spots(font)
 		for id: String in spots:
 			var at := to_px(t.nodes[id].pos)
 			if not view.has_point(at):
+				continue
+			if t.shut.has(id):
 				continue
 			var n: Dictionary = t.nodes[id]
 			var c: Color = C_ROAD_NAME if n.region == "basic" else _color(n)
@@ -634,6 +658,11 @@ func _draw_node(font: Font, id: String) -> void:
 	elif step >= _reach:
 		edge = C_FAR
 	var fill: Color = col if on else (C_GOLD.darkened(0.7) if way else C_FILL)
+	if t.shut.has(id):                             # a dark shape
+		draw_circle(p, r, C_SHUT)
+		if n.kind != "small":
+			draw_circle(p, r - maxf(2.2 * zoom, 0.6), C_BG.lerp(C_SHUT, 0.45))
+		return
 	match n.kind:
 		"small":
 			if not on and step < 0:

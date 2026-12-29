@@ -67,7 +67,7 @@ func _card(root: Control, id: String, k: int) -> void:
 	b.set_meta("head", [sign_, name_])
 	var lock := MenuArt.label("", Game.FONT_BODY, MenuArt.C_TEXT)
 	if Unlocks.CLASS_AFTER.has(id):
-		lock.text = "Locked\nBeat floor 2's boss as the %s" % ItemDB.CLASSES[Unlocks.CLASS_AFTER[id]].name
+		lock.text = "Locked\n" + Unlocks.class_how(id)
 	lock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lock.position = Vector2(8, 42)
 	lock.size.x = CARD.x - 16

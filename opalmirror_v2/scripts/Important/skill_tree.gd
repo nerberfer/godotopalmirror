@@ -303,19 +303,25 @@ var _road := RandomNumberGenerator.new()     # the roads: the same every run
 var _bag: Array = []
 var _without: Array = []
 var _sure: Array = []
+var _statuses: Array = []
+var shut := {}                  # node id -> the status or class it waits for (not unlocked on this save): can't be learned or passed
 
 
-## `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks.
-func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = []) -> void:
+## `have`: the statuses and classes this save has unlocked; the others' skills, the Fusions with them and the roads that lead
+## nowhere else are there but shut. `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks.
+func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], have: Array = STATUS.keys() + CLASSES.keys()) -> void:
 	_without = without
 	_sure = sure
+	_statuses = STATUS.keys().filter(func(st): return st in have)
 	run_seed = tree_seed
 	player_class = cls
 	_roll.seed = tree_seed
 	_road.seed = 6
 	sockets = _shuffled(STATUS.keys(), _roll)
+	_pair_up()
 	move_spots = _shuffled(MOVES.keys(), _roll)
 	_build()
+	_shut_off(have)
 
 
 # ---------------- reading it ----------------
@@ -328,7 +334,7 @@ func start_id() -> String:
 ## Another class's start costs nothing and is a way through (Drayton, Dec 29 2026); it isn't in the path.
 ## Empty if it's learned already, a start, or can't be reached.
 func path_to(id: String, have: Dictionary) -> Array:
-	if not nodes.has(id) or have.has(id) or nodes[id].kind == "start":
+	if not nodes.has(id) or have.has(id) or shut.has(id) or nodes[id].kind == "start":
 		return []
 	var prev := {start_id(): ""}
 	var queue: Array = [start_id()]
@@ -340,7 +346,7 @@ func path_to(id: String, have: Dictionary) -> Array:
 		var at: String = queue[i]
 		i += 1
 		for n: String in near[at]:
-			if not prev.has(n):
+			if not prev.has(n) and not shut.has(n):
 				prev[n] = at
 				if nodes[n].kind == "start":
 					queue.insert(i, n)                    # (free: as near as the node before it)
@@ -372,7 +378,7 @@ func start_between(a: String, b: String) -> String:
 
 ## Joined to something learned (or the start): one point away.
 func open(id: String, have: Dictionary) -> bool:
-	if have.has(id) or not nodes.has(id) or nodes[id].kind == "start":
+	if have.has(id) or not nodes.has(id) or shut.has(id) or nodes[id].kind == "start":
 		return false
 	for n: String in near[id]:
 		if have.has(n) or start_open(n, have):
@@ -441,6 +447,52 @@ static func fusion_of(a: String, b: String) -> Array:
 
 
 # ---------------- building it ----------------
+
+## The sockets that share a gap: a Fusion lies between their statuses.
+func _pairs() -> Array:
+	return GAP_ANGS.map(func(g): return range(6).filter(func(i): return absf(_turn(SOCKET_ANGS[i], g)) < 30.0))
+
+
+## With only some of the statuses, two of them always sit side by side at a gap beside your start, so there is a Fusion to go
+## for that few points reach (one alone sits there too).
+func _pair_up() -> void:
+	var want := mini(_statuses.size(), 2)
+	var beside: Array = []
+	var pairs := _pairs()
+	for g in 3:
+		if absf(_turn(GAP_ANGS[g], CLASSES[player_class].ang)) < 90.0:
+			beside.append(pairs[g])
+	var ours := func(p: Array) -> int: return p.filter(func(i): return sockets[i] in _statuses).size()
+	if beside.any(func(p): return ours.call(p) >= want):
+		return
+	var at: Array = _shuffled(beside, _roll)[0]
+	for i: int in at:
+		if ours.call(at) < want and not sockets[i] in _statuses:
+			var from: int = range(6).filter(func(k): return not k in at and sockets[k] in _statuses)[0]
+			var st = sockets[i]
+			sockets[i] = sockets[from]
+			sockets[from] = st
+
+
+func _shut_off(have: Array) -> void:
+	for key: String in clusters:
+		if (STATUS.has(key) or CLASSES.has(key)) and key not in have:
+			for id: String in clusters[key]:
+				shut[id] = key
+	for f: String in fusions:
+		for st: String in nodes[f].pair:
+			if st not in have:
+				shut[f] = st
+	var more := not shut.is_empty()
+	while more:                                         # roads that end at something shut
+		more = false
+		for id: String in nodes:
+			if nodes[id].region != "basic" or nodes[id].kind != "small" or shut.has(id):
+				continue
+			var off: Array = near[id].filter(func(n): return shut.has(n))
+			if not off.is_empty() and near[id].size() - off.size() <= 1:
+				shut[id] = shut[off[0]]
+				more = true
 
 static func _shuffled(from: Array, rng: RandomNumberGenerator) -> Array:
 	var out := from.duplicate()
@@ -590,7 +642,7 @@ func _build() -> void:
 	for i in [1, 3, 5]:
 		_link(hub[i], core)
 	clusters["combo"] = hub + [core]
-	labels.append({"pos": CENTRE + Vector2(7, 69), "text": "Combo", "region": "combo", "dir": Vector2.RIGHT})
+	labels.append({"pos": CENTRE + Vector2(7, 69), "text": "Combo", "key": "combo", "region": "combo", "dir": Vector2.RIGHT})
 	# the inner ring: three starts, the gap notables between them, an arc notable halfway to each
 	for cid: String in CLASSES:
 		starts[cid] = _add(_polar(CLASSES[cid].ang, INNER_R), "start", "class", [CLASSES[cid].name, ""], false, "", "start_" + cid)
@@ -617,7 +669,7 @@ func _build() -> void:
 		_chain(ids[0], _closest(hub, nodes[ids[0]].pos), 1)
 		var at := _polar(ang, 150.0)
 		var side := Vector2.RIGHT if ang == 330.0 else Vector2.LEFT       # beside the cluster, off the Wildcards' roads
-		labels.append({"pos": at + side * 54.0, "text": MOVES[mv].name, "region": "move", "dir": side})
+		labels.append({"pos": at + side * 54.0, "text": MOVES[mv].name, "key": mv, "region": "move", "dir": side})
 	# each class's skills, outside its start
 	for cid: String in CLASSES:
 		var a: float = CLASSES[cid].ang
@@ -625,7 +677,7 @@ func _build() -> void:
 		_chain(starts[cid], ids[0], 2)
 		var out := Vector2(cos(deg_to_rad(a)), sin(deg_to_rad(a)))
 		labels.append({"pos": _polar(a, 405.0) + (out * 82.0 if absf(out.x) < 0.3 else Vector2(signf(out.x) * 30.0, 86.0)),
-				"text": CLASSES[cid].name + " skills", "region": "class", "dir": Vector2.ZERO})
+				"text": CLASSES[cid].name + " skills", "key": cid, "region": "class", "dir": Vector2.ZERO})
 	# the statuses in the outer sockets, joined to a gap notable and to the class cluster beside them
 	for i in 6:
 		var st: String = sockets[i]
@@ -648,7 +700,7 @@ func _build() -> void:
 		var b_best := _closest(theirs, nodes[a_best].pos)
 		_chain(a_best, b_best, maxi(1, int((nodes[a_best].pos as Vector2).distance_to(nodes[b_best].pos) / 34.0)))
 		var out := Vector2(cos(deg_to_rad(ang)), sin(deg_to_rad(ang)))
-		labels.append({"pos": _polar(ang, 420.0 + 58.0), "text": REGION_NAMES[st], "region": st,
+		labels.append({"pos": _polar(ang, 420.0 + 58.0), "text": REGION_NAMES[st], "key": st, "region": st,
 				"dir": Vector2(signf(out.x), 0.0) if absf(out.x) > 0.3 else Vector2.ZERO})
 	_wildcards(hub)
 	_shortcuts()
@@ -656,7 +708,7 @@ func _build() -> void:
 
 ## Three different Wildcards, one in front of each start, on the way to the Combo hub and the two movements beside it.
 func _wildcards(hub: Array) -> void:
-	var picks := _shuffled(WILDCARDS, _roll)
+	var picks := _shuffled(WILDCARDS.filter(func(w): return w[0] != "Collector" or not _statuses.is_empty()), _roll)
 	for cid: String in CLASSES:
 		var w := _add(_polar(CLASSES[cid].ang, WILD_R), "wild", "wild", picks.pop_back(), true)
 		wilds[cid] = w
@@ -675,11 +727,10 @@ func _shortcuts() -> void:
 	for i in 6:
 		var arc := _closest(arcs, _polar(SOCKET_ANGS[i], 420.0))
 		_chain(arc, _closest((clusters[sockets[i]] as Array).slice(0, 6), nodes[arc].pos), 2)
-	for g: float in GAP_ANGS:
-		var pair: Array = []
-		for i in 6:
-			if absf(_turn(SOCKET_ANGS[i], g)) < 30.0:
-				pair.append(sockets[i])
+	var pairs := _pairs()
+	for i in 3:
+		var g: float = GAP_ANGS[i]
+		var pair: Array = pairs[i].map(func(k): return sockets[k])
 		var f := _add(_polar(g, FUSION_R), "fusion", "fusion", fusion_of(pair[0], pair[1]), true)
 		nodes[f].pair = pair
 		fusions.append(f)

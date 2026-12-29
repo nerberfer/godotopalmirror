@@ -156,6 +156,8 @@ static func level_to(floors: int) -> void:
 ## second status you cause (the one that has a Fusion with the first, if any, and then that Fusion), the move your gear rewards,
 ## your class, and what is left on the rest. Nothing on you causes a status: your class and that move first.
 static func learn_for_gear() -> void:
+	if not Game.tree_open():
+		return
 	var t = Game.tree
 	var on: Array = leaning()
 	var cls: Array = t.clusters[Game.player_class]

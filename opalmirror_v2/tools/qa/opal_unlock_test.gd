@@ -3,6 +3,9 @@ extends SceneTree
 ##   list:    every keystone in the tree is either there from the start or sold, two free in each branch
 ##   saves:   save 1 is all open in the editor; 2 and 3 start with two keystones a branch and no cursed items; an older save
 ##            without opal keeps everything it had
+##   first:   a new save's first run has no tree and no status on any item; the tree opens when a run ends or a floor 2 boss dies
+##   grow:    each status opens its branch, gem and bonuses; two always share a Fusion; nothing locked can be learned, and
+##            there is always enough to spend the points on; points grow with the statuses, 27 to 63 by level 10
 ##   trees:   a new save's trees never roll a locked keystone and never miss one, whatever the class; all of them turn up
 ##            once bought; the next run is sure to roll one just bought, once
 ##   opal:    each floor pays, more the first time; the sandbox and developer runs pay nothing; it is kept on disk
@@ -14,6 +17,7 @@ extends SceneTree
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
 var DIR := "user://saves_opal_test_%d" % OS.get_process_id()
 var U: Script
+var D: Script
 var T: Script
 var _g
 var _fail := false
@@ -58,10 +62,13 @@ func _run() -> void:
 	RenderingServer.render_loop_enabled = false
 	await _wait(3)
 	U = load("res://scripts/Important/unlocks.gd")
+	D = load("res://scripts/Items/item_db.gd")
 	T = load("res://scripts/Important/skill_tree.gd")
 	SaveSlots.dir = DIR
 	_list()
 	_saves()
+	_first()
+	_grow()
 	_trees()
 	_opal()
 	await _pool()
@@ -107,6 +114,99 @@ func _saves() -> void:
 	_g.sandbox = false
 
 
+## Every status anything rolled carries, over many items of every kind and rarity.
+func _rolled() -> Dictionary:
+	var seen := {}
+	for cls: String in ["guardian", "arcanist"]:
+		_g.player_class = cls
+		for i in 1500:
+			var it: Dictionary = D.roll_part(1 + i % 6, 4.0)
+			var opts: Array = D.reforge_options(it, 0) if not it.affixes.is_empty() else []
+			var copy := it.duplicate(true)
+			copy.affixes.append_array(opts)
+			for th: String in D.item_roles(copy):
+				seen[th] = true
+			if it.has("prop"):
+				seen[D.LEGENDARY_PROPS[it.prop].theme] = true
+			if it.kind == "gem":
+				seen["gem"] = true
+	return seen
+
+
+func _first() -> void:
+	SaveSlots.write(3, SaveSlots.fresh())
+	_g.open_slot(3)
+	_check("a new save has no tree and no status", not _g.tree_open() and _g.open_statuses().is_empty())
+	_check("an older save with runs has the tree", U.tree_open({"runs": 2.0}))
+	var seen := _rolled()
+	_check("no item has a status, and there are no gems", seen.is_empty(), str(seen))
+	_check("a sure legendary is Epic without them", int(D.roll_legendary(6).rarity) == 3)
+	_g.player_class = "guardian"
+	_g.new_run()
+	_check("points still bank", _g.points_at(2) == 3)
+	_g.boss_beaten("toad_boss")
+	_check("a later boss doesn't open the tree", not _g.tree_open())
+	_g.boss_beaten("sentry_boss")
+	_check("a floor 2 boss does", _g.tree_open() and _g.tree_run)
+	_g.progress = SaveSlots.fresh()
+
+
+func _grow() -> void:
+	var total := func() -> int:
+		var n := 0
+		for lv in range(2, 11):
+			n += _g.points_at(lv)
+		return n
+	var want := {0: 27, 3: 45, 6: 63}
+	var all: Array = T.STATUS.keys()
+	var bad: Array = []
+	var least := {}
+	var far := 0
+	for k in 7:
+		var mine: Array = all.slice(6 - k)
+		_g.progress["unlocks"] = mine.duplicate()
+		if want.has(k):
+			_check("%d statuses: %d points by level 10" % [k, want[k]], total.call() == want[k], str(total.call()))
+		for s in 60:
+			_g.player_class = ["guardian", "grappler", "arcanist"][s % 3]
+			_g.new_tree(s)
+			var t = _g.tree
+			var room := 0
+			for id: String in t.nodes:
+				var ok: bool = t.nodes[id].kind == "start" or not t.path_to(id, {}).is_empty()
+				room += int(ok and t.nodes[id].kind != "start")
+				if ok == t.shut.has(id) or t.path_to(id, {}).any(func(n): return t.shut.has(n)):
+					bad.append([k, s, id])
+			for st: String in all:
+				if t.shut.has(t.clusters[st][-1]) == (st in mine):
+					bad.append([k, s, st])
+			var open_f: int = t.fusions.filter(func(f): return not t.shut.has(f)).size()
+			if k >= 2 and open_f == 0 or k < 2 and open_f > 0 or k == 6 and open_f != 3:
+				bad.append([k, s, "fusions", open_f])
+			least[k] = mini(least.get(k, 999), room)
+			if k == 2:                                  # both keystones and the Fusion, from your start
+				var have := {}
+				for id: String in [t.clusters[mine[0]][-1], t.clusters[mine[1]][-1], t.fusions.filter(func(f): return not t.shut.has(f))[0]]:
+					for n: String in t.path_to(id, have):
+						have[n] = true
+				far = maxi(far, have.size())
+	_check("what is locked can't be learned, all else can, and two statuses have a Fusion", bad.is_empty(), str(bad.slice(0, 4)))
+	_check("with two statuses, both keystones and the Fusion are within a run's points", far > 0 and far <= 30, str(far))
+	_check("there is room for the points", least[0] > 27 * 2, str(least))
+	_g.progress["unlocks"] = ["charge"]
+	var seen := _rolled()
+	seen.erase("gem")
+	_check("with Shock, items have Shock alone", seen.keys() == ["charge"], str(seen))
+	_g.progress["unlocks"] = []
+	_g.progress["opal"] = 200
+	var paid: Array = []
+	for st: String in ["crit", "burn", "blood", "chill", "poison", "charge"]:
+		paid.append(U.price(_g.progress, st))
+		_g.buy_unlock(st)
+	_check("the first status is cheap, each one after dearer", paid == [4, 8, 14, 22, 32, 45] and int(_g.progress.opal) == 75, str(paid))
+	_g.progress = SaveSlots.fresh()
+
+
 func _trees() -> void:
 	_g.open_slot(3)
 	var locked: Array = U.locked_keys(_g.progress)
@@ -119,7 +219,9 @@ func _trees() -> void:
 			if keys.size() != 12 or keys.any(func(k): return k in locked):
 				bad.append([cls, s])
 	_check("a new save's trees are whole, with no locked keystone", bad.is_empty(), str(bad.slice(0, 3)))
-	_g.progress["opal"] = 5
+	_check("a locked status's keystones aren't sold", U.price(_g.progress, "searing_crescendo") == 0)
+	_g.progress["unlocks"] = ["burn"]
+	_g.progress["opal"] = 3
 	_check("a keystone is bought once, for its price", _g.buy_unlock("searing_crescendo") and int(_g.progress.opal) == 0 and not _g.buy_unlock("searing_crescendo"))
 	_check("not without the opal, nor what isn't sold", not _g.buy_unlock("white_heat") and not _g.buy_unlock("pyre") and not _g.buy_unlock("nonsense"))
 	var sure := 0
@@ -134,7 +236,11 @@ func _trees() -> void:
 		sure += int("Searing Crescendo" in _keys_of(_g.tree))
 	_check("later ones may", sure > 2 and sure < 25, str(sure))
 	_check("kept on disk", U.has(SaveSlots.read(3), "searing_crescendo") and not SaveSlots.read(3).has("new_keys"))
+	for st: String in T.STATUS:
+		if not st in _g.progress.unlocks:
+			_g.progress.unlocks.append(st)
 	_g.progress["opal"] = 10000
+	_g.progress["bosses"] = {"grappler": {"sentry_boss": 1}, "guardian": {"sentry_boss": 1}}
 	for id: String in U.wares():
 		_g.buy_unlock(id)
 	_g._rolled_new_keys()
@@ -151,20 +257,20 @@ func _opal() -> void:
 	_g.progress = SaveSlots.fresh()
 	_g.opal_run = 0
 	_g.floor_num = 1
-	_check("floor 1 pays 1, and 5 more the first time", _g.earn_opal() == 6 and _g.earn_opal() == 1)
+	_check("floor 1 pays 2, and 5 more the first time", _g.earn_opal() == 7 and _g.earn_opal() == 2)
 	_g._save_progress()
 	_g.progress = SaveSlots.read(3)                    # (numbers come back from a file as floats)
-	_check("... also after loading the save", _g.earn_opal() == 1 and int(_g.progress.opal) == 8, str(_g.progress.get("opal")))
+	_check("... also after loading the save", _g.earn_opal() == 2 and int(_g.progress.opal) == 11, str(_g.progress.get("opal")))
 	_g.floor_num = 6
 	_check("floor 6 pays 30 + 5", _g.earn_opal() == 35)
 	_g.island = true
-	_check("the last boss pays 50", _g.earn_opal() == 50 and _g.opal_run == 93, str(_g.opal_run))
+	_check("the last boss pays 50", _g.earn_opal() == 50 and _g.opal_run == 96, str(_g.opal_run))
 	_g.island = false
 	for flag: String in ["sandbox", "dev_run"]:
 		_g.set(flag, true)
 		_check("nothing in the %s" % flag, _g.earn_opal() == 0)
 		_g.set(flag, false)
-	_check("what was earned is on disk at once", int(SaveSlots.read(3).opal) == 93)
+	_check("what was earned is on disk at once", int(SaveSlots.read(3).opal) == 96)
 
 
 func _pool() -> void:
@@ -188,13 +294,25 @@ func _pool() -> void:
 	_check("it opens over a paused game", s.visible and paused)
 	s.branches["burn"].pressed.emit()
 	await _wait(2)
+	_check("a locked status is one card", s.cards.keys() == ["burn"])
+	await _shot("status_locked")
+	s.cards["burn"].pressed.emit()
+	await _wait(1)
+	s.cards["burn"].pressed.emit()
+	await _wait(1)
+	_check("buying it opens its keystones", int(_g.progress.opal) == 16 and s.cards.has("white_heat"))
+	s.branches["grappler"].pressed.emit()
+	await _wait(1)
+	_check("a locked class sells nothing", s.cards.is_empty())
+	s.branches["burn"].pressed.emit()
+	await _wait(2)
 	await _shot("burn")
 	s.cards["conflagration"].pressed.emit()
 	await _wait(1)
-	_check("too dear: nothing happens", s._asking == "" and int(_g.progress.opal) == 20)
+	_check("too dear: nothing happens", s._asking == "" and int(_g.progress.opal) == 16)
 	s.cards["white_heat"].pressed.emit()
 	await _wait(1)
-	_check("the first click only asks", int(_g.progress.opal) == 20 and s._asking == "white_heat")
+	_check("the first click only asks", int(_g.progress.opal) == 16 and s._asking == "white_heat")
 	await _shot("asking")
 	s.cards["white_heat"].pressed.emit()
 	await _wait(1)
@@ -210,8 +328,6 @@ func _pool() -> void:
 					_check("%s fits its card" % l.text, false, str(l.get_minimum_size()))
 	_check("every branch fits the screen", tall <= s.SIZE.y - 12.0, str(tall))
 	await _shot("cursed")
-	s.branches["chill"].pressed.emit()
-	await _shot("chill")
 	s.close()
 	await _wait(2)
 	_check("closing it goes back to the hub", not paused)
@@ -289,6 +405,40 @@ func _classes() -> void:
 	await _wait(50)
 	_g.open_slot(1)
 	_check("save 1 has all three", _g.open_classes().size() == 3)
+	# a run ends: the tree opens, and shows itself once in the hub
+	_g.open_slot(2)
+	_g.progress = SaveSlots.fresh()
+	_g.start_run_as("guardian")
+	await _wait(60)
+	hud = get_first_node_in_group("HUD")
+	_g.mirror_from = 1
+	_g.level = 2
+	_check("the first run has no tree", not _g.tree_open())
+	hud.show_skills() if _g.tree_open() else hud._say_levels()
+	await _shot("first_level")
+	_g.on_player_died()
+	_check("dying opens it", _g.tree_open() and _g.tree_run and SaveSlots.read(2).tree)
+	_g.go_hub()
+	await _wait(50)
+	hud = get_first_node_in_group("HUD")
+	_check("the hub shows it, once", hud._skill_panel.visible and paused and not _g.progress.has("tree_new"))
+	await _shot("tree_new")
+	var view = hud._skill_panel.view
+	view._step = 0
+	view._apply_zoom()
+	view._clamp()
+	view._set_hover(_g.tree.clusters.burn[-1])
+	_check("a locked branch says how to open it", "Opal Pool" in view._pop_text.text, view._pop_text.text)
+	await _shot("tree_new_whole")
+	hud._close_skills()
+	_g.progress["unlocks"] = ["burn", "chill"]
+	_g.enter_hub()
+	hud.show_skills()
+	view._step = 0
+	view._apply_zoom()
+	view._clamp()
+	await _shot("tree_two")
+	hud._close_skills()
 	_classes_done = true
 
 
@@ -301,12 +451,12 @@ func _floor() -> void:
 	_check("a real run on this save is locked", not _g.dev_run and not _g.all_open())
 	d._full_clear()
 	await _wait(3)
-	_check("clearing a floor pays", int(SaveSlots.read(3).opal) == had + 1, "%d, then %d" % [had, int(SaveSlots.read(3).opal)])
+	_check("clearing a floor pays", int(SaveSlots.read(3).opal) == had + 2, "%d, then %d" % [had, int(SaveSlots.read(3).opal)])
 	await _shot("floor_clear")
 	var hud = get_first_node_in_group("HUD")
 	hud.show_death()
 	hud._death_panel.finish()
-	_check("the end screen says so", hud._death_panel.values.get("Opal", "") == "+1")
+	_check("the end screen says so", hud._death_panel.values.get("Opal", "") == "+2")
 	await _shot("death")
 	_g.slot = 0
 	paused = false

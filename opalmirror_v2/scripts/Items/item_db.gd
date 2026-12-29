@@ -483,12 +483,24 @@ const LEGENDARY_PROPS := {
 		"text": "On siphoned enemies, your other statuses also feed the blood shield, at half siphon's rate"},
 }
 
+## Whether something of this status turns up on this save (Game.open_statuses; "" has none).
+static func status_open(th: String) -> bool:
+	return th == "" or th in Game.open_statuses()
+
+static func affix_open(id: String) -> bool:
+	return not AFFIX_THEMES.has(id) or status_open(AFFIX_THEMES[id][0])
+
+static func type_open(kind: String, type: String) -> bool:
+	var of: Dictionary = GEM_THEMES if kind == "gem" else SCROLL_THEMES if kind == "scroll" else {}
+	return not of.has(type) or status_open(of[type][0])
+
+
 ## The properties an item of this kind (and type, for gems) can roll.
 static func props_for(item: Dictionary) -> Array:
 	var out: Array = []
 	for id in LEGENDARY_PROPS:
 		var pr: Dictionary = LEGENDARY_PROPS[id]
-		if pr.kind == item.kind and (not pr.has("type") or pr.type == item.type):
+		if pr.kind == item.kind and status_open(pr.theme) and (not pr.has("type") or pr.type == item.type):
 			out.append(id)
 	return out
 
@@ -977,7 +989,7 @@ static func combo_pool(item: Dictionary) -> Array:
 	var out: Array = []
 	for id in COMBO_AFFIXES:
 		var c: Dictionary = COMBO_AFFIXES[id]
-		if int(item.ilvl) >= int(c.tier) and int(item.rarity) >= int(c.rarity) and String(item.kind) in c.slots:
+		if int(item.ilvl) >= int(c.tier) and int(item.rarity) >= int(c.rarity) and String(item.kind) in c.slots and affix_open(id):
 			out.append(id)
 	return out
 
@@ -1044,7 +1056,7 @@ static func drop_kinds() -> Dictionary:
 		for c in CLASSES:
 			if CLASSES[c].kinds.has(k):
 				offhand = true
-		if offhand and not mine.has(k):
+		if offhand and not mine.has(k) or k == "gem" and Game.open_statuses().is_empty():      # (every gem is a status)
 			continue
 		out[k] = DROP_KINDS[k]
 		total += DROP_KINDS[k]
@@ -1083,12 +1095,13 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 			kind = "head"
 	# types roll evenly unless they carry a "weight" (default 1; extra-stamina-bar gear is rarer)
 	var table: Dictionary = table_for(kind)
+	var types: Array = table.keys().filter(func(t): return type_open(kind, t))
 	var total := 0.0
-	for t in table:
+	for t in types:
 		total += float(table[t].get("weight", 1.0))
 	var pick := randf() * total
-	var type: String = table.keys()[0]
-	for t in table:
+	var type: String = types[0]
+	for t in types:
 		pick -= float(table[t].get("weight", 1.0))
 		if pick <= 0.0:
 			type = t
@@ -1098,9 +1111,12 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 		return Curses.put(make_item(kind, type, 3, floor_num))
 	return make_item(kind, type, rarity, floor_num)
 
-## A sure legendary: any part that has a legendary property, by the usual drop weights.
+## A sure legendary: any part that has a legendary property, by the usual drop weights. (They all belong to a status: Epic on a
+## save without any.)
 static func roll_legendary(floor_num: int) -> Dictionary:
 	var it := roll_part(floor_num)
+	if Game.open_statuses().is_empty():
+		return make_item(it.kind, it.type, 3, floor_num)
 	while props_for(it).is_empty():
 		it = roll_part(floor_num)
 	return make_item(it.kind, it.type, 4, floor_num)
@@ -1142,7 +1158,7 @@ const AFFIX_RARE := {"stam_max": {"min_rarity": 2, "chance": 0.25},
 const AFFIX_FLAT := ["stam_max"]
 
 static func reroll_affixes(item: Dictionary) -> void:
-	var ids: Array = AFFIXES.keys()
+	var ids: Array = AFFIXES.keys().filter(affix_open)
 	ids.shuffle()
 	var combo := combo_pool(item)
 	combo.shuffle()
@@ -1201,7 +1217,7 @@ static func reforge_options(item: Dictionary, line: int) -> Array:
 		return props.slice(0, REFORGE_PICKS)
 	var have: Array = item.affixes.map(func(a): return a.id)
 	var combo := combo_pool(item).filter(func(id): return not id in have)
-	var ids := AFFIXES.keys().filter(func(id): return not id in have)
+	var ids := AFFIXES.keys().filter(func(id): return not id in have and affix_open(id))
 	combo.shuffle()
 	ids.shuffle()
 	var out: Array = []

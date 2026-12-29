@@ -123,8 +123,10 @@ func _fill_stats() -> void:
 			c.queue_free()
 	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
 			"Time": RunLogScreen.clock(Game.run_time)}
-	if not Game.all_open():
+	if not Game.all_open() and not Game.sandbox:
 		values["Opal"] = "+%d" % Game.opal_run
+	if Game.tree_run:
+		values["Skill tree"] = "Unlocked"
 	for cls: String in Game.classes_run:
 		values[ItemDB.CLASSES[cls].name] = "Unlocked"
 	for k: String in values:

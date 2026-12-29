@@ -299,6 +299,8 @@ func boss_beaten(boss: String) -> void:
 	if slot > 0 and not dev_run and not sandbox:
 		var had := open_classes()
 		SaveSlots.add_boss(progress, player_class, boss)
+		if boss in LevelTheme.BOSSES.sandstone:
+			_open_tree()
 		_save_progress()
 		for cls: String in open_classes():
 			if cls not in had:
@@ -414,6 +416,7 @@ func new_run() -> void:
 	floors_cleared = []
 	opal_run = 0
 	classes_run = []
+	tree_run = false
 	trophies = 0
 	potions = 1
 	bag = []
@@ -628,9 +631,14 @@ func must_spend() -> bool:
 	return at_mirror and not sandbox and not dev_run and can_learn()
 
 ## Skill points reaching a level gives: one more each level (Drayton, Dec 21 2026: enough for a full movement branch and two
-## full status branches by floor 6, about level 10: 63 points).
+## full status branches by floor 6, about level 10: 63 points). That is with all six statuses: without any it is 3 a level, and
+## each one this save has adds a sixth of the rest (Drayton, Dec 29 2026: not "able to buy all of the nodes off the bat").
 func points_at(lv: int) -> int:
-	return lv + 1
+	return _points_to(lv) - _points_to(lv - 1)
+
+
+func _points_to(lv: int) -> int:
+	return 3 * (lv - 1) + open_statuses().size() * (lv - 1) * (lv - 2) / 12
 
 func _level_once() -> void:
 	xp -= xp_need()
@@ -656,7 +664,8 @@ const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "
 ## Roll a tree and forget what was learned (a new run; the sandbox's "New tree").
 func new_tree(tree_seed: int) -> void:
 	var all := all_open()
-	tree = SkillTree.new(tree_seed, player_class, [] if all else Unlocks.locked_keys(progress), [] if all else progress.get("new_keys", []))
+	tree = SkillTree.new(tree_seed, player_class) if all else SkillTree.new(tree_seed, player_class, Unlocks.locked_keys(progress),
+			progress.get("new_keys", []), open_statuses() + open_classes())
 	skills = {}
 	perks = {}
 	fresh_skills = {}
@@ -1176,9 +1185,40 @@ func _keep_class() -> void:
 		player_class = own if own in open_classes() else "guardian"
 
 
-## Nothing is locked: the testing save, the sandbox, developer runs, and with no save open (tests).
+## Nothing is locked: the testing save, the sandbox (combat practice has what the save has), developer runs, and with no save open (tests).
 func all_open() -> bool:
-	return slot <= 0 or sandbox or dev_run or dev_start or dev_floor > 1 or Unlocks.test_save(slot)
+	return slot <= 0 or sandbox and practice.is_empty() or dev_run or dev_start or dev_floor > 1 or Unlocks.test_save(slot)
+
+
+## The statuses that turn up, on items and in the tree.
+func open_statuses() -> Array:
+	return SkillTree.STATUS.keys() if all_open() else Unlocks.statuses(progress)
+
+
+## The skill tree is closed on a save's first run and opens for good when that ends, however it went, or with its first floor 2
+## boss (Drayton, Dec 29 2026: "that could be a good hook"). Until then levels only bank their points.
+func tree_open() -> bool:
+	return all_open() or Unlocks.tree_open(progress)
+
+
+var tree_run := false             # this run opened it
+
+func _open_tree() -> void:
+	if slot <= 0 or tree_open():
+		return
+	progress["tree"] = true
+	progress["tree_new"] = true                        # (shown once, the next time you can look: HUD)
+	tree_run = true
+	get_tree().call_group("HUD", "show_pickup", "Skill tree unlocked", Color(1.0, 0.8, 0.4))
+
+
+## True once, after it opened.
+func tree_is_new() -> bool:
+	if slot <= 0 or not progress.has("tree_new") or not practice.is_empty():
+		return false
+	progress.erase("tree_new")
+	_save_progress()
+	return true
 
 
 ## This floor is cleared: its opal is yours at once, whatever happens to the run after it. Returns how much.
@@ -1346,6 +1386,7 @@ func practice_fight(foe: String, many: int = 1, typical: bool = false, cls: Stri
 	sandbox = true
 	new_run()
 	practice = {"foe": foe, "many": 1 if Practice.lone(foe) else many, "typical": typical, "head": head, "roll": roll}
+	new_tree(randi())                                # (again, now that it is practice: with what the save has)
 	if typical:
 		seed(roll)
 		floor_num = Practice.floor_of(foe)
@@ -1540,6 +1581,7 @@ func _log_run(how: String) -> void:
 			learned.append({"name": n.name, "desc": n.desc, "kind": n.kind, "color": (tree.COLORS[n.region] as Color).to_html(false)})
 	if slot > 0:
 		if not dev_run:
+			_open_tree()
 			SaveSlots.add_run(progress, player_class, how == "won")
 		_save_progress()
 	combo_place = RunLog.combo_place(best_links, roundf(best_links_damage))

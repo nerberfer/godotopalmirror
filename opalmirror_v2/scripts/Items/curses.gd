@@ -54,7 +54,12 @@ static func has(item, id: String) -> bool:
 
 
 static func boons_for(item: Dictionary) -> Array:
-	return BOONS.keys().filter(func(id): return BOONS[id].kind == item.kind)
+	return BOONS.keys().filter(func(id): return BOONS[id].kind == item.kind and (id != "two_faced" or not _seconds(item).is_empty()))
+
+## The gems a Two-Faced one can also be.
+static func _seconds(item: Dictionary) -> Array:
+	var have := ItemDB.gem_types(item)
+	return ItemDB.GEMS.keys().filter(func(t): return not t in have and ItemDB.type_open("gem", t))
 
 static func prices_for(item: Dictionary, boon: String) -> Array:
 	return PRICES.keys().filter(func(id): return PRICES[id].big == BOONS[boon].big and not id in CLASH.get(boon, []) \
@@ -72,8 +77,7 @@ static func put(item: Dictionary, boon: String = "", price: String = "") -> Dict
 		price = prices_for(item, boon).pick_random()
 	item["curse"] = {"boon": boon, "price": price}
 	if boon == "two_faced":
-		var have := ItemDB.gem_types(item)
-		item.curse["second"] = ItemDB.GEMS.keys().filter(func(t): return not t in have).pick_random()
+		item.curse["second"] = _seconds(item).pick_random()
 	return item
 
 

@@ -1,18 +1,20 @@
 extends RefCounted
 ## What a save opens between runs, for opal (Drayton, Dec 23 and 29 2026; notes/progression.md). Every floor cleared pays opal, kept
 ## whatever happens to the run, and the hub's opal pool sells what isn't in the game yet: most of the skill tree's keystones,
-## and cursed items. Everything else is there from the first run.
+## the six statuses (each with its branch of the tree, its gem and its bonuses on items), and cursed items. The tree itself opens
+## when a save's first run ends, or with the first floor 2 boss. Enemies stay tuned for a save with a lot unlocked.
 ## In the save: "opal" (what you have), "unlocks" (ids bought), "opal_floors" (floors whose first clear has paid),
-## "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
+## "tree" (the skill tree is open), "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
 ## Classes come from boss wins instead: class_open.
 ## No class_name on purpose: Game and the pool's screen preload it.
 
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
-const PAY := [1, 3, 6, 12, 20, 30]        # clearing floors 1 to 6: later floors give much more (Drayton)
+const PAY := [2, 4, 7, 12, 20, 30]        # clearing floors 1 to 6: later floors give much more (Drayton)
 const PAY_LAST := 50                      # the last boss
 const PAY_FIRST := 5                      # on top, the first time this save clears each floor
 const FREE := 2                           # keystones each branch starts with: two, so that runs still differ
-const PRICES := [5, 12, 25, 40]           # the branch's others, in KEYS order
+const PRICES := [3, 8, 20, 40]            # the branch's others, in KEYS order. Early unlocks are cheap (Drayton)
+const STATUS_PRICES := [4, 8, 14, 22, 32, 45]      # the first status you buy, the second...: any order
 const CURSED := "cursed_items"
 const CURSED_PRICE := 30
 const TEST_SLOT := 1
@@ -47,13 +49,44 @@ static func class_open(save: Dictionary, cls: String) -> bool:
 			or _beat(save, CLASS_AFTER[cls], LevelTheme.BOSSES.sandstone)
 
 
+static func class_how(cls: String) -> String:
+	return "Beat floor 2's boss as the %s" % ItemDB.CLASSES[CLASS_AFTER[cls]].name
+
+
 ## Has `cls` beaten one of `among` (any boss at all when empty)?
 static func _beat(save: Dictionary, cls: String, among: Array = []) -> bool:
 	var by: Dictionary = save.get("bosses", {}).get(cls, {})
 	return by.keys().any(func(b): return int(by[b]) > 0 and (among.is_empty() or b in among))
 
 
-## id -> its price, everything there is to buy.
+## The statuses this save has.
+static func statuses(save: Dictionary) -> Array:
+	return SkillTree.STATUS.keys().filter(func(st): return has(save, st))
+
+
+## Can its trees grow into this branch? Movement always, a status once bought, a class once opened.
+static func branch_open(save: Dictionary, branch: String) -> bool:
+	return has(save, branch) if SkillTree.STATUS.has(branch) else class_open(save, branch)
+
+
+## A save has the skill tree once a run of it has ended, however it went (Drayton, Dec 29 2026).
+static func tree_open(save: Dictionary) -> bool:
+	return bool(save.get("tree", false)) or int(save.get("runs", 0)) > 0
+
+
+## What one costs this save now; 0: not for sale.
+static func price(save: Dictionary, id: String) -> int:
+	if has(save, id):
+		return 0
+	if SkillTree.STATUS.has(id):
+		return STATUS_PRICES[statuses(save).size()]
+	for branch: String in KEYS:
+		if not branch_open(save, branch) and KEYS[branch].any(func(k): return SkillTree.perk_id(k) == id):
+			return 0
+	return int(wares().get(id, 0))
+
+
+## id -> its price: the keystones and cursed items. (The statuses' depends on how many you have: price.)
 static func wares() -> Dictionary:
 	var out := {}
 	for branch: String in KEYS:
@@ -79,12 +112,12 @@ static func locked_keys(save: Dictionary) -> Array:
 
 ## Pay for one; false if it isn't sold, is yours already or costs more than you have.
 static func buy(save: Dictionary, id: String) -> bool:
-	var price := int(wares().get(id, 0))
-	if price <= 0 or has(save, id) or int(save.get("opal", 0)) < price:
+	var cost := price(save, id)
+	if cost <= 0 or int(save.get("opal", 0)) < cost:
 		return false
-	save["opal"] = int(save.get("opal", 0)) - price
+	save["opal"] = int(save.get("opal", 0)) - cost
 	save.get_or_add("unlocks", []).append(id)
-	if id != CURSED:
+	if id != CURSED and not SkillTree.STATUS.has(id):
 		save.get_or_add("new_keys", []).append(id)
 	return true
 

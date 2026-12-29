@@ -637,7 +637,7 @@ func _show_build() -> void:
 		c.queue_free()
 	# this run's Fusions (skill tree): bright once learned, and whether your gear applies both statuses
 	var fed := ItemDB.kit_fusions(ItemDB.kit_roles(kit))
-	for id: String in Game.tree.fusions if Game.tree else []:
+	for id: String in Game.tree.fusions.filter(func(f): return not Game.tree.shut.has(f)) if Game.tree and Game.tree_open() else []:
 		var n: Dictionary = Game.tree.nodes[id]
 		var names: Array = n.pair.map(func(th): return "[color=#%s]%s[/color]" % [Color(Game.tree.COLORS[th]).to_html(false), Game.tree.REGION_NAMES[th]])
 		var on := Game.has_skill(id)
