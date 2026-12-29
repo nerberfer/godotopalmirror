@@ -1,7 +1,7 @@
 extends SceneTree
 ## Opal and what it unlocks (scripts/Important/unlocks.gd, the hub's opal pool):
-##   list:    every keystone in the tree is either there from the start or sold, two free in each branch
-##   saves:   save 1 is all open in the editor; 2 and 3 start with two keystones a branch and no cursed items; an older save
+##   list:    every keystone in the tree is either there from the start or sold, one free in each branch
+##   saves:   save 1 is all open in the editor; 2 and 3 start with one keystone a branch and no cursed items; an older save
 ##            without opal keeps everything it had
 ##   first:   a new save's first run has no tree and no status on any item; the tree opens when a run ends or a floor 2 boss dies
 ##   grow:    each status opens its branch, gem and bonuses; two always share a Fusion; nothing locked can be learned, and
@@ -98,7 +98,7 @@ func _list() -> void:
 	var sum := 0
 	for p in U.wares().values():
 		sum += p
-	_check("40 keystones and the cursed items are sold", U.wares().size() == 41, "%d opal in all" % sum)
+	_check("52 keystones and the cursed items are sold", U.wares().size() == 53, "%d opal in all" % sum)
 
 
 func _saves() -> void:
@@ -108,7 +108,7 @@ func _saves() -> void:
 	_g.open_slot(2)
 	var d := SaveSlots.read(2)
 	_check("an older save keeps what it had", int(d.best_floor) == 4 and int(d.runs) == 9 and int(d.wins.guardian) == 1 and d.met == ["toad_boss"], str(d))
-	_check("... and starts with cursed items and 40 keystones locked", not _g.all_open() and not _g.cursed_unlocked and U.locked_keys(_g.progress).size() == 40)
+	_check("... and starts with cursed items and 52 keystones locked", not _g.all_open() and not _g.cursed_unlocked and U.locked_keys(_g.progress).size() == 52)
 	_g.sandbox = true
 	_check("the sandbox has everything on any save", _g.all_open() and _g.cursed_unlocked)
 	_g.sandbox = false
@@ -221,7 +221,7 @@ func _trees() -> void:
 	_check("a new save's trees are whole, with no locked keystone", bad.is_empty(), str(bad.slice(0, 3)))
 	_check("a locked status's keystones aren't sold", U.price(_g.progress, "searing_crescendo") == 0)
 	_g.progress["unlocks"] = ["burn"]
-	_g.progress["opal"] = 3
+	_g.progress["opal"] = 5
 	_check("a keystone is bought once, for its price", _g.buy_unlock("searing_crescendo") and int(_g.progress.opal) == 0 and not _g.buy_unlock("searing_crescendo"))
 	_check("not without the opal, nor what isn't sold", not _g.buy_unlock("white_heat") and not _g.buy_unlock("pyre") and not _g.buy_unlock("nonsense"))
 	var sure := 0
@@ -316,7 +316,7 @@ func _pool() -> void:
 	await _shot("asking")
 	s.cards["white_heat"].pressed.emit()
 	await _wait(1)
-	_check("the second pays", int(_g.progress.opal) == 8 and U.has(_g.progress, "white_heat") and not s.cards.has("white_heat"))
+	_check("the second pays", int(_g.progress.opal) == 6 and U.has(_g.progress, "white_heat") and not s.cards.has("white_heat"))
 	var tall := 0.0
 	for branch: String in s.branches:
 		s.branches[branch].pressed.emit()
