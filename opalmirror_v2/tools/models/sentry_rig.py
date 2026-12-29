@@ -211,61 +211,59 @@ def pose(t, hit, joints, lift=None):
     return out
 
 
-def stone(t, steps, take=2.0):
-    """Rock doesn't flow (Drayton): [(frame, value)] at 30 a second. Each value is reached in one shove that speeds up until the
-    block knocks home on its frame, gives back a little and then stands dead still until the next. `take`: frames a shove lasts."""
+def heave(t, moves, v=0.0):
+    """Tons of rock (Drayton: it is made of rock, so nothing bends over smoothly; and many quick little shoves looked like a
+    glitch). [(from, to, value, how)] in frames of 1/30 s: a long move that starts slowly, grinds up to speed and stops hard on `to`,
+    then gives back a little. how: 'heave', 'slam' (all its speed at the end), 'press' (a steady grind) or 'back' (soft at both ends)."""
     f = t * 30.0
-    v = np.array(steps[0][1], float)
-    for at, to, *how in steps[1:]:
-        n = how[0] if how else take
-        to = np.array(to, float)
-        if f < at - n:
+    for a, b, to, how in moves:
+        if f <= a:
             break
-        if f < at:
-            return v + (to - v) * ((f - at + n) / n) ** 2
-        v, kick = to, (to - v) * -0.09 * math.exp(-(f - at) / 0.8) * math.sin(min((f - at) * math.pi / 1.5, math.pi))
-        if f < at + 1.5:
-            v = v + kick
-            break
+        if f < b:
+            k = (f - a) / (b - a)
+            k = {'heave': k * k * (1.6 - 0.6 * k), 'slam': k ** 3, 'whip': k ** 7, 'press': k, 'back': smooth(k)}[how]
+            return v + (to - v) * k
+        give = (to - v) * -0.05 * math.sin((f - b) * math.pi / 3.0) * math.exp(-(f - b) / 2.0) if how == 'heave' else 0.0
+        v = to
+        if give and all(f <= m[0] for m in moves if m[0] >= b):
+            return v + give
     return v
 
 
-def storeys(t, turns, slides):
-    return {j: {'r': tuple(stone(t, turns[j])), 't': tuple(stone(t, slides.get(j, [(0, (0, 0, 0))])))} for j in JOINTS}
+def tower(t, turns, drops=None):
+    """The storeys from their tracks: joint -> (pitch, turn, lean), each a list of moves."""
+    return {j: {'r': tuple(heave(t, m) for m in turns[j]), 't': (0, heave(t, (drops or {}).get(j, [])), 0)} for j in JOINTS}
 
 
-def charge_bolt(t):                # 1.2 s, fires at 0.7 (frame 21): its slabs shove over to one side one after the other, each knocking home, then it slams upright
-    o = (0, 0, 0)                  # and pitches forward. It is over its foot on frame 19, before the shot leaves the top eye, or the shot starts to one side
-    out = storeys(t, {
-        'J1': [(0, o), (4, (-3, 0, 3)), (19, (-7, 3, 0)), (21, (7, 0, 0)), (28, o)],
-        'J2': [(0, o), (7, (-4, 7, 9)), (19, (-8, 5, 0)), (21, (8, 0, 0)), (30, o)],
-        'J3': [(0, o), (10, (-5, -4, 0)), (19, (-9, -4, 0)), (21, (9, 0, 0)), (32, o)],
-        'J4': [(0, o), (13, (-4, -4, 12)), (16, (-7, -7, 25)), (19, (-10, -4, 0)), (21, (12, 0, 0)), (24, (14, 0, 0)), (34, o)]},
-        {'J2': [(0, o), (7, (-0.07, 0, 0)), (19, o)], 'J3': [(0, o), (10, (-0.13, 0, 0)), (19, o)], 'J4': [(0, o), (13, (-0.1, 0, 0)), (19, o)]})
+def charge_bolt(t):                # 1.2 s, fires at 0.7 (frame 21): the foot heaves over to one side in one piece, then the top is levered back over it, and it
+    def part(a, b, x, y, z, hit, back):      # all slams upright and forward. The lean is gone by frame 19.5: the shot leaves the top eye on frame 20 and must not start to one side
+        return ([(a, b, x, 'heave'), (16.5, 21, hit, 'whip'), (*back, 0.0, 'back')], [(a, b, y, 'heave'), (16.5, 20.5, 0.0, 'slam')],
+                [(a, b, z, 'heave'), (16.5, 19.5, 0.0, 'slam')])
+    foot, top = (25, 33), (26, 35.5)
+    out = tower(t, {'J1': part(1, 9, -7, 3, 5, 7, foot), 'J2': part(1, 9, -8, 5, 9, 8, foot),
+                    'J3': part(6.5, 15.5, -9, -4, 5, 9, top), 'J4': part(6.5, 15.5, -10, -4, 19, 12, top)})
     lids(out, '0123', -smooth((t - 0.1) / 0.35) * (1 - smooth((t - 0.95) / 0.25)) + 1.6 * bump(t, 0.76, 0.1))
     turn = -sum(out[j]['r'][1] for j in JOINTS)
     look = smooth(t / 0.2) * (1 - smooth((t - 0.9) / 0.3))
-    for i, share in (('3', 0.25), ('2', 0.6), ('1', 0.8), ('0', 1.0)):          # only the eyes are alive: they stay on you as it turns
+    for i, share in (('3', 0.25), ('2', 0.6), ('1', 0.8), ('0', 1.0)):          # the eyes stay on you as it turns
         out['Eye' + i] = {'r': (0, turn * share * look, 0)}
     return out
 
 
-HUNCH = {'BlockLeft': (12, 22, (-0.2, 0.05, 0.06), 14), 'BlockRight': (15, 25, (0.2, 0.06, 0.07), -14), 'BlockLow': (18, 28, (0.12, 0, 0.06), -6),
-         'BlockHeel': (18, 28, (-0.16, 0, 0.04), 6)}               # frames its two shoves land on, where the second leaves it, its tilt
+# how far its slabs are pushed out like shoulders as the top comes down (m), and how far they lean out: any further and they leave the fingers of flesh that hold them
+HUNCH = {'BlockLeft': (-0.1, 0.02, 0.03, 5), 'BlockRight': (0.1, 0.02, 0.03, -5), 'BlockLow': (0.07, 0, 0.03, 0), 'BlockHeel': (-0.08, 0, 0.02, 0)}
 
 
-def laser(t):                      # 1.8 s, fires at 1.1 (frame 33): drops storey by storey, short and wide, over its shut top eye, then heaves up and it flies open
-    o = (0, 0, 0)
-    out = storeys(t, {
-        'J1': [(0, o), (4, (5, 0, 0)), (20, (7, 2, 0)), (33, (-4, 0, 0), 3), (46, o)],
-        'J2': [(0, o), (7, (16, -3, 0)), (33, (-5, 0, 0), 3), (48, o)],
-        'J3': [(0, o), (10, (10, 3, 0)), (23, (22, 4, 0)), (33, (-5, 0, 0), 3), (50, o)],
-        'J4': [(0, o), (13, (18, -3, 0)), (27, (27, -5, 0)), (33, (-3, 0, 0), 3), (52, o)]},
-        {'J2': [(0, o), (7, (0, -0.08, 0)), (33, (0, 0.03, 0), 3), (48, o)], 'J3': [(0, o), (10, (0, -0.07, 0)), (23, (0, -0.13, 0)), (33, (0, 0.03, 0), 3), (50, o)],
-         'J4': [(0, o), (13, (0, -0.06, 0)), (27, (0, -0.11, 0)), (33, (0, 0.03, 0), 3), (52, o)]})
-    for nm, (a, b, d, roll) in HUNCH.items():                                      # its slabs shoved out like shoulders, one at a time
-        d = np.array(d)
-        out[nm] = {'t': tuple(stone(t, [(0, o), (a, d * 0.6), (b, d), (33, o, 3)])), 'r': (0, 0, float(stone(t, [(0, (0,)), (a, (roll * 0.6,)), (b, (roll,)), (33, (0,), 3)])[0]))}
+def laser(t):                      # 1.8 s, fires at 1.1 (frame 33): the foot sinks forward, the top comes down on it over its shut eye and pushes the slabs out, it
+    def part(a, b, x, more, up, back):       # all grinds lower, then heaves up and the eye flies open
+        return [(a, b, x, 'heave'), (b + 1, 29, x + more, 'press'), (29, 33, up, 'slam'), (*back, 0.0, 'back')]
+    foot, top = (40, 51), (42, 53.5)
+    out = tower(t, {'J1': (part(1.5, 11, 6, 2, -4, foot), [], []), 'J2': (part(1.5, 11, 16, 2, -5, foot), [(1.5, 11, -4, 'heave'), (29, 33, 0, 'slam')], []),
+                    'J3': (part(8, 20, 20, 3, -5, top), [], []), 'J4': (part(8, 20, 23, 4, -3, top), [(8, 20, 4, 'heave'), (29, 33, 0, 'slam')], [])},
+                {'J2': part(1.5, 11, -0.09, -0.01, 0.03, foot), 'J3': part(8, 20, -0.11, -0.02, 0.03, top), 'J4': part(8, 20, -0.09, -0.02, 0.03, top)})
+    wide = heave(t, [(13, 20, 1.0, 'heave'), (29, 33, 0.0, 'slam')])
+    for nm, (x, y, z, roll) in HUNCH.items():
+        out[nm] = {'t': (x * wide, y * wide, z * wide), 'r': (0, 0, roll * wide)}
     top = [(0, (0,), ''), (0.4, (1,), 'ease'), (1.02, (1,), 'ease'), (1.1, (-1,), 'blow'), (1.45, (-1,), 'ease'), (1.8, (0,), 'ease')]
     lids(out, '0', float(track(t, top)[0]))
     for i, d in (('1', 0.05), ('2', 0.1), ('3', 0.15)):
@@ -480,7 +478,7 @@ CLIPS = [('idle', 6.0, idle), ('charge_bolt', 1.2, charge_bolt), ('laser', 1.8, 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '..', '..', 'assets', 'models', 'enemies', 'sand_sentry.glb')
-    write_glb(out, build(), [Anim(n, ln, fn, fps=30) for n, ln, fn in CLIPS], indexed=True)
+    write_glb(out, build(), [Anim(n, ln, fn, fps=60 if n in ('charge_bolt', 'laser') else 30) for n, ln, fn in CLIPS], indexed=True)
     print('wrote', out)
 
 
