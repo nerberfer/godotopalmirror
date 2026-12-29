@@ -2,7 +2,7 @@ extends Node3D
 class_name RingPath
 ## The Unbroken Wisp's three rings hung in the air as the way up to it (AbWispClimb; Drayton, Dec 28 2026: "ride its rings into the sky").
 ## Each asks for the move that dodges it when it is thrown at you, and here that move throws you on to the next:
-##   HIGH   first, over the floor at head height: slide under it and you shoot along the floor to the low one
+##   HIGH   first, round you and going where you go, so there is nothing to walk up to: slide and you shoot along the floor to the low one
 ##   LOW    flat on the floor: jump off it and it flings you up to the upright one
 ##   GATE   upright in the air: dash through it and you fly at the wisp, and hang there long enough to strike
 ## Only the next one is lit, and a line of glints runs from it along the way it will throw you. Miss the upright one and the low one lights
@@ -11,9 +11,9 @@ class_name RingPath
 enum { LOW, HIGH, GATE }
 const ORDER := [HIGH, LOW, GATE]
 const SIZE := 1.9                 # m, their radius here
-const LINE := {LOW: 0.35, HIGH: 1.65}
+const LINE := {LOW: 0.35, HIGH: 1.95}
 const GATE_UP := 4.6              # m, the middle of the upright one
-const NEAR := {LOW: 2.2, HIGH: 2.2, GATE: 3.0}     # m from the middle that the move counts
+const NEAR := {LOW: 2.2, GATE: 3.0}     # m from the middle that the move counts
 const SKIM := 11.0                # m/s from the high one to the low one
 const RISE_TIME := 0.9            # s from the low one to the upright one
 const LAST_TIME := 0.5            # s from there to the wisp
@@ -29,12 +29,14 @@ var gone := false
 var held := false                 # (as RingShot: it never waits)
 var at := {}                      # each ring's middle
 var target := Vector3.ZERO        # where the last throw leaves you
+var hang := HANG                  # s you hang where the last throw leaves you
 var next := 0                     # which of ORDER is lit
 var tries := 0                    # times the low one lit again
 var _from := {}
 var _turned := {}
 var _looks := {}
 var _paint := {}
+var _low := true                  # you were down already: that slide was for something else
 var _way := {}                    # the way through each, flat
 var _age := 0.0
 var _fade := -1.0
@@ -116,7 +118,11 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 		return
 	var p := get_tree().get_first_node_in_group("Player") as Player
-	if p == null or not p.alive or not ready_now():
+	if p == null or not p.alive:
+		return
+	if next == 0:
+		at[HIGH] = Vector3(p.global_position.x, at[HIGH].y, p.global_position.z)
+	if not ready_now():
 		return
 	if p.is_on_floor() and next > 1 and not p.is_blown() and p._dash_ago > 0.1:
 		next = 1                                    # back on the floor: up again from the low one
@@ -134,7 +140,9 @@ func _does(p: Player, i: int) -> bool:
 	var feet: float = p.global_position.y - Player.FEET - (at[LOW].y - LINE[LOW])
 	match i:
 		HIGH:
-			return Vector2(to.x, to.z).length() < NEAR[HIGH] and feet < 0.4 and p._low
+			var fresh := p._low and not _low
+			_low = p._low
+			return feet < 0.4 and fresh
 		LOW:
 			return Vector2(to.x, to.z).length() < NEAR[LOW] and feet < 1.5 and not p.is_on_floor() \
 					and p.melee._last_move == "jump" and p.melee.move_ago() < 0.5
@@ -148,11 +156,11 @@ func _throw(p: Player, i: int) -> void:
 		HIGH:
 			var along: Vector3 = at[LOW] - p.global_position
 			along.y = 0.0
-			p.fling(p.global_position + along, along.length() / SKIM, 0.0, true)
+			p.fling(p.global_position + along, maxf(along.length() / SKIM, 0.12), 0.0, true)
 		LOW:
 			p.fling(at[GATE], RISE_TIME, 0.35)
 		GATE:
-			p.fling(target, LAST_TIME, HANG)
+			p.fling(target, LAST_TIME, hang)
 			p.dash_dodged()                             # (its stamina comes back, as from any dash that dodges)
 	Sfx.play_at("ring_stop", p.global_position, 1.0, [1.12, 0.9, 1.35][i])
 	FX.burst(get_parent(), at[i], DashVeil.OPAL, 30, 6.0, 0.13, -2.0, 0.6)

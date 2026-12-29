@@ -10,7 +10,9 @@ class_name WispBoss
 ##   CRASH    strike it up there and it falls to the floor with you, Exposed (AbWispCrash).
 ## It takes your damage in full all the time. (Until then its rings kept most of it out, and strikes with their moves stopped them.)
 ##
-## Stages (one more after each crash): longer, quicker chains, and a way up that bends and lasts less long.
+## Stages (one more after each crash): longer, quicker chains, and a way up that bends and lasts less long. Drayton, Dec 29 2026 ("the fight is
+## still quite easy"), agreed to two new things from the second on: two rings at once, the upright one always last (TWIN),
+## and rings thrown at you on the way up.
 ## A child node of the enemy, named "Boss". Its attacks are never picked by weight: this hands them out (`next`).
 
 enum { LOW, HIGH, GATE }
@@ -23,6 +25,7 @@ const GAP := [[1.1, 1.15, 0.85],  # from a jump to: another, a slide, a dash
 		[0.85, 0.9, 0.85],        # from a slide
 		[0.85, 0.85, 0.95]]       # from a dash
 const ALOFT := 2.4                # m over its floor that your feet count as up there with it
+const TWIN := 0.6                 # from the second stage: how often a low or high ring brings the upright one after it along (the first always)
 const REST := 0.3                 # s it hovers before a chain
 const BLIND_WAIT := 2.5           # s out of its sight before it comes anyway
 const SPIN := [2.4, -2.0, 1.7]    # rad/s they turn
@@ -37,6 +40,8 @@ var opening := false              # the ring now being thrown is the chain's fir
 var hot := [0.0, 0.0, 0.0]        # how brightly each glows as it is wound up (AbWispRing)
 var away := [null, null, null]    # its RingShot while it is off the body
 var hover := 0.0                  # its usual height
+var twin := false                 # the ring being wound up brings the upright one
+var _twins := 0                   # in this chain
 var hurt := false                 # you were just hit: the next ring gives you time (AbWispRing)
 var _hp := -1.0
 var _chains := 0
@@ -179,7 +184,12 @@ func _rings(delta: float) -> void:
 func next(from: State) -> void:
 	var to := "Climb"
 	if not chain.is_empty() and enemy.player_alive():
-		to = STATES[chain.pop_front()]
+		var i: int = chain.pop_front()
+		to = STATES[i]
+		twin = stage >= 1 and i != GATE and not chain.is_empty() and chain[0] == GATE and (_twins == 0 or randf() < TWIN)
+		if twin:
+			chain.pop_front()
+			_twins += 1
 	from.emit_signal("Transitioned", from, to)
 
 
@@ -207,6 +217,7 @@ func _roll_chain() -> Array:
 func _begin() -> void:
 	chain = FIRST_CHAIN.duplicate() if _chains == 0 and stage == 0 else _roll_chain()
 	_chains += 1
+	_twins = 0
 	opening = true
 	var st := enemy.state_machine.current_state
 	if _chains > 1:
@@ -239,6 +250,9 @@ func _watch(_delta: float) -> void:
 	var hp := p.health_component.health
 	if _hp >= 0.0 and hp < _hp - 0.01:
 		hurt = true
+		for a in away:                           # (one mistake, one hit)
+			if is_instance_valid(a) and a is RingShot and a.twin and not a._past:
+				a.fade()
 	_hp = hp
 
 

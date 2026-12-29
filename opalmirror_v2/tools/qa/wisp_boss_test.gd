@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/wisp_boss_test.gd          three crashes, and not one hit taken in all of it
 ##   QA_BOT=still    stands there and does nothing: every ring must land, near and far
 ##   QA_BOT=miss     rides up but never takes the upright ring: it lands, the low one lights again, and the wisp comes down unhurt
+##   QA_BOT=late     (from the second stage, QA_STAGE=1) hangs there and never dashes through the ring it throws up there: hit, down, and up again
 ##   QA_BOT=kill     fights to the death with what a run has by then (F1, "With average gear"), and prints how long that took
 ##   QA_BOT=human    stays on it and swings between rings, and answers each a little early or late, as a person would: prints the hits taken
 ##   QA_CLASS=guardian  QA_SEED=n  QA_STAGE=2 (starts there)  QA_LOG=1  QA_TO=seconds
@@ -44,6 +45,8 @@ var _path = null
 var _climb_t := 0.0
 var _climbs := 0
 var _again := 0
+var _upthere := 0                 # rings dashed through in the air on the way up
+var _twins := 0
 var _low := 99.0                  # nearest the rim that any of a path came
 var _missed := false
 var _open := 0.0
@@ -146,7 +149,7 @@ func _physics_process(delta: float) -> bool:
 	_shots()
 	if _env("QA_TO") != "" and _t > float(_env("QA_TO")):
 		return _finish()
-	if _bot == "" and _b.crashes >= 3 and _state() != "Crash" or _bot == "miss" and _climbs >= 1 and _state().ends_with("Ring") \
+	if _bot == "" and _b.crashes >= 3 and _state() != "Crash" or _bot in ["miss", "late"] and _climbs >= 1 and _state().ends_with("Ring") \
 			or _t > (400.0 if _bot == "kill" else 170.0) or _bot == "still" and _t > 30.0:
 		return _finish()
 	return false
@@ -161,7 +164,7 @@ func _watch(delta: float) -> void:
 	var now := _state() + (":%d" % ab.phase if _state() == "Crash" else "")
 	if now != _was:
 		if _env("QA_LOG") != "":
-			print("%6.2f  %-10s d=%.1f hp=%.0f stam=%.1f armed=%s" % [_t, now, _e.distance_to_player(), _e.health_component.health, _p.stamina, _m.armed])
+			print("%6.2f  %-10s at %s d=%.1f hp=%.0f stam=%.1f armed=%s" % [_t, now, _p.global_position.snapped(Vector3.ONE * 0.1), _e.distance_to_player(), _e.health_component.health, _p.stamina, _m.armed])
 		if now == "Crash:0":
 			_crash_at.append(snappedf(_t, 0.1))
 		if now == "Crash:1":
@@ -206,7 +209,7 @@ func _watch(delta: float) -> void:
 				by = MOVE_OF[s.kind] + (" wide" if s.wide else "")
 		_hurts.append(by)
 		if _env("QA_LOG") != "":
-			print("%6.2f    HURT %.0f by the %s ring (%.1f m, stamina %.1f, last move '%s' %.2f ago, feet %.2f)" % [_t, _hp - hp, by, _e.distance_to_player(), _p.stamina, _m._last_move,
+			print("%6.2f    HURT %.0f at %s by the %s ring (%.1f m, stamina %.1f, last move '%s' %.2f ago, feet %.2f)" % [_t, _hp - hp, _p.global_position.snapped(Vector3.ONE * 0.1), by, _e.distance_to_player(), _p.stamina, _m._last_move,
 					_m._last_move_ago, _p.global_position.y - 1.0])
 	_hp = hp
 
@@ -220,6 +223,20 @@ func _on_took(i: int) -> void:
 func _ride() -> void:
 	if not is_instance_valid(_path) or not _path.ready_now():
 		return
+	for s in get_nodes_in_group("EnemyShot"):
+		if s.has_method("fade") and s.kind == 2 and not s._past:          # up there: through the ring it throws
+			_look(_e.center())
+			if _bot == "late":
+				return
+			if s.eta(_p) < 0.17 and not _answered.has(s.get_instance_id()):
+				_answered[s.get_instance_id()] = true
+				_shots_met += 1
+				_upthere += 1
+				if _env("QA_LOG") != "":
+					print("%6.2f    dashes through the ring up there, feet %.2f, %.1f m" % [_t, _p.global_position.y - 1.0, _e.distance_to_player()])
+				_tap("forward", 8)
+				_tap("sprint", 2)
+			return
 	var i: int = _path.lit()
 	if i < 0:
 		_look(_e.center())
@@ -230,7 +247,7 @@ func _ride() -> void:
 		return
 	var at: Vector3 = _path.at[i]
 	var far: float = Vector2(at.x - _p.global_position.x, at.z - _p.global_position.z).length()
-	_look(at)
+	_look(at if i != 1 else _path.at[0])         # (the first one is round us)
 	if _p.is_blown():
 		if i == 2 and _p.global_position.distance_to(at) < 2.4 and _bot != "miss":
 			_tap("forward", 8)
@@ -239,7 +256,7 @@ func _ride() -> void:
 	match i:
 		1:
 			_tap("forward", 2)
-			if far < 2.4 and not _p._sliding:
+			if not _p._sliding and not _p._low:
 				_tap("slide", 20)
 		0:
 			if far > 1.2:
@@ -292,7 +309,7 @@ func _play() -> void:
 		if c[1] < [0.26, 0.2, 0.17][s.kind] + early:
 			_answered[s.get_instance_id()] = true
 			if _env("QA_LOG") != "":
-				print("%6.2f    answers the %s ring%s, eta %.2f, feet %.2f sliding %s" % [_t, MOVE_OF[s.kind], " (wide)" if s.wide else "", c[1], _p.global_position.y - 1.0, _p._sliding])
+				print("%6.2f    answers the %s ring%s, eta %.2f, feet %.2f sliding %s at %s" % [_t, MOVE_OF[s.kind], " (wide)" if s.wide else "", c[1], _p.global_position.y - 1.0, _p._sliding, _p.global_position.snapped(Vector3.ONE * 0.1)])
 			_shots_met += 1
 			_gaps.append(snappedf(_t - _last_met, 0.01))
 			_last_met = _t
@@ -300,7 +317,9 @@ func _play() -> void:
 				0: _tap("jump", 6)
 				1: _tap("slide", 24)
 				2:
-					_tap("forward", 8)
+					_twins += int(s.twin)
+					var r: Vector3 = _p.global_position.slide(Vector3.UP)
+					_tap(_inward() if r.length() > 12.0 and r.dot(-_p.camera.global_basis.z) > 0.0 else "forward", 8)
 					_tap("sprint", 2)
 		return
 	_look(_e.center())
@@ -392,6 +411,9 @@ func _finish() -> bool:
 			_check(_took.size() >= 4 and _again >= 2, "missed, the low ring lights again and throws you again (%d)" % _again)
 			_check(_crash_at.is_empty(), "and out of time the wisp comes down unhurt and starts again")
 			_check(_hurts.is_empty(), "nothing hit the bot")
+		"late":
+			_check(_hurts.count("dash") >= 1 and _again >= 1, "the ring it throws up there hits you if you hang and wait: down, and up again (%d hits, %d times)" % [_hurts.size(), _again])
+			_check(_crash_at.is_empty(), "and it isn't struck")
 		"human":
 			pass                                        # (it errs on purpose: read its hits)
 		"kill":
@@ -399,6 +421,7 @@ func _finish() -> bool:
 		_:
 			_check(_crash_at.size() >= 3, "three crashes")
 			_check(_climbs == 3, "each at the first climb (%d)" % _climbs)
+			_check(_twins >= 1 and _upthere >= 1, "two rings at once (%d), and one to dash through in the air (%d)" % [_twins, _upthere])
 			_check(_low > 1.0, "every path over the island (%.1f m from the rim)" % _low)
 			_check(_seen.get("exposed", false), "down, it is Exposed and takes everything")
 			_check(_seen.has("Blink") and _behind == 0, "it blinks between chains, and never to behind you (%d)" % _behind)

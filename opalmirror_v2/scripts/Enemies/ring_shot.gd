@@ -50,6 +50,8 @@ var from := Vector3.ZERO
 var look: Node3D                  # a copy of the ring
 var body := Basis.IDENTITY        # wide: how it was turned on the body, and how big
 var off := Vector3.ZERO           # wide: how far from the middle the clip had carried it
+var twin := false                 # the second of two sent together (AbWispRing)
+var drop := FORM                  # s it takes down (or up) to its line
 var gone := false                 # it is done: the wisp's own ring can form again
 var _dir := Vector3.FORWARD
 var _speed := 6.0
@@ -256,7 +258,7 @@ func _physics_process(delta: float) -> void:
 		_r += step
 	else:
 		global_position += _dir * step
-	global_position.y = lerpf(from.y, floor_y + _line(), smoothstep(0.0, FORM, _age))
+	global_position.y = lerpf(from.y, floor_y + _line(), smoothstep(0.0, drop, _age))
 	if _fade < 0.0 and (_after > RUN_ON or _run > (WIDEST if wide else REACH)):
 		fade()
 	if _torn >= 0.0:
@@ -277,7 +279,9 @@ func _steer(p: Player, gap: float, delta: float) -> void:
 
 ## You are in the middle of a move that could be your answer to it.
 func _moving(p: Player) -> bool:
-	return p.melee.can_evade() or kind == Kind.LOW and p.global_position.y - 1.0 - floor_y > 0.15
+	if kind == Kind.LOW:                          # (off the floor isn't enough: over it, or it would come early and catch your feet)
+		return p.global_position.y - 1.0 - floor_y > 0.3
+	return p.melee.can_evade()
 
 
 ## It is at you.
