@@ -120,6 +120,7 @@ const VARIETY_BONUS := 0.1       # finisher damage per different special step us
 ## the click window is as wide as ever. A counter off a dodge made in the last LATE_DODGE of its window, or off a perfect block, is always Flawless.
 const TRUE_EARLY := 0.07
 const TRUE_LATE := 0.08
+const FLAWLESS_DMG := 1.15       # that hit itself does this much more, at the top of the multiplier too (Drayton, Dec 29 2026)
 const LATE_DODGE := 0.57         # (0.2 s of the plain 0.35)
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const MILESTONE := 5             # a milestone every this many combo (Full Voice: MILESTONE_VOICE)
@@ -893,7 +894,7 @@ func _run_mult() -> float:
 	return _climb()
 
 
-## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's.
+## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's, a Flawless hit's.
 ## The HUD shows it apart, as "+N%".
 func _bonus_mult() -> float:
 	if not _perfect:
@@ -903,6 +904,8 @@ func _bonus_mult() -> float:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	if _step_counter and _step_counter_kind != "block":
 		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
+	if _step_grade == 2 and Game.flawless_timing:    # (known once it lands: the kill glow, next_blow, doesn't count on it)
+		m *= FLAWLESS_DMG
 	return m
 
 

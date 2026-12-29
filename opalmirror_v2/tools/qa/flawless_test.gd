@@ -37,6 +37,9 @@ func _run() -> void:
 
 	var got := await _hits([0.0, 0.0, 0.0])
 	_check("true clicks at a good distance: a swing from rest, then Flawless ones", got == [[1, 0], [2, 1], [2, 2], [2, 3]], str(got))
+	var with: float = _m._bonus_mult()
+	_m._step_grade = 1
+	_check("...worth 15% more damage", is_equal_approx(with, _m._bonus_mult() * 1.15), "x%.3f, x%.3f" % [with, _m._bonus_mult()])
 	await _rest_up()
 	got = await _hits([0.0, 0.15, 0.0])
 	_check("a click in time but not true is Solid, and the count goes on after it", got == [[1, 0], [2, 1], [1, 1], [2, 2]] and _m.combo == 4, str(got))
