@@ -1122,6 +1122,14 @@ func _strikes() -> void:
 	_strike(e, "dash", false)
 	_check("Blade Rush: one more link", with == m.streak + 1, "%d vs %d" % [with, m.streak])
 	game.flawless_timing = false                       # (spacing alone: this strike has no click to time)
+	_perks(["blade_rush"])                             # (and the kill glow counts it: asked before the click and during the swing)
+	m._prime("dash", 1)
+	m.streak = 4
+	var said: float = m.next_blow(e)
+	m._fire_armed()
+	_check("...which the kill glow knows", said > 0.0 and is_equal_approx(said, m.next_blow(e)), "%.2f, %.2f" % [said, m.next_blow(e)])
+	m.cancel()
+	_perks([])
 	# the weapon bonus "Flawless hits +1 combo count"
 	for d in [1.6, 1.8, 2.0, 2.2, 2.4, 2.6]:
 		e.global_position = p.global_position + p._look_flat() * d + Vector3.DOWN * 0.95

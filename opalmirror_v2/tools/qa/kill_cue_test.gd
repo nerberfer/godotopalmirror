@@ -67,7 +67,7 @@ func _physics_process(dt: float) -> bool:
 	_e.velocity = Vector3.ZERO
 	var hp: float = _e.health_component.health
 	if hp < _hp - 0.01:
-		_rows.append([_said, (_hp - hp) / (_m.GLANCE_DMG if _m._step_grade == 0 else (_m.FLAWLESS_DMG if _m._step_grade == 2 else 1.0)), _said_crit])   # (it is said for a Solid hit: a Glance does less, a Flawless more)
+		_rows.append([_said, (_hp - hp) / (_m.GLANCE_DMG if _m._step_grade == 0 else 1.0), _said_crit])   # (a Glance does less: it is said for a clean hit)
 		_m._luck_next = 0.1 if _rows.size() % 2 == 1 else 0.9   # a crit every other swing, or a run of seven alike proves nothing
 	_hp = hp                                         # (a dummy heals back up)
 	# (said while the last swing is still recovering, before the click that starts the next one)

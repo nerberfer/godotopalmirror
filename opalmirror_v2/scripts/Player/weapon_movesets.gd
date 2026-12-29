@@ -1660,16 +1660,6 @@ const SHAPES := {
 		"follow": [Vector2(-180, 10), -92.0, 0.97, 1.0],
 		"mirror": "", "whoosh": "whoosh_heavy",
 	},
-	"cyclone": {    # two full turns (sickle air attack); everything around is hit once per turn
-		"kind": "spin", "from": Vector2(100, 0), "to": Vector2(-620, 0), "width": 28.0, "rehit": 360.0,
-		"wind": [Vector2(40, -20), 64.0, 1.06, 1.0],
-		"keys": [[0.0, [Vector2(40, -20), 64.0, 1.06, 1.0]], [0.2, [Vector2(-320, 0), -100.0, 1.0, 1.0]],
-			[0.2, [Vector2(220, 0), 100.0, 1.0, 1.0]], [0.6, [Vector2(-320, 0), -100.0, 1.0, 1.0]],
-			[0.6, [Vector2(220, 0), 100.0, 1.0, 1.0]], [1.0, [Vector2(-150, -10), -80.0, 1.0, 1.0]]],
-		"strike": [Vector2(-150, -10), -80.0, 1.0, 1.0],
-		"follow": [Vector2(-180, 10), -92.0, 0.97, 1.0],
-		"mirror": "", "whoosh": "whoosh_rl",
-	},
 }
 
 ## Hit mark style per weapon (HitSlash, Drayton Dec 16 2026: a slash didn't fit stabs or blunt hits):

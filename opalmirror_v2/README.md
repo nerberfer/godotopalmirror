@@ -218,7 +218,7 @@ doesn't help, and a dash's brief invulnerability only covers attacks you can das
   you). Dash: Battering Ram (head-first, big stagger). Slide: Uppercut that knocks enemies up. Air:
   Meteor Drop with a bigger shockwave.
 - **Sickle:** four fast slashes, then a reaping spin that pulls enemies in. Dash: wide crescent (slows).
-  Slide: hamstring (slows). Air: two-turn cyclone.
+  Slide: hamstring (slows).
 - **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: low stab
   at the legs. Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
 - **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags

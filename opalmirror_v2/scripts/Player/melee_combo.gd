@@ -120,7 +120,6 @@ const VARIETY_BONUS := 0.1       # finisher damage per different special step us
 ## the click window is as wide as ever. A counter off a dodge made in the last LATE_DODGE of its window, or off a perfect block, is always Flawless.
 const TRUE_EARLY := 0.07
 const TRUE_LATE := 0.08
-const FLAWLESS_DMG := 1.15       # that hit itself does this much more, at the top of the multiplier too (Drayton, Dec 29 2026)
 const LATE_DODGE := 0.57         # (0.2 s of the plain 0.35)
 const NEAR_MISS := 0.3           # s: a miss this close before the click window still swings (late); earlier ones are dropped
 const MILESTONE := 5             # a milestone every this many combo (Full Voice: MILESTONE_VOICE)
@@ -867,6 +866,19 @@ func _earned() -> bool:
 	return _step_counter or _ctx == "grapple"
 
 
+## The links this step adds besides its own: what it answers, the dodges chained onto its counter, and what skills add. The kill glow
+## asks the same (_suppose_next), so what it says is what the hit does.
+func _move_links() -> int:
+	var n := 1 if _earned() else 0
+	if _ctx == "dash" and Game.perk("blade_rush"):
+		n += 1
+	if _step_counter:
+		n += _chain_dodges
+	if (_step_counter_kind == "block" and Game.perk("unbroken_line")) or (_ctx == "grapple" and Game.perk("anchor_point")):
+		n += 1
+	return n
+
+
 ## What the way you struck is worth: standing your ground on the beat hits hardest, a move that dodged nothing hits lighter.
 func _role_mult() -> float:
 	var k := _finish_share() if _perfect and Game.kill_blows else 1.0
@@ -894,7 +906,7 @@ func _run_mult() -> float:
 	return _climb()
 
 
-## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's, a Flawless hit's.
+## This step's one-hit bonus on top of the running multiplier: a finisher's, a dodge counter's.
 ## The HUD shows it apart, as "+N%".
 func _bonus_mult() -> float:
 	if not _perfect:
@@ -904,8 +916,6 @@ func _bonus_mult() -> float:
 		m *= FINISHER_DMG * (1.0 + VARIETY_BONUS * _specials.size())
 	if _step_counter and _step_counter_kind != "block":
 		m *= COUNTER_DMG                             # a dodge counter hits harder (Drayton)
-	if _step_grade == 2 and Game.flawless_timing:    # (known once it lands: the kill glow, next_blow, doesn't count on it)
-		m *= FLAWLESS_DMG
 	return m
 
 
@@ -1010,7 +1020,7 @@ func _suppose_next() -> void:
 	else:
 		_step = _chain()[step_i]
 	_carried = running() and not timed
-	streak = streak + 1 + (1 if _earned() else 0) if timed or _carried else 0
+	streak = streak + 1 + _move_links() if timed or _carried else 0
 	_finisher = timed and _is_last() and not Game.kill_blows
 
 
@@ -1816,13 +1826,7 @@ func _start_step() -> void:
 	# the streak counts every link of the chain: a step that answers an attack is two (the dodge or block that set
 	# it up, then the strike), so meeting attacks raises the multiplier faster. A move that dodged nothing isn't
 	# a link of its own (_earned).
-	var move_link := 1 if _earned() else 0
-	if _ctx == "dash" and Game.perk("blade_rush"):
-		move_link += 1
-	if _step_counter:
-		move_link += _chain_dodges
-	if (_step_counter_kind == "block" and Game.perk("unbroken_line")) or (_ctx == "grapple" and Game.perk("anchor_point")):
-		move_link += 1
+	var move_link := _move_links()
 	_chain_dodges = 0
 	_links = 1 + move_link
 	_counted = false
