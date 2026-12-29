@@ -1438,6 +1438,7 @@ func _on_enemy_killed(e: Enemy) -> void:
 
 ## A floor boss beaten without losing health to a hit, whatever happened earlier on the floor, drops a legendary (Drayton,
 ## Dec 29 2026). Not the last one: the run ends there. It lands on your side of the body, so you see it.
+## Nothing on screen says why (Drayton, same day: "let's just let the player figure it out").
 func _boss_reward(e: Enemy) -> void:
 	var d = preload("res://scenes/pickups/part_drop.tscn").instantiate()
 	d.item = ItemDB.roll_legendary(Game.floor_num)
@@ -1449,7 +1450,6 @@ func _boss_reward(e: Enemy) -> void:
 	at += to.limit_length(1.6)
 	var ground := ground_hit(at.x, at.z, at.y + 1.0, 4.0)
 	d.global_position = ground if is_finite(ground.y) else e.floor_point()
-	hud.show_pickup("No hits taken: legendary", ItemDB.rarity_color(d.item))
 
 
 ## You lost health to a hit (Player.on_damage; the opal chest's rule, so falls, perfect blocks and Ward don't count).
@@ -1459,7 +1459,6 @@ func on_player_hurt() -> void:
 	var st = _boss_enemy.state_machine.current_state
 	if _pit_shut or st != null and st.name != &"EnemyWander":
 		_boss_hurt = true
-		hud.show_pickup("Hit taken: boss legendary lost", hud.C_STYLE_DIM)
 
 
 ## Its key in ENEMY_SCENES, "" for a boss or anything else.
@@ -1547,8 +1546,6 @@ func _shut_pit(shut: bool) -> void:
 		player.add_shake(0.25)
 		if _boss != "":
 			Game.boss_met(_boss)
-			if not _boss_hurt:
-				hud.show_pickup("Take no hits: legendary", ItemDB.RARITIES[4].color)
 	if not Game.sandbox:
 		_show_left()
 
