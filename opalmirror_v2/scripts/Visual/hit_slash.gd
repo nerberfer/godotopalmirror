@@ -58,8 +58,8 @@ const RING_TIME := 0.32
 const FLARE_FROM := 4.5          # a flare at the blade's tip
 const BLAZE_FROM := 5.5          # more streaks, brighter glow
 
-const RUN_LOOK := 1.9            # a Flawless mark looks at least like this multiplier, and RUN_STEP more for each in a row:
-const RUN_STEP := 0.55           # a glow at once, a ring from the 2nd, a flare from the 5th
+const RUN_LOOK := 2.0            # a Flawless mark looks at least like this multiplier, and RUN_STEP more for each this combo:
+const RUN_STEP := 0.25           # a ring from the 5th, a flare from the 11th
 
 static var _glow_tex: Texture2D
 
@@ -131,7 +131,7 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	s._opal = mult >= OPAL_FROM
 	s._flawless = timed and grade >= 2
 	if Game.flawless_timing:
-		# opal is Flawless and nothing else is (Drayton, Dec 28 2026); the more in a row, the more of its show
+		# opal is Flawless and nothing else is (Drayton, Dec 28 2026); the more this combo, the more of its show
 		var run := int(info.get("run", 0))
 		s._opal = run > 0
 		s._mult = maxf(mult, RUN_LOOK + RUN_STEP * run) if run > 0 else minf(mult, RING_FROM - 0.01)

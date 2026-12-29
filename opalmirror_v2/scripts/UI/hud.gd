@@ -1048,8 +1048,8 @@ func combo_hit(count: int, move: String, tags: Array, finisher: bool, mult: floa
 		text += "  " + MeleeCombo.bonus_text(bonus)
 	if grade != 1:
 		text += "  " + String(MeleeCombo.GRADE_NAMES[grade])
-		if grade == 2 and _melee and _melee.flawless_run > 1:
-			text += " x%d" % _melee.flawless_run
+		if grade == 2 and _melee and _melee.flawless_count > 1:
+			text += " x%d" % _melee.flawless_count
 	_combo_pop.text = text
 	_combo_pop.add_theme_color_override("font_color", C_STYLE if finisher else (C_OPAL if special else C_STYLE_DIM))
 	if _combo_pop_tw:

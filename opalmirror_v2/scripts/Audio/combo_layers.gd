@@ -213,24 +213,20 @@ func tick(n: int, finisher: bool, _beat_len: float, _base_vol: float) -> void:
 ## A swing landed (MeleeCombo, once per swing): a harp chord in the chord the bed is playing,
 ## at the combo's rung. Chords follow the hits; the timed ticks only climb the ladder (Noah, Dec
 ## 21: tick-only chords meant most hits made no sound).
-## `clean`: at full strength; softer for a hit that isn't Flawless, whose own note must stand out.
-func strike(finisher: bool, clean := true) -> void:
+func strike(finisher: bool) -> void:
 	_calm = 0.0
-	_hit_chord(maxi(_rung, 1), finisher or _rung >= int(_data.get("open_from", 8)), 0.0 if clean else PLAIN_DB)
+	_hit_chord(maxi(_rung, 1), finisher or _rung >= int(_data.get("open_from", 8)), FLAWLESS_DIP if Game.flawless_timing else 0.0)
 
 
-## The note for the `run`th Flawless hit in a row: one in the chord the bed is playing, above the last one. "" music: G minor pentatonic.
-const PLAIN_DB := -4.0
-const SONG := Vector2i(67, 91)             # midi: where the climb starts, and its top
+## The note for the `n`th Flawless hit of a combo (midi, without end: Sfx.flawless folds it into its octaves): the next one up in the
+## chord the bed is playing, or in G minor pentatonic without this music.
+const FLAWLESS_DIP := -3.0                 # dB the hit chords sit lower, so that soft note is heard
 var _song := 0
-func flawless_note(run: int) -> int:
+func flawless_note(n: int) -> int:
 	var pcs: Array = _chord()[1] if _running and not _data.is_empty() else [0, 2, 5, 7, 10]
-	var from := SONG.x if run <= 1 else mini(_song + 1, SONG.y)
-	_song = SONG.y
-	for m in range(from, SONG.y + 1):
-		if pcs.has(m % 12) or pcs.has(float(m % 12)):
-			_song = m
-			break
+	_song = 60 if n <= 1 else _song + 1
+	while not (pcs.has(_song % 12) or pcs.has(float(_song % 12))):
+		_song += 1
 	return _song
 
 

@@ -1,5 +1,5 @@
 extends "res://tools/qa/combo_timer_test.gd"
-## Flawless hits (Drayton, Dec 28 2026; Game.flawless_timing): a true click and good spacing, the run of them and its rising note, the
+## Flawless hits (Drayton, Dec 28 2026; Game.flawless_timing): a true click and good spacing, their count and its rising note, the
 ## counters that always are one, and the switch back.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/flawless_test.gd
 var _far := 0.0                    # m from you to its middle: set to the weapon's sweet range
@@ -39,10 +39,10 @@ func _run() -> void:
 	_check("true clicks at a good distance: a swing from rest, then Flawless ones", got == [[1, 0], [2, 1], [2, 2], [2, 3]], str(got))
 	await _rest_up()
 	got = await _hits([0.0, 0.15, 0.0])
-	_check("a click in time but not true is Solid and ends the run", got == [[1, 0], [2, 1], [1, 0], [2, 1]] and _m.combo == 4, str(got))
+	_check("a click in time but not true is Solid, and the count goes on after it", got == [[1, 0], [2, 1], [1, 1], [2, 2]] and _m.combo == 4, str(got))
 	await _still()
 	got = await _hits([0.0])
-	_check("a swing from rest leaves the run alone", got == [[1, 1], [2, 2]], str(got))
+	_check("a swing from rest leaves the count alone", got == [[1, 2], [2, 3]], str(got))
 	await _rest_up()
 	var was := _far
 	_far = _e.body_radius + 0.25
@@ -61,14 +61,14 @@ func _run() -> void:
 	_m.perfect_block()
 	_m.press()
 	await _land()
-	_check("a perfect block: a Flawless counter", _m._step_grade == 2 and _m.flawless_run == 1)
-	var notes: Array = range(1, 9).map(func(n): return _m.get_node("/root/Sfx").layers.flawless_note(n))
+	_check("a perfect block: a Flawless counter", _m._step_grade == 2 and _m.flawless_count == 1)
+	var notes: Array = range(1, 25).map(func(n): return _m.get_node("/root/Sfx").layers.flawless_note(n))
 	var up := true
 	for i in range(1, notes.size()):
-		up = up and (notes[i] > notes[i - 1] or notes[i] == notes.max())
-	_check("the notes climb", up and notes[0] < notes[4], str(notes))
+		up = up and notes[i] > notes[i - 1]
+	_check("the notes climb, a step each, without end", up, str(notes))
 	_m.lose_combo()
-	_check("a lost combo ends the run", _m.flawless_run == 0)
+	_check("a lost combo starts it over", _m.flawless_count == 0)
 	await _rest_up()
 	_game.flawless_timing = false
 	got = await _hits([0.15])
@@ -81,7 +81,7 @@ func _hits(offs: Array) -> Array:
 	var out: Array = []
 	_m.press()
 	await _land()
-	out.append([_m._step_grade, _m.flawless_run])
+	out.append([_m._step_grade, _m.flawless_count])
 	for off: float in offs:
 		while _m.beat_in() > -off + 0.004:
 			await _frames(1)
@@ -89,7 +89,7 @@ func _hits(offs: Array) -> Array:
 		while _m.phase != "wind":
 			await _frames(1)
 		await _land()
-		out.append([_m._step_grade, _m.flawless_run])
+		out.append([_m._step_grade, _m.flawless_count])
 	return out
 
 
