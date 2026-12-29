@@ -16,6 +16,7 @@ const TOP := Color(1.0, 1.0, 1.0)
 const TALL := {"great": 33.5, "chasm": 31.0, "rotunda": 23.0}
 const LOFTY := ["dune_bowl", "fallen_arches", "island", "crossing"]    # (their roofs are RuinSandstone._shell's)
 const OVER_DECK := 6.6           # a nave's walls over its galleries
+const CHANDELIER_UP := 3.0       # chandeliers hang this much higher, clear of a terrace or mezzanine under them
 
 static var _iron: ArrayMesh = null
 static var _rag_mat: StandardMaterial3D = null
@@ -475,6 +476,22 @@ static func chandelier() -> ArrayMesh:
 	return _iron
 
 
+## What you bump into of a chandelier hung at xf: a box for each candle's stretch of the big ring, a drum for the small one.
+static func _chandelier_solid(b: RuinBuilder, xf: Transform3D) -> void:
+	var size := xf.basis.get_scale().x               # (a scaled collision shape misbehaves: size the shapes instead)
+	var turn := xf.basis.orthonormalized()
+	var part := BoxShape3D.new()
+	part.size = Vector3(0.65, 0.6, 0.17) * size
+	for k in 10:
+		var a := TAU * (k + 0.5) / 10
+		var out := Vector3(cos(a), 0, sin(a))
+		b._bodies.append([part, Transform3D(turn * Basis(Vector3.UP.cross(out), Vector3.UP, out), xf.origin + turn * (out * 0.96 + Vector3.DOWN * 2.22) * size), "chandelier"])
+	var drum := CylinderShape3D.new()
+	drum.radius = 0.42 * size
+	drum.height = 0.57 * size
+	b._bodies.append([drum, Transform3D(turn, xf.origin + Vector3.DOWN * 1.07 * size), "chandelier"])
+
+
 static func hang(b: RuinBuilder, from: Vector3, drop: float, what: String, z: float = 1.0) -> void:
 	var y := from.y
 	var to_y := from.y - drop
@@ -489,7 +506,9 @@ static func hang(b: RuinBuilder, from: Vector3, drop: float, what: String, z: fl
 		RuinMine.bucket(b, Vector3(from.x, y, from.z), z)
 	elif what == "chandelier":
 		b._meshes["chandelier"] = chandelier()
-		b._kit_iron("chandelier", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU).scaled(Vector3.ONE * z * b.look_rng.randf_range(0.95, 1.2)), Vector3(from.x, y, from.z)))
+		var xf := Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU).scaled(Vector3.ONE * z * b.look_rng.randf_range(0.95, 1.2)), Vector3(from.x, y, from.z))
+		b._kit_iron("chandelier", xf)
+		_chandelier_solid(b, xf)
 	elif what == "bowl":
 		b._kit_iron("brazier_bowl", Transform3D(Basis(Vector3.UP, b.look_rng.randf() * TAU), Vector3(from.x, y, from.z)))
 
@@ -842,7 +861,7 @@ static func vault(b: RuinBuilder, s: Dictionary, lo: float, hi: float, rise: flo
 			continue
 		var v := rng.randf_range(-0.8, 0.8)
 		var top := height_at(sec, v) + 0.1
-		hang(b, c + ax * u + ac * v + Vector3.UP * top, top - minf(lo, 9.0) - rng.randf_range(0.6, 1.6), "chandelier", z)
+		hang(b, c + ax * u + ac * v + Vector3.UP * top, top - minf(lo, 9.0) - (0.0 if b.mine else CHANDELIER_UP) - rng.randf_range(0.6, 1.6), "chandelier", z)
 	for k in (0 if green else 4):                         # heavy ones with a ring on the end, low enough to loom, off the middle
 		var v := (rng.randf_range(0.16, 0.34) if z > 1.0 else rng.randf_range(0.05, 0.15)) * W * (1.0 if k % 2 == 0 else -1.0)
 		var top := height_at(sec, v) + 0.1
