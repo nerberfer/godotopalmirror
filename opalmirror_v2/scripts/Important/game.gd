@@ -523,8 +523,13 @@ func combo_health_mult() -> float:
 ## opening (Drayton, Dec 29 2026). Not on floor 1 (practice with starting gear), nor the Wisp, sized for this in its own scene.
 const BOSS_COMBO_HEALTH := {2: 2.5, 4: 1.75, 6: 1.25}
 
-func boss_combo_mult() -> float:
-	return BOSS_COMBO_HEALTH.get(floor_num, 1.0) if combo_timer else 1.0
+## The Unblinking Sentry's own: its hide keeps most damage out between openings, so 2.5 took Drayton 4-5 cycles (Dec 29 2026; 2 wanted).
+const SENTRY_COMBO_HEALTH := 1.1
+
+func boss_combo_mult(sentry := false) -> float:
+	if not combo_timer or not BOSS_COMBO_HEALTH.has(floor_num):
+		return 1.0
+	return SENTRY_COMBO_HEALTH if sentry else BOSS_COMBO_HEALTH[floor_num]
 
 ## Floors past the second.
 func _deep() -> int:

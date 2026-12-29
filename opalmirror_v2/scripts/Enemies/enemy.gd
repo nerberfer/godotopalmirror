@@ -229,7 +229,7 @@ const PIT_HOLD_CHANCE := 0.5
 func _combo_health() -> float:
 	if not boss:
 		return Game.combo_health_mult()
-	return 1.0 if get_node_or_null("Boss") is WispBoss else Game.boss_combo_mult()
+	return 1.0 if get_node_or_null("Boss") is WispBoss else Game.boss_combo_mult(get_node_or_null("Eyes") is SentryEyes)
 
 
 func _ready() -> void:
