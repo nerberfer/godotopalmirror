@@ -37,6 +37,14 @@ func _run() -> void:
 
 	var got := await _hits([0.0, 0.0, 0.0])
 	_check("true clicks at a good distance: a swing from rest, then Flawless ones", got == [[1, 0], [2, 1], [2, 2], [2, 3]], str(got))
+	_check("...each making the timer 1 s longer, and filling it", is_equal_approx(_m.timer_full(), 5.0 + 0.5 * _m.combo + 3.0) and _m.time_left > _m.timer_full() - 0.6, "%.1f of %.1f s" % [_m.time_left, _m.timer_full()])
+	var n: int = _m.flawless_count
+	var had: int = _m.combo
+	_m.flawless_count = 9
+	_m.combo = 40
+	_check("...up to 5 s more, 20 in all", is_equal_approx(_m.timer_full(), 20.0), "%.1f s" % _m.timer_full())
+	_m.flawless_count = n
+	_m.combo = had
 	var with: float = _m._bonus_mult()
 	_m._step_grade = 1
 	_check("...worth no more damage than the glow says", is_equal_approx(with, _m._bonus_mult()), "x%.3f, x%.3f" % [with, _m._bonus_mult()])

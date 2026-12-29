@@ -32,7 +32,7 @@ const LIST := [
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
 		"how": "Hits fill the score on the right. Dash, jump or slide to the next one before it drains", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "flawless", "name": "Flawless", "goal": "Land 3 Flawless hits", "n": 3, "pic": "flawless",
-		"how": "Don't stand too close. {attack} just as the ring meets the circle", "says": "Now make it perfect", "foes": ["dummy"], "lesson": true},
+		"how": "Don't stand too close. {attack} just as the ring meets the circle", "says": "Each makes the combo last longer", "foes": ["dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
 		"how": "Dash, jump or slide just before it hits you. Then {attack}", "says": "It wakes", "foes": ["sentry"], "lesson": true},
 	{"id": "block", "name": "Perfect Block", "goal": "Land 2 counters from a block", "n": 2, "pic": "strike",

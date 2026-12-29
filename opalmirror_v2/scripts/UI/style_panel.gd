@@ -33,6 +33,8 @@ var _flames := 0.0
 var _left := 0.0
 var _step := 0
 var _slosh := 0.0                 # 1 -> 0 after a hit filled it
+var _gift := 0.0                  # 1 -> 0 after a Flawless hit made the timer longer: opal runs up through the digits
+var _gifts := 0
 var _flare := 0.0                 # 1 -> 0 after the fire stepped up, or Steady Hands saved the combo
 var _beat := 0.0                  # 1 -> 0 after a heartbeat
 var _lost := 0.0                  # 1 -> 0 after the combo was lost
@@ -68,6 +70,10 @@ func show_time(m: MeleeCombo, delta: float) -> void:
 	_flare = maxf(_flare - delta * 1.8, 0.0)
 	_beat = maxf(_beat - delta * 3.5, 0.0)
 	_lost = maxf(_lost - delta * 1.6, 0.0)
+	_gift = maxf(_gift - delta * 1.4, 0.0)
+	if m.flawless_count > _gifts and m.running():
+		_gift = 1.0
+	_gifts = m.flawless_count
 	if not Game.combo_timer:
 		_level = 1.0
 		_heat = 0.0
@@ -84,6 +90,7 @@ func show_time(m: MeleeCombo, delta: float) -> void:
 		_left = m.time_left
 		_level = lerpf(_level, _left / full, minf(delta * 16.0, 1.0))
 		_heat = move_toward(_heat, (full - MeleeCombo.TIMER_BASE) / (MeleeCombo.TIMER_MAX - MeleeCombo.TIMER_BASE), delta * 1.5)
+		_heat = minf(_heat, 1.0)
 		var now := mini(m.combo / STEP, FLAMES.size() - 1)
 		if now > _step:
 			_flare = 1.0
@@ -114,7 +121,7 @@ func _draw() -> void:
 	Art.set_heading(_score, str(roundi(_shown)), r, BASE + 3.0 * sin(PI * minf(_lost * 2.0, 1.0)) * float(_lost > 0.0) - 2.0 * _slosh * _slosh, 1.0)
 	var foot := Game.ui_font.get_ascent(Game.FONT_DISPLAY)
 	for pair: Array in [["top", foot - TALL], ["foot", foot], ["wide", _score.size.x], ["level", _level], ["heat", _heat], ["slosh", _slosh],
-			["low", _beat], ["clock", _clock]]:
+			["low", _beat], ["gift", _gift], ["clock", _clock]]:
 		_fill.set_shader_parameter(pair[0], pair[1])
 	_fire.visible = _flames > 1.0
 	if _fire.visible:

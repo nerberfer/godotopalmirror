@@ -102,6 +102,7 @@ func _run() -> void:
 	_check("and a new one starts from nothing", _m.combo == 2 and _m.running(), "%d" % _m.combo)
 
 	_m.combo = 40
+	_m.flawless_count = 0                            # (each makes it longer: flawless_test.gd)
 	_m.streak = 60
 	_check("the timer stops at 15 s, the multiplier at x4", is_equal_approx(_m.timer_full(), 15.0) and is_equal_approx(_m._climb(), 4.0), "%.1f, x%.2f" % [_m.timer_full(), _m._climb()])
 	game.floor_num = 3

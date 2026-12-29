@@ -652,6 +652,8 @@ func _clear_count() -> void:
 const TIMER_BASE := 5.0          # s
 const TIMER_STEP := 0.5          # s more for each combo...
 const TIMER_MAX := 15.0          # ...up to this
+const TIMER_FLAWLESS := 1.0      # s more for each Flawless hit in the combo, on top of that...
+const TIMER_FLAWLESS_MAX := 5.0  # ...up to this (Drayton, Dec 29 2026: what a Flawless hit gives)
 var time_left := 0.0
 var _running := false
 var _streak_add := 0             # what this swing added to the streak: taken back if it hits nothing
@@ -662,7 +664,7 @@ func running() -> bool:
 
 
 func timer_full() -> float:
-	return minf(TIMER_BASE + TIMER_STEP * combo, TIMER_MAX)
+	return minf(TIMER_BASE + TIMER_STEP * combo, TIMER_MAX) + minf(TIMER_FLAWLESS * flawless_count, TIMER_FLAWLESS_MAX)
 
 
 func refill() -> void:
@@ -2639,6 +2641,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			if Game.flawless_timing:                 # its own note, one up for each this combo, and opal on the blade
 				Sfx.flawless(flawless_count)
 				viewmodel.flawless(flawless_count)
+				refill()                             # (the timer it just made longer)
 			else:
 				Sfx.play("crit_hit", -4.0, 0.7)
 			viewmodel.kick(0.6)

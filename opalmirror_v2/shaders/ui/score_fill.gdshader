@@ -7,6 +7,7 @@ uniform float wide = 40.0;
 uniform float level = 1.0;
 uniform float heat = 0.0;
 uniform float slosh = 0.0;         // 1 -> 0 after a hit
+uniform float gift = 0.0;          // 1 -> 0 after a Flawless hit: a band of opal rises through what is left
 uniform float low = 0.0;           // 0..1, a heartbeat in the last seconds
 uniform float clock = 0.0;
 varying vec2 at;
@@ -46,7 +47,9 @@ void fragment() {
 		c = mix(c, opal, smoothstep(0.7, 1.0, heat));
 		c = mix(c, vec3(1.0, 0.98, 0.92), smoothstep(0.16, 0.0, under) * step(level, 0.985) * 0.9);     // its bright surface
 		c = mix(c, vec3(1.0, 0.24, 0.16), low * 0.75);
-		c += slosh * 0.25;
+		float band = smoothstep(0.45, 0.0, abs((1.0 - d) - (1.5 - 2.0 * gift))) * step(0.001, gift);
+		c = mix(c, mix(opal_ramp(d * 0.8 + p.x / max(wide, 20.0)), vec3(1.0), 0.15), band);
+		c += slosh * 0.25 * (1.0 - band);
 		vec3 dry = mix(vec3(0.33, 0.25, 0.2), vec3(0.3, 0.3, 0.42), smoothstep(0.7, 1.0, heat));
 		t.rgb = under >= 0.0 ? c : dry;
 	}
