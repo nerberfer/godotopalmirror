@@ -875,7 +875,7 @@ static func _track_basis(key: Dictionary) -> Basis:
 
 ## perfect: the step was chained on the beat; its trail glows warm.
 ## special: a dash/slide/air/down step; its trail is cool opal and lingers a little longer.
-func combo_trail(on: bool, perfect: bool = false, special: bool = false, milestone: bool = false, charged: bool = false) -> void:
+func combo_trail(on: bool, perfect: bool = false, special: bool = false, milestone: bool = false, charged: bool = false, clean: bool = false) -> void:
 	_trail_on = on
 	if on:
 		_trail.clear()
@@ -888,7 +888,15 @@ func combo_trail(on: bool, perfect: bool = false, special: bool = false, milesto
 		if milestone:
 			tint = Color(1.0, 0.7, 0.86)              # the strike that reaches a combo milestone: pink opal
 		_trail.tint = tint
+		_trail.keep = clean and Game.flawless_timing
 		_trail.life = SwingTrail.LIFE * (1.6 if special or charged else 1.0)
+
+
+## A Flawless hit (the `run`th in a row): opal flares over the weapon's head and fills the whole arc it just cut.
+func flawless(run: int) -> void:
+	_trail.flawless = minf(0.7 + 0.1 * run, 1.2)
+	_trail.life = SwingTrail.LIFE * minf(2.4 + 0.5 * run, 5.0)
+	_w3d.flash(minf(0.8 + 0.1 * run, 1.2))
 
 
 func _sample_trail(delta: float) -> void:
@@ -982,8 +990,12 @@ func _show_smear(data: Dictionary) -> void:
 ## edge over the last few frames, fading from the newest sample to the oldest.
 class SwingTrail extends Node2D:
 	const LIFE := 0.1
+	const KEEP := 0.35
+	const OPAL := [Color(0.18, 0.78, 1.0), Color(0.55, 0.38, 1.0), Color(1.0, 0.32, 0.74), Color(0.2, 0.95, 0.7)]     # (HitSlash.OPAL_BANDS)
 	var life := LIFE
 	var tint := Color.WHITE
+	var keep := false                # a clean click's swing: hold on to the whole arc, in case it lands Flawless...
+	var flawless := 0.0              # ...and it did: opal, this strongly
 	var _a: Array[Vector2] = []
 	var _b: Array[Vector2] = []
 	var _age: Array[float] = []
@@ -992,6 +1004,7 @@ class SwingTrail extends Node2D:
 		_a.clear()
 		_b.clear()
 		_age.clear()
+		flawless = 0.0
 		queue_redraw()
 
 	func push(a: Vector2, b: Vector2) -> void:
@@ -1004,7 +1017,7 @@ class SwingTrail extends Node2D:
 	func age(delta: float) -> void:
 		for i in _age.size():
 			_age[i] += delta
-		while not _age.is_empty() and _age[0] > life:
+		while not _age.is_empty() and _age[0] > (maxf(life, KEEP) if keep and flawless <= 0.0 else life):
 			_a.pop_front()
 			_b.pop_front()
 			_age.pop_front()
@@ -1012,8 +1025,20 @@ class SwingTrail extends Node2D:
 
 	func _draw() -> void:
 		for i in range(1, _a.size()):
-			var k0 := 1.0 - _age[i - 1] / life
-			var k1 := 1.0 - _age[i] / life
+			var k0 := maxf(1.0 - _age[i - 1] / life, 0.0)
+			var k1 := maxf(1.0 - _age[i] / life, 0.0)
+			if k1 <= 0.0:
+				continue
+			if flawless > 0.0:
+				var c0 := _opal(i - 1)
+				var c1 := _opal(i)
+				var core0 := Color(c0.lerp(Color.WHITE, 0.45), minf(k0 * flawless, 1.0))
+				var core1 := Color(c1.lerp(Color.WHITE, 0.45), minf(k1 * flawless, 1.0))
+				c0.a = minf(0.6 * k0 * flawless, 1.0)
+				c1.a = minf(0.6 * k1 * flawless, 1.0)
+				_tri(_a[i - 1], _a[i], _b[i], core0, core1, c1)
+				_tri(_a[i - 1], _b[i], _b[i - 1], core0, c1, c0)
+				continue
 			# newest samples brightest; the lower end of the edge a little softer
 			var outer0 := Color(tint, 0.8 * k0 * k0)
 			var outer1 := Color(tint, 0.8 * k1 * k1)
@@ -1022,6 +1047,10 @@ class SwingTrail extends Node2D:
 			# two triangles (a quad can twist when the blade turns fast, which won't triangulate)
 			_tri(_a[i - 1], _a[i], _b[i], outer0, outer1, inner1)
 			_tri(_a[i - 1], _b[i], _b[i - 1], outer0, inner1, inner0)
+
+	func _opal(i: int) -> Color:
+		var x := fposmod(i * 0.35 + _age[-1] * 5.0, 4.0)
+		return (OPAL[int(x)] as Color).lerp(OPAL[(int(x) + 1) % 4], x - floorf(x))
 
 	func _tri(p0: Vector2, p1: Vector2, p2: Vector2, c0: Color, c1: Color, c2: Color) -> void:
 		if absf((p1 - p0).cross(p2 - p0)) < 0.5 or p0.distance_to(p1) > 220.0:

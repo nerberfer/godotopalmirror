@@ -10,7 +10,8 @@ class_name HitSlash
 ## outline, Drayton Dec 16 2026). Size and thickness grow with it; a glow from GLOW_FROM, a crossing cut from
 ## RING_FROM an impact ring bursting out of the cut, light streaks flying out from the opal tier
 ## and from FLARE_FROM a flare at the blade's tip (Drayton: one slash, other indicators instead of
-## more cuts). The hit grade scales it a
+## more cuts). With Game.flawless_timing (Dec 28 2026) opal is a Flawless hit's alone, at any multiplier, and the rest stop
+## at gold. The hit grade scales it a
 ## little and a Flawless adds a glint; a Glance is plain steel whatever the multiplier; a finisher is a touch bigger and always rings.
 ##
 ## The shape follows the attack (Drayton, Dec 16 2026, from a mockup sheet): "slash" the crescent
@@ -56,6 +57,9 @@ const RING_FROM := 3.0           # an impact ring bursts out of the cut (a finis
 const RING_TIME := 0.32
 const FLARE_FROM := 4.5          # a flare at the blade's tip
 const BLAZE_FROM := 5.5          # more streaks, brighter glow
+
+const RUN_LOOK := 1.9            # a Flawless mark looks at least like this multiplier, and RUN_STEP more for each in a row:
+const RUN_STEP := 0.55           # a glow at once, a ring from the 2nd, a flare from the 5th
 
 static var _glow_tex: Texture2D
 
@@ -126,6 +130,11 @@ static func spawn(from: Node3D, enemy: Node3D, pos: Vector3, dir: Vector3, info:
 	s._color = forge_color(mult)
 	s._opal = mult >= OPAL_FROM
 	s._flawless = timed and grade >= 2
+	if Game.flawless_timing:
+		# opal is Flawless and nothing else is (Drayton, Dec 28 2026); the more in a row, the more of its show
+		var run := int(info.get("run", 0))
+		s._opal = run > 0
+		s._mult = maxf(mult, RUN_LOOK + RUN_STEP * run) if run > 0 else minf(mult, RING_FROM - 0.01)
 	if grade == 0:
 		# a Glance skids off (Drayton, Dec 17 2026): a plain steel mark with none of the streak's
 		# colour, glow or rings, so it reads apart from a clean hit (Player adds the sparks)

@@ -90,7 +90,7 @@ func _play(id: String, moves: Array, each := false, off := 0.0, most := 60.0):
 				m.movement(moves[k % moves.size()])
 				k += 1
 				click = 6
-			elif not end or id == "beat":                 # (past the finisher too: the swings start over)
+			elif not end or id in ["beat", "flawless"]:                 # (past the finisher too: the swings start over)
 				m.press()
 	return ch
 
@@ -131,7 +131,7 @@ func _run() -> void:
 func _skills() -> void:
 	# [skill, what the bot does on every beat ([] = clicks), what the coach must light up for]
 	for c: Array in [["beat", [], ["ring meets"]], ["dash", ["dash"], ["ring runs out"]], ["jump", ["jump"], ["ring runs out"]], ["slide", ["slide"], ["ring runs out"]],
-			["mix", ["dash", "jump", "slide"], ["dash (", "jump (", "slide (", "ring runs out"]], ["hook", ["grapple"], ["Grapple as"]], ["cast", [], ["Cast now", "ring runs out"]]]:
+			["flawless", [], ["ring meets"]], ["mix", ["dash", "jump", "slide"], ["dash (", "jump (", "slide (", "ring runs out"]], ["hook", ["grapple"], ["Grapple as"]], ["cast", [], ["Cast now", "ring runs out"]]]:
 		var ch = await _play(c[0], c[1], true)
 		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1, "%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
 		_check("%s: the coach says when" % c[0], c[2].all(_said), str(_lit.keys()))
@@ -357,10 +357,10 @@ func _in_a_row(cls: String, line: Array) -> void:
 
 func _whole() -> void:
 	var C: Script = load("res://scripts/World/challenge.gd")
-	await _in_a_row("guardian", ["beat", "dash", "jump", "slide", "mix", "chain", "dodge", "block", "exam"])
-	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 9 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
-	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "mix", "chain", "dodge", "exam"])
-	await _in_a_row("arcanist", ["beat", "dash", "jump", "slide", "mix", "cast", "chain", "dodge", "exam"])
+	await _in_a_row("guardian", ["beat", "dash", "jump", "slide", "mix", "chain", "flawless", "dodge", "block", "exam"])
+	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 10 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
+	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "mix", "chain", "flawless", "dodge", "exam"])
+	await _in_a_row("arcanist", ["beat", "dash", "jump", "slide", "mix", "cast", "chain", "flawless", "dodge", "exam"])
 	_g.go_practice()
 	await _ticks(12)
 	_check("once it is won the arena is empty", _place().challenge == null and _place().foes.is_empty())
@@ -372,9 +372,9 @@ func _whole() -> void:
 	_g.progress.challenges = {"exam": 1}
 	_check("whoever won the older final test is done", C.left() == 0)
 	_g.progress.challenges = {"beat": 1, "moves": 1}
-	_check("the older lessons count for theirs", C.left() == 5 and C.all() == 9 and C.resume() == "mix")
+	_check("the older lessons count for theirs", C.left() == 6 and C.all() == 10 and C.resume() == "mix")
 	_g.progress.challenges = {"beat": 1, "dash": 1, "jump": 1, "slide": 1, "chain": 1}
-	_check("whoever did the three dummies already needn't go back", C.resume() == "dodge")
+	_check("whoever did the three dummies already needn't go back", C.resume() == "flawless")
 	_g.progress.challenges = {"beat": 1, "moves": 1, "mix": 1}
 	_g.go_practice()
 	await _ticks(12)

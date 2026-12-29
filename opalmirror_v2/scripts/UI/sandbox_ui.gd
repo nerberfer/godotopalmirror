@@ -668,6 +668,20 @@ func _build_player() -> void:
 		rules.add_child(b)
 		kinds.append(b)
 
+	# what a Flawless hit takes (MeleeCombo._judge): to compare
+	var fl := _row(r, "Flawless")
+	var ways: Array[Button] = []
+	for opt in [["Timing + spacing", true], ["Spacing", false]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(Game.flawless_timing == opt[1])
+		b.pressed.connect(func():
+			Game.flawless_timing = opt[1]
+			for c in ways:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Flawless[/b]\nTiming + spacing: click right as the ring meets the circle, at a good distance. Its own note climbs with each in a row, with opal on the blade. A last-moment dodge or a perfect block gives a Flawless counter.\nSpacing: as it was."))
+		fl.add_child(b)
+		ways.append(b)
+
 	# music 2.0 (ComboLayers), the classic combo beat (ComboGroove), or neither: the floor's own ambience
 	var music := _row(r, "Music")
 	var chips: Array[Button] = []

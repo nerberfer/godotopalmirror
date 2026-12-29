@@ -213,9 +213,25 @@ func tick(n: int, finisher: bool, _beat_len: float, _base_vol: float) -> void:
 ## A swing landed (MeleeCombo, once per swing): a harp chord in the chord the bed is playing,
 ## at the combo's rung. Chords follow the hits; the timed ticks only climb the ladder (Noah, Dec
 ## 21: tick-only chords meant most hits made no sound).
-func strike(finisher: bool) -> void:
+## `clean`: at full strength; softer for a hit that isn't Flawless, whose own note must stand out.
+func strike(finisher: bool, clean := true) -> void:
 	_calm = 0.0
-	_hit_chord(maxi(_rung, 1), finisher or _rung >= int(_data.get("open_from", 8)))
+	_hit_chord(maxi(_rung, 1), finisher or _rung >= int(_data.get("open_from", 8)), 0.0 if clean else PLAIN_DB)
+
+
+## The note for the `run`th Flawless hit in a row: one in the chord the bed is playing, above the last one. "" music: G minor pentatonic.
+const PLAIN_DB := -4.0
+const SONG := Vector2i(67, 91)             # midi: where the climb starts, and its top
+var _song := 0
+func flawless_note(run: int) -> int:
+	var pcs: Array = _chord()[1] if _running and not _data.is_empty() else [0, 2, 5, 7, 10]
+	var from := SONG.x if run <= 1 else mini(_song + 1, SONG.y)
+	_song = SONG.y
+	for m in range(from, SONG.y + 1):
+		if pcs.has(m % 12) or pcs.has(float(m % 12)):
+			_song = m
+			break
+	return _song
 
 
 ## The player was hit (Player.damaged): tension for HURT_WINDOW seconds.
@@ -392,7 +408,7 @@ func _turn(rung: int) -> void:
 	_queue.append([0.26, tones[base + 2], HIT_DB - 4.0])
 
 
-func _hit_chord(rung: int, finisher: bool) -> void:
+func _hit_chord(rung: int, finisher: bool, db := 0.0) -> void:
 	var ch := _chord()
 	var v := _voicing(rung)
 	var tones: Array = v[0]
@@ -400,7 +416,7 @@ func _hit_chord(rung: int, finisher: bool) -> void:
 	if base < 0:
 		return
 	var notes: Array[int] = [tones[base], tones[base + 1], tones[base + 2]]
-	var vol := HIT_DB + (0.0 if finisher else -1.4)
+	var vol := HIT_DB + (0.0 if finisher else -1.4) + db
 	if finisher:                                  # the finisher adds the root an octave down
 		var root := int(_data["chords"][ch[0]]["root"])
 		while root >= 48:

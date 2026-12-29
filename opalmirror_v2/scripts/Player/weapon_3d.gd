@@ -157,6 +157,32 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	looks.dress(head_node, head.type, haft_node, _blade_a, _blade_b, Looks.wanted())
 
 
+## A Flawless hit: opal runs over the head and fades in FLASH s.
+const FLAWLESS := preload("res://shaders/weapon/flawless.gdshader")
+const FLASH := 0.45
+var _flash: ShaderMaterial
+var _flash_tw: Tween
+func flash(k: float) -> void:
+	if _head == null or not is_inside_tree():
+		return
+	if _flash == null:
+		_flash = ShaderMaterial.new()
+		_flash.shader = FLAWLESS
+		_flash.render_priority = 1
+	var worn: Array[Material] = []
+	for mi: MeshInstance3D in _head.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta("weapon_part") and mi.material_override:
+			worn.append(mi.material_override)
+			mi.material_override.next_pass = _flash
+	if _flash_tw:
+		_flash_tw.kill()
+	_flash_tw = create_tween()
+	_flash_tw.tween_method(func(v: float): _flash.set_shader_parameter("k", v), k, 0.0, FLASH).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	_flash_tw.tween_callback(func():
+		for m in worn:
+			m.next_pass = null)
+
+
 ## The sickle blade's mesh starts ~2.7 cm above the haft, off to one side of it: an iron
 ## collar round the top of the grip and a flat tang up to the blade close the gap.
 func _sickle_collar(head_scale: Vector3) -> void:

@@ -179,4 +179,19 @@ def heart():
 
 
 save(out + "/combo_heart.wav", heart(), 0.85)
+
+
+def flawless():
+    # a Flawless hit's own note (Drayton, Dec 28 2026), G5, pitched by Sfx.flawless to the chord: a glass bowl struck with felt. Round, few
+    # partials and no hard click, so it rings without being "ding-y"
+    n = int(SR * 1.1)
+    t = np.arange(n) / SR
+    f = 783.99
+    x = sum(g * np.sin(2 * np.pi * f * r * t + p) * env(n, a, d) for r, g, d, a, p in [
+        (1.0, 1.0, 0.34, 0.004, 0.0), (1.003, 0.45, 0.42, 0.006, 1.0), (0.5, 0.35, 0.22, 0.006, 0.4), (2.01, 0.28, 0.16, 0.003, 0.7), (3.02, 0.08, 0.07, 0.002, 0.2)])
+    felt = np.convolve(rng.standard_normal(n), np.ones(16) / 16, mode="same") * env(n, 0.001, 0.012) * 0.5
+    return (x + felt) * np.clip((1.1 - t) / 0.2, 0, 1)
+
+
+save(out + "/flawless.wav", flawless(), 0.75)
 print("ok")

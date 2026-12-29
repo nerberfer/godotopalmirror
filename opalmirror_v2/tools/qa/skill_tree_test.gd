@@ -1120,6 +1120,7 @@ func _strikes() -> void:
 	_perks([])
 	_strike(e, "dash", false)
 	_check("Blade Rush: one more link", with == m.streak + 1, "%d vs %d" % [with, m.streak])
+	game.flawless_timing = false                       # (spacing alone: this strike has no click to time)
 	# the weapon bonus "Flawless hits +1 combo count"
 	for d in [1.6, 1.8, 2.0, 2.2, 2.4, 2.6]:
 		e.global_position = p.global_position + p._look_flat() * d + Vector3.DOWN * 0.95
@@ -1133,6 +1134,7 @@ func _strikes() -> void:
 	_strike(e, "")
 	game.stats.combo = {}
 	_check("a Flawless hit counts double with the weapon bonus", m._step_grade == 2 and plain_count > 0 and m.combo == plain_count + 1, "%d vs %d" % [m.combo, plain_count])
+	game.flawless_timing = true
 	e.global_position = p.global_position + p._look_flat() * 2.0 + Vector3.DOWN * 0.95
 	await _frames(1)
 	_perks(["live_wire"])

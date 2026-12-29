@@ -79,6 +79,7 @@ const SOUNDS := {
 	"groove_stab": [[F + "combat/groove_stab.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
+	"flawless": [[F + "combat/flawless.wav"], -5.0, 0.0],             # a Flawless hit's own note (Sfx.flawless)
 	"combo_heart": [[F + "combat/combo_heart.wav"], -4.0, 0.0],      # the combo timer's last seconds
 	"combo_over": [[F + "combat/combo_over.wav"], -9.0, 0.0],        # a combo of 3 or more was lost: a soft falling note
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
@@ -446,6 +447,15 @@ func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStream
 	p.pitch_scale = _pitch(sname, pitch)
 	p.play()
 	return p
+
+
+## A Flawless hit's note, a step higher for each in a row (`run`); from the third on with its octave over it.
+const FLAWLESS_MIDI := 79                   # the note the file rings
+func flawless(run: int) -> void:
+	var at := pow(2.0, (layers.flawless_note(run) - FLAWLESS_MIDI) / 12.0)
+	play("flawless", 0.0, at)
+	if run >= 3:
+		play("flawless", -9.0, at * 2.0)
 
 
 ## A sound out in the world. Falls off with distance and pans.

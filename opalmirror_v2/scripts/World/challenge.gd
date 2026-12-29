@@ -31,6 +31,8 @@ const LIST := [
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
 		"how": "Hits fill the score on the right. Dash, jump or slide to the next one before it drains", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
+	{"id": "flawless", "name": "Flawless", "goal": "Land 3 Flawless hits", "n": 3, "pic": "flawless",
+		"how": "Don't stand too close. {attack} just as the ring meets the circle", "says": "Now make it perfect", "foes": ["dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
 		"how": "Dash, jump or slide just before it hits you. Then {attack}", "says": "It wakes", "foes": ["sentry"], "lesson": true},
 	{"id": "block", "name": "Perfect Block", "goal": "Land 2 counters from a block", "n": 2, "pic": "strike",
@@ -40,6 +42,8 @@ const LIST := [
 ]
 ## Older saves: this one counted for these ("moves" until Dec 26 2026; "mix" came a day later).
 const OLD := {"mix": "chain", "dash": "moves", "jump": "moves", "slide": "moves"}
+const FLAWS := {"": "Flawless! Again", "early": "A little early: {attack} as they meet", "late": "A little late: {attack} as they meet",
+	"near": "Too close: take a step back", "far": "Too far: take a step in"}
 const KEYS := {"dash": "sprint", "jump": "jump", "slide": "slide", "attack": "attack", "block": "block"}
 const DODGE_CUE := 0.35          # s before a hit that a dodge or a perfect block starts to count
 const FAR := 3.2                 # m from an enemy's body: out of your reach
@@ -60,6 +64,7 @@ var _kinds := {}                 # the strikes "mix" has had
 var _hit := {}                   # the ones this combo has reached, for "chain"
 var _hit_in := -1                # which combo
 var _since := 0.0                # s since the last of them
+var _flaw := "rest"                # what kept the last hit from being Flawless, for "flawless"
 var _walked := 0.0               # s the coach still says why one didn't count
 var _alive := false              # the combo was, a moment ago
 var _player: Player
@@ -236,6 +241,8 @@ func _coach() -> Array:
 			return ["As the ring closes: " + " or ".join([", ".join(want.slice(0, -1)), want[-1]] if want.size() > 1 else want), now]
 		"chain":
 			return ["To the next one: dash ({dash}), jump ({jump}) or slide ({slide})", now]
+		"flawless":
+			return [FLAWS.get(_flaw, "{attack} as the ring meets the circle"), mode == "glow"]
 		"cast":
 			return ["Cast now: {block}", m._can_chain()]
 		"hook":
@@ -326,6 +333,9 @@ func _on_landed(hit: Dictionary) -> void:
 			_add(true)
 		"dash", "jump", "slide":
 			_add(hit.move == def.id)                   # (by itself or in a combo)
+		"flawless":
+			_flaw = hit.flaw
+			_add(hit.grade == 2)
 		"mix":
 			if hit.timed and hit.move in ["dash", "jump", "slide"] and not _kinds.has(hit.move):
 				_kinds[hit.move] = true
