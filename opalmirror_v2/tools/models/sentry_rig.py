@@ -211,13 +211,13 @@ def pose(t, hit, joints, lift=None):
     return out
 
 
-def charge_bolt(t):                # 1.2 s, fires at 0.7: winds back and round, every eye on you, then whips forward
+def charge_bolt(t):                # 1.2 s, fires at 0.7: hauls its top back over one side like a throwing arm, every eye on you, then whips it over
     rest = (0, 0, 0)
-    out = pose(t, 0.7, {
-        'J1': [(0, rest, ''), (0.14, (3, 0, 0), 'ease'), (0.5, (-7, 7, 0), 'ease'), (0.62, (-8, 8, 0), 'ease'), (0.7, (7, -2, 0), 'blow'), (0.8, (8, -2, 0), 'out'), (1.2, rest, 'ease')],
-        'J2': [(0, rest, ''), (0.14, (3, 0, 0), 'ease'), (0.5, (-8, 10, 2), 'ease'), (0.62, (-9, 12, 2), 'ease'), (0.7, (8, -3, 0), 'blow'), (0.8, (9, -3, 0), 'out'), (1.2, rest, 'ease')],
-        'J3': [(0, rest, ''), (0.14, (2, 0, 0), 'ease'), (0.5, (-8, -8, -2), 'ease'), (0.62, (-10, -9, -2), 'ease'), (0.7, (9, 3, 0), 'blow'), (0.8, (10, 3, 0), 'out'), (1.2, rest, 'ease')],
-        'J4': [(0, rest, ''), (0.14, (2, 0, 0), 'ease'), (0.5, (-9, -9, 3), 'ease'), (0.62, (-11, -10, 3), 'ease'), (0.7, (12, 2, 0), 'blow'), (0.8, (13, 2, 0), 'out'), (1.2, rest, 'ease')]})
+    # it is back over its foot (`mid`) before the shot leaves the top eye: whipping in on the last frame sent the shot off half a metre to the side
+    cock = lambda dip, x, y, z, mid, hit, end: [(0, rest, ''), (0.12, (3, 0, -dip), 'ease'), (0.44, (x, y, z), 'ease'), (0.565, (x * 1.12, y * 1.15, z * 1.2), 'ease'),
+                                               (0.635, mid, 'blow'), (0.7, hit, 'blow'), (0.8, end, 'out'), (1.2, rest, 'ease')]
+    out = pose(t, 0.7, {'J1': cock(1.5, -4, 4, 5, (-7, 6, 0), (7, -2, 0), (8, -2, -2)), 'J2': cock(2, -5, 7, 9, (-8, 9, 0), (8, -3, 0), (9, -3, -3)),
+                        'J3': cock(2.5, -6, -6, 12, (-9, -7, 0), (9, 3, 0), (10, 3, -4)), 'J4': cock(3, -7, -7, 14, (-10, -8, 0), (12, 2, 0), (13, 2, -5))})
     for n, j in enumerate(JOINTS):
         x, y, z = out[j]['r']
         out[j]['r'] = (x + shudder(t, 0.72, 2.0 + n), y, z + shudder(t, 0.74, 1.5))
@@ -229,12 +229,18 @@ def charge_bolt(t):                # 1.2 s, fires at 0.7: winds back and round, 
     return out
 
 
-def laser(t):                      # 1.8 s, fires at 1.1: folds down over its top eye, squeezed shut, then rears up and it flies open
+HUNCH = {'BlockLeft': (-1, 0.25, 0.3), 'BlockRight': (1, 0.3, 0.35), 'BlockLow': (0.55, 0, 0.3), 'BlockHeel': (-0.8, 0, 0.2), 'BlockBack': (0, 0.5, -0.4)}
+
+
+def laser(t):                      # 1.8 s, fires at 1.1: folds down short and wide over its top eye, squeezed shut, then rears up and it flies open
     rest = (0, 0, 0)
-    fold = lambda a, b, c, tw: [(0, rest, ''), (0.12, (-3, 0, 0), 'ease'), (0.55, (a, tw, 0), 'ease'), (1.0, (a + b, tw * 1.3, 0), 'ease'),
+    fold = lambda a, b, c, tw: [(0, rest, ''), (0.12, (-4, 0, 0), 'ease'), (0.5, (a, tw, 0), 'ease'), (1.0, (a + b, tw * 1.3, 0), 'ease'),
                                 (1.1, (c, 0, 0), 'blow'), (1.2, (c * 1.2, 0, 0), 'out'), (1.45, (c * 0.9, 0, 0), 'ease'), (1.8, rest, 'ease')]
-    out = pose(t, 1.1, {'J1': fold(6, 2, -4, 3), 'J2': fold(11, 3, -5, -5), 'J3': fold(13, 3, -5, 5), 'J4': fold(15, 4, -3, -4)},
-               [(0, (0,), ''), (0.55, (-0.03,), 'ease'), (1.0, (-0.045,), 'ease'), (1.1, (0.03,), 'blow'), (1.8, (0,), 'ease')])
+    out = pose(t, 1.1, {'J1': fold(5, 2, -4, 3), 'J2': fold(13, 3, -5, -5), 'J3': fold(20, 4, -5, 5), 'J4': fold(20, 5, -3, -4)},
+               [(0, (0,), ''), (0.12, (0.015,), 'ease'), (0.5, (-0.075,), 'ease'), (1.0, (-0.1,), 'ease'), (1.1, (0.03,), 'blow'), (1.8, (0,), 'ease')])
+    wide = float(track(t, [(0, (0,), ''), (0.14, (-0.02,), 'ease'), (0.56, (0.2,), 'ease'), (1.0, (0.25,), 'ease'), (1.1, (0.02,), 'blow'), (1.2, (0,), 'out')])[0])
+    for nm, d in HUNCH.items():                                                    # its slabs heave out like shoulders
+        out[nm] = {'t': tuple(wide * np.array(d)), 'r': (0, 0, -70 * wide * d[0])}
     strain = smooth((t - 0.5) / 0.5) * (t < 1.1)
     for n, j in enumerate(JOINTS):                                                 # it trembles harder as the light builds
         x, y, z = out[j]['r']
