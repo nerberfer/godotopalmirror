@@ -1428,10 +1428,38 @@ func _on_enemy_killed(e: Enemy) -> void:
 		if island:
 			island.warn(0.0)
 		Game.boss_beaten(_boss)
+		if not island and not _boss_hurt:
+			_boss_reward(e)
 	_check_pit()
 	_show_left()
 	if _enemies_alive <= 0 and not _cleared:
 		_full_clear(e)      # the mirror appears only once the whole floor is cleared
+
+
+## A floor boss beaten without losing health to a hit, whatever happened earlier on the floor, drops a legendary (Drayton,
+## Dec 29 2026). Not the last one: the run ends there. It lands on your side of the body, so you see it.
+func _boss_reward(e: Enemy) -> void:
+	var d = preload("res://scenes/pickups/part_drop.tscn").instantiate()
+	d.item = ItemDB.roll_legendary(Game.floor_num)
+	entities.add_child(d)
+	var at := e.floor_point()
+	at.y = e.floor_below()             # (it may die in the air)
+	var to := player.global_position - at
+	to.y = 0.0
+	at += to.limit_length(1.6)
+	var ground := ground_hit(at.x, at.z, at.y + 1.0, 4.0)
+	d.global_position = ground if is_finite(ground.y) else e.floor_point()
+	hud.show_pickup("No hits taken: legendary", ItemDB.rarity_color(d.item))
+
+
+## You lost health to a hit (Player.on_damage; the opal chest's rule, so falls, perfect blocks and Ward don't count).
+func on_player_hurt() -> void:
+	if _boss_hurt or island or Game.sandbox or not is_instance_valid(_boss_enemy) or _boss_enemy.is_dead:
+		return
+	var st = _boss_enemy.state_machine.current_state
+	if _pit_shut or st != null and st.name != &"EnemyWander":
+		_boss_hurt = true
+		hud.show_pickup("Hit taken: boss legendary lost", hud.C_STYLE_DIM)
 
 
 ## Its key in ENEMY_SCENES, "" for a boss or anything else.
@@ -1519,6 +1547,8 @@ func _shut_pit(shut: bool) -> void:
 		player.add_shake(0.25)
 		if _boss != "":
 			Game.boss_met(_boss)
+			if not _boss_hurt:
+				hud.show_pickup("Take no hits: legendary", ItemDB.RARITIES[4].color)
 	if not Game.sandbox:
 		_show_left()
 
@@ -2115,6 +2145,7 @@ func _clear_test_rooms() -> void:
 var ruin: RuinGraph = null
 var _boss := ""                # this floor's boss (LevelTheme.boss_for), spawned in the exit pit
 var _boss_enemy: Enemy = null  # ... once it's there
+var _boss_hurt := false        # it cost you health: no legendary (_boss_reward)
 var _pit_gates: Array = []     # the boss pit's gates (PitGate)
 var _pit_decks: Array = []     # its climb's platforms (PitDeck): down with the gates
 var _pit_sealed := false       # they stay shut until every other enemy is dead (_check_pit)

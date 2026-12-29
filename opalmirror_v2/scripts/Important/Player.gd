@@ -2702,6 +2702,8 @@ func on_damage(attack: Attack) -> void:
 	if not attack.fall and not Game.floor_hurt and not Game.sandbox:
 		Game.floor_hurt = true                       # health lost (not to a fall): this floor's chest won't be opal
 		get_tree().call_group("HUD", "opal_lost")
+	if not attack.fall:
+		get_tree().call_group("Dungeon", "on_player_hurt")
 	melee.player_hit()
 	if not attack.fall and attack.damage > 0.0:
 		melee.hurt()

@@ -1098,6 +1098,14 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 		return Curses.put(make_item(kind, type, 3, floor_num))
 	return make_item(kind, type, rarity, floor_num)
 
+## A sure legendary: any part that has a legendary property, by the usual drop weights.
+static func roll_legendary(floor_num: int) -> Dictionary:
+	var it := roll_part(floor_num)
+	while props_for(it).is_empty():
+		it = roll_part(floor_num)
+	return make_item(it.kind, it.type, 4, floor_num)
+
+
 ## A fresh item with its random bonuses (and boot perks) rolled.
 static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
 	var item := {"kind": kind, "type": type, "rarity": rarity, "affixes": [], "ilvl": ilvl}
