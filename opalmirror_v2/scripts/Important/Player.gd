@@ -146,6 +146,7 @@ var wade := 1.0                 # your running speed in water, set by WaterPool 
 var drift := Vector3.ZERO       # the same, from the ground: sliding sand underfoot (SandPull)
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
+var _fling_hang := 0.0          # s you hang at the end of a fling
 var _mire_t := 0.0              # time left held by quicksand (mire)
 var _reel_t := 0.0              # still on the Gulping Mossback's tongue, dragged along at _reel_v (reel)
 var _reel_v := Vector3.ZERO
@@ -917,11 +918,25 @@ func blow_away(v: Vector3, time: float, up: float = 0.0) -> void:
 	_blown_v = Vector3(v.x, 0.0, v.z)
 	_blown_t = time
 	velocity.y = maxf(velocity.y, up)
+	_fling_hang = 0.0
 	_mantle_t = 0.0
 	_dash_t = 0.0
 	_surge_t = 0.0
 	_sliding = false
 	_fov_kick = 8.0
+
+
+## Thrown so that you are at `to` in `time` s (RingPath), then you hang there for `hang` s. `slide`: along the floor, still sliding.
+func fling(to: Vector3, time: float, hang: float = 0.0, slide: bool = false) -> void:
+	var way := to - global_position
+	blow_away(way / time, time)
+	velocity.y = 0.0 if slide else way.y / time + gravity * time * 0.5
+	_sliding = slide
+	_slide_t = 0.0
+	_fling_hang = hang
+	_hang_t = 0.0
+	_jump_cut_ok = false
+	_air_dashes = maxi(_air_dashes, 1)
 
 
 ## Dragged along at `v` (AbGulp), called again every step for as long as it lasts: no walking, jumping, dashing or sliding meanwhile.
@@ -1041,6 +1056,10 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 		_blown_t -= delta
 		velocity.x = _blown_v.x
 		velocity.z = _blown_v.z
+		if _blown_t <= 0.0 and _fling_hang > 0.0:
+			_hang_t = _fling_hang
+			_fling_hang = 0.0
+			velocity = Vector3(velocity.x * 0.15, 0.0, velocity.z * 0.15)
 	var pre_move := Vector2(velocity.x, velocity.z)
 	var pre_vy := velocity.y
 	var sliding_down := _sliding and pre_vy <= 0.0 and (on_floor or _slide_has_step_below())

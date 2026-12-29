@@ -11,7 +11,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/boss_hover.gd" id="s1"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_ring.gd" id="s2"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_blink.gd" id="s3"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_spent.gd" id="s4"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_climb.gd" id="s4"]
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_wisp_crash.gd" id="s5"]
 [ext_resource type="Script" path="res://scripts/Enemies/wisp_boss.gd" id="boss"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
@@ -26,7 +26,7 @@ collision_layer = 4
 collision_mask = 7
 script = ExtResource("en")
 display_name = "Unbroken Wisp"
-max_health = 3450.0
+max_health = 5000.0
 walk_speed = 1.6
 run_speed = 3.6
 chase_distance = 30.0
@@ -94,7 +94,7 @@ return_state = "BossHover"
 script = ExtResource("s3")
 return_state = "BossHover"
 
-[node name="Spent" type="Node" parent="StateMachine"]
+[node name="Climb" type="Node" parent="StateMachine"]
 script = ExtResource("s4")
 return_state = "BossHover"
 

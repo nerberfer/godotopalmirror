@@ -1,29 +1,26 @@
 extends AbWisp
 class_name AbWispCrash
-## UNBROKEN WISP - all three rings stopped (WispBoss): nothing holds it up any more. It drops to the floor, its rings clattering down
-## round it, and lies Exposed; all your damage gets through. Then it rises, the rings start one after another, and the next stage begins.
+## UNBROKEN WISP - struck out of the sky (WispBoss): it drops to the floor, its rings clattering down round it, and lies Exposed.
+## Then it rises, the rings start turning again, and the next stage begins.
 ## Clips `crash` (it is down at DOWN), `down` and `rise` (wisp_boss_rig.py).
 
 const DOWN := 0.6
 const RISE := 1.5
-const HURT := 0.04                # of its health, the fall
+const HURT := 0.06                # of its health, the fall
 @export var open_time := 6.0
 
 enum Phase { FALL, OPEN, RISE }
 var phase := Phase.FALL
 var _hover := 0.0
-var _woke := 0
 
 
 func enter():
 	phase = Phase.FALL
 	_t = 0.0
-	_woke = 0
-	_hover = enemy.hover_height
+	_hover = boss().hover
 	boss().crashes += 1
 	enemy.strike_in = 99.0
 	enemy.winding = 0.0
-	enemy.hide_mult = 1.0
 	enemy.hover_height = 0.0
 	stay_facing()
 	enemy.play_anim("crash", 1.0, true)
@@ -50,14 +47,10 @@ func step(_delta: float) -> void:
 				phase = Phase.RISE
 				_t = 0.0
 				enemy.close_weak()
-				enemy.hide_mult = 1.0 - 3.0 * WispBoss.SHARE
 				enemy.hover_height = _hover
 				enemy.play_anim("rise", 1.0, true)
 				Sfx.play_at("wisp_rise", enemy.center())
 		Phase.RISE:
-			if _woke < 3 and _t > 0.4 + 0.3 * _woke:
-				boss().wake(_woke)
-				_woke += 1
 			if _t >= RISE:
 				finish()
 				boss().next_stage()

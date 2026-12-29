@@ -158,7 +158,9 @@ static func _opening(mesh: Mesh) -> ArrayMesh:
 		shape[Mesh.ARRAY_VERTEX] = at
 		shape[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
 		shape[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [shape])
+		# (its outline's normals sit in a custom array, whose layout has to be told)
+		var kept: int = (mesh as ArrayMesh).surface_get_format(s) & (0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE) if mesh is ArrayMesh else 0
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [shape], {}, kept)
 	out.custom_aabb = AABB(Vector3(-WIDEST, -1.0, -WIDEST), Vector3(WIDEST * 2.0, 2.0, WIDEST * 2.0))
 	_opened[mesh] = out
 	return out

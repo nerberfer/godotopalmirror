@@ -7,6 +7,7 @@ extends SceneTree
 ## lying on the floor, and the next Shell Roll takes some of them back (PlateShell.collect_step). The high ring
 ## cuts a standing player and the wall can't be jumped. And a boss floor's exit is a fighting pit (RuinGraph.boss_exit).
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/boss_test.gd
+var _attack = null                  # (Attack, loaded once the autoloads exist: a class named here compiles before them)
 var _f := 0
 var _game = null
 var _p = null
@@ -70,7 +71,8 @@ func _initialize() -> void:
 			all_pit = false
 			print("  seed %d: exit is %s" % [sd, g.spaces[g.exit].kind])
 	_check(all_pit, "a boss floor's exit is a fighting pit (6 seeds)")
-	_check(LevelTheme.boss_for("amethyst", 6) in ["geodeback_boss", "opalbuster_boss", "wisp_boss"] and LevelTheme.boss_for("amethyst", 5) == "",
+	_attack = load("res://scripts/Components/attack.gd")
+	_check(load("res://scripts/World/level_theme.gd").boss_for("amethyst", 6) in ["geodeback_boss", "opalbuster_boss", "wisp_boss"] and load("res://scripts/World/level_theme.gd").boss_for("amethyst", 5) == "",
 		"an Amethyst boss, one of its three, comes at the end of its second floor")
 
 
@@ -102,7 +104,7 @@ func _physics_process(_delta: float) -> bool:
 		var ps = _e.plate_shell
 		_check(ps.mode == 1, "it starts armoured")
 		var hp0: float = _e.health_component.health
-		_check(not _e.take_hit(Attack.new(50.0, _p, 0.0)), "an armoured hit draws no blood")
+		_check(not _e.take_hit(_attack.new(50.0, _p, 0.0)), "an armoured hit draws no blood")
 		_check(is_equal_approx(hp0 - _e.health_component.health, 2.5), "but costs it a little (%.1f of 50)" % (hp0 - _e.health_component.health))
 		_check(ps.broken_count() == 0 and is_equal_approx(ps.plate_frac(0), 1.0),
 			"and no plate takes anything")
@@ -127,7 +129,7 @@ func _physics_process(_delta: float) -> bool:
 			var hp0: float = _e.health_component.health
 			var i: int = ps.plate_toward(_p.global_position)
 			var tough: float = ps.hp[i]
-			_check(not _e.take_hit(Attack.new(tough * 0.5, _p, 0.0)) and ps.intact(i) and ps.plate_frac(i) < 0.6,
+			_check(not _e.take_hit(_attack.new(tough * 0.5, _p, 0.0)) and ps.intact(i) and ps.plate_frac(i) < 0.6,
 				"a hit wears down the plate facing you")
 			_check(is_equal_approx(_e.health_component.health, hp0), "and the body takes nothing")
 		if _phase().phase == 0:
@@ -145,12 +147,12 @@ func _physics_process(_delta: float) -> bool:
 				var keep: Vector3 = _p.global_position
 				_p.global_position = fr * Vector3(sin(a) * 4.5, 0, cos(a) * 4.5)
 				var hp0: float = _e.health_component.health
-				_check(_e.take_hit(Attack.new(100.0, _p, 0.0)), "a hit on the bare heart draws blood")
+				_check(_e.take_hit(_attack.new(100.0, _p, 0.0)), "a hit on the bare heart draws blood")
 				var took: float = hp0 - _e.health_component.health
 				_check(took > 5.0 and took < 20.0, "but only a little (took %.1f of 100)" % took)
 				_p.global_position = keep
 			_rings = _rings_now()
-			_e.take_hit(Attack.new(1.0e5, _p, 0.0))
+			_e.take_hit(_attack.new(1.0e5, _p, 0.0))
 			_breaks += 1
 			if _breaks < ps.plates:
 				_step = "spin"
@@ -185,7 +187,7 @@ func _physics_process(_delta: float) -> bool:
 		if _wait == 70:
 			_check(_e.plate_shell.mode == 3 and _e.fallen(), "on its back: open and Exposed")
 			var hp0: float = _e.health_component.health
-			_check(_e.take_hit(Attack.new(20.0, _p, 0.0)), "a hit draws blood")
+			_check(_e.take_hit(_attack.new(20.0, _p, 0.0)), "a hit draws blood")
 			_check(hp0 - _e.health_component.health > 25.0, "x1.3 while Exposed (took %.1f)" % (hp0 - _e.health_component.health))
 		if _wait == 60 + int((_phase().flip_time + 1.4 + 1.4) * 60.0):
 			_check(_state() != "ShellPhase", "it rights itself and fights on (state %s)" % _state())
@@ -199,7 +201,7 @@ func _physics_process(_delta: float) -> bool:
 	if _step == "timeout":
 		_wait += 1
 		if _wait == 20:
-			_e.take_hit(Attack.new(1.0e5, _p, 0.0))       # one plate down, then wait it out
+			_e.take_hit(_attack.new(1.0e5, _p, 0.0))       # one plate down, then wait it out
 		if _wait > 30 and (_state() != "ShellPhase" or _wait == 600):   # (the break's wind-up and ring don't count)
 			_check(_state() != "ShellPhase" and _e.plate_shell.broken_count() == 1,
 				"a shell phase that runs out keeps its broken plate broken (%d broken)" % _e.plate_shell.broken_count())

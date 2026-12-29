@@ -1,24 +1,19 @@
 extends Node
 class_name WispBoss
-## THE UNBROKEN WISP, a floor 6 boss, on the island (BossIsland). Drayton, Dec 23 2026, of three ideas: "i like 1 with your suggestion".
+## THE UNBROKEN WISP, a floor 6 boss, on the island (BossIsland). Drayton, Dec 28 2026, after "this basically just feels like a reskinned
+## sentry fight really. how can we spruce it up": picked "Ride its rings into the sky" of three ideas.
 ##
 ##   RINGS    it wears three crystal rings, one for each of your moves: a low one (jump), a high one (slide), an upright one (dash).
 ##            It throws them at you one after another, or bursts them out when you are close (AbWispRing, RingShot).
-##   STOP     a strike made with a ring's own move stops it: an air strike the low one, a slide strike the high one, a dash strike
-##            the upright one (Enemy.hit_with). A stopped ring hangs dark round it, but it can still be thrown.
-##   HIDE     each ring still turning keeps a quarter of your damage out (SHARE). Three turning: 25 % gets through.
-##   CRASH    all three stopped and it falls to the floor, Exposed (AbWispCrash).
-##   SLIP     being hit sets ONE ring turning again, not all of them. Nothing else does, a dropped combo least of all (Drayton, Dec 28 2026:
-##            it "makes this fight confusing"). The same in every stage.
-##   TELLS    as you dash, jump or slide near it, the ring that move would stop flares up, here and in the row under its health; a blow
-##            that stops none is seen to be caught by the rings still turning. (No words: Drayton.)
+##   CLIMB    at the end of a chain it flies up out of reach and its rings hang as the way there: the same three moves now throw you from
+##            one ring to the next and up to it (AbWispClimb, RingPath). The three marks under its health fill as you take them.
+##   CRASH    strike it up there and it falls to the floor with you, Exposed (AbWispCrash).
+## It takes your damage in full all the time. (Until then its rings kept most of it out, and strikes with their moves stopped them.)
 ##
-## Stages (one more after each crash): its chains get longer and quicker, nothing else. (Until Dec 24 2026 each stage had a ring rule of its
-## own; Drayton: "mechanics feel a bit unclear".)
+## Stages (one more after each crash): longer, quicker chains, and a way up that bends and lasts less long.
 ## A child node of the enemy, named "Boss". Its attacks are never picked by weight: this hands them out (`next`).
 
 enum { LOW, HIGH, GATE }
-const KEYS := {"jump": LOW, "slide": HIGH, "dash": GATE}
 const STATES := ["LowRing", "HighRing", "GateRing"]
 const FIRST_CHAIN := [LOW, HIGH, GATE]        # each once, slowly, so you see what each asks for
 const LENGTH := [4, 6, 8]         # rings in a chain, by stage
@@ -27,10 +22,7 @@ const QUICK := [0.0, 0.4, 0.6]    # ...or, this often, only as long as your last
 const GAP := [[1.1, 1.15, 0.85],  # from a jump to: another, a slide, a dash
 		[0.85, 0.9, 0.85],        # from a slide
 		[0.85, 0.85, 0.95]]       # from a dash
-const SHARE := 0.25               # of your damage each ring keeps out
-const CALL := 5.5                 # m: nearer than this your moves call up their rings
-const FLARE := 2.2                # how bright the called ring is
-const PING := 0.22                # s the rings flash as they catch a blow
+const ALOFT := 2.4                # m over its floor that your feet count as up there with it
 const REST := 0.3                 # s it hovers before a chain
 const BLIND_WAIT := 2.5           # s out of its sight before it comes anyway
 const SPIN := [2.4, -2.0, 1.7]    # rad/s they turn
@@ -39,23 +31,18 @@ const MARK := Color(1.0, 0.55, 0.86)
 var enemy: Enemy
 var stage := 0                    # times it has crashed
 var crashes := 0
-var stopped := [false, false, false]
 var chain: Array = []
 var last := -1                    # the ring thrown last
 var opening := false              # the ring now being thrown is the chain's first
 var hot := [0.0, 0.0, 0.0]        # how brightly each glows as it is wound up (AbWispRing)
 var away := [null, null, null]    # its RingShot while it is off the body
-var stops: Array[int] = []        # every ring stopped, in order (tests)
-var slips := 0
-var _order: Array[int] = []       # the stopped ones, oldest first
+var hover := 0.0                  # its usual height
 var hurt := false                 # you were just hit: the next ring gives you time (AbWispRing)
-var _ping := 0.0
 var _hp := -1.0
 var _chains := 0
 var _rest := REST
 var _blind := 0.0
 var _turn: Array[Node3D] = [null, null, null]
-var _speed := [1.0, 1.0, 1.0]
 var _grow := [1.0, 1.0, 1.0]
 var _mats: Array = [[], [], []]   # each ring's entries in EnemyModel._mats, and what they were
 var _lit := [-1.0, -1.0, -1.0]
@@ -66,7 +53,8 @@ func _ready() -> void:
 	enemy.boss_mark_color = MARK
 	enemy.hit_with.connect(_on_struck)
 	enemy.killed.connect(func(_e: Enemy) -> void: _clear())
-	_share()
+	hover = enemy.hover_height
+	enemy.boss_marks.assign([0.0, 0.0, 0.0])
 
 
 func _exit_tree() -> void:
@@ -85,67 +73,35 @@ func down() -> bool:
 
 # ---------------------------------------------------------------- its rings
 
-func _on_struck(move: String) -> void:
-	if enemy.is_dead or down():
-		return
-	if not KEYS.has(move) or stopped[KEYS[move]]:
-		_ping = PING
-		return
-	var i: int = KEYS[move]
-	stopped[i] = true
-	_order.append(i)
-	stops.append(i)
-	var at := ring_at(i)
-	FX.burst(enemy.get_parent(), at, MARK, 26, 5.0, 0.12, -4.0, 0.5)
-	FX.debris(enemy.get_parent(), at, Color(0.55, 0.42, 0.8), 12, 3.5, 0.1, -9.0, 0.6)
-	Sfx.play_at("ring_stop", at, 0.0, [0.84, 1.12, 1.0][i])
-	enemy.react_hit(enemy.direction_to_player() * -1.0, 1.2, true)
-	enemy.player.add_shake(0.25)
-	_share()
-	if _order.size() == 3:
+func _on_struck(_move: String) -> void:
+	if not enemy.is_dead and climbing() and is_instance_valid(away[0]) and away[0] is RingPath and aloft():
 		_crash.call_deferred()                   # (once the blow that did it has landed)
 
 
 func _crash() -> void:
-	if enemy.is_dead or down() or _order.size() < 3:
+	if enemy.is_dead or not climbing():
 		return
 	chain.clear()
+	enemy.player.add_shake(0.4)
 	enemy.state_machine.transition_to("Crash")
 
 
-## One starts turning again: the one stopped first.
-func slip() -> void:
-	if _order.is_empty() or down():
-		return
-	slips += 1
-	_start(_order[0])
+func climbing() -> bool:
+	return enemy.state_machine.current_state is AbWispClimb
 
 
-func _start(i: int) -> void:
-	stopped[i] = false
-	_order.erase(i)
-	Sfx.play_at("ring_start", ring_at(i), 0.0, [0.84, 1.12, 1.0][i])
-	FX.burst(enemy.get_parent(), ring_at(i), MARK, 10, 2.5, 0.09)
-	_share()
+## You are up in the air with it.
+func aloft() -> bool:
+	return enemy.player_alive() and not enemy.player.is_on_floor() \
+			and enemy.player.global_position.y - Player.FEET - (enemy.global_position.y - enemy.hover_height) > ALOFT
 
 
-func _start_all() -> void:
-	for i in _order.duplicate():
-		_start(i)
-
-
-## How much gets through to it, and the three marks under its health.
-func _share() -> void:
-	if not down():
-		enemy.hide_mult = 1.0 - SHARE * (3 - _order.size())
-	_marks()
-
-
-func _marks() -> void:
-	var out: Array[float] = []
+## Its rings are off its body, hung as a way up.
+func hang(path: RingPath) -> void:
 	for i in 3:
-		out.append(1.0 if stopped[i] else 0.0)
-	enemy.boss_marks.assign(out)
+		away[i] = path             # (a ring that has just gone by you fades by itself)
+		_grow[i] = 0.0
+	enemy.boss_marks.assign([0.0, 0.0, 0.0])
 
 
 func ring_at(i: int) -> Vector3:
@@ -175,16 +131,16 @@ func send(i: int, shot: RingShot) -> void:
 	_grow[i] = 0.0
 
 
-## AbWispCrash, as it rises: they start one after another.
-func wake(i: int) -> void:
-	if stopped[i]:
-		_start(i)
-
-
 func next_stage() -> void:
 	stage += 1
-	_start_all()
-	_share()
+
+
+## How far up you are, under its health: a mark for each ring you took, the lit one flaring.
+func _marks() -> void:
+	var path := away[0] as RingPath if is_instance_valid(away[0]) and away[0] is RingPath else null
+	enemy.boss_mark_hot = path.next if path and path.ready_now() else -1
+	for n in 3:
+		enemy.boss_marks[n] = 1.0 if path and n < path.next else 0.0
 
 
 func _rings(delta: float) -> void:
@@ -198,23 +154,14 @@ func _rings(delta: float) -> void:
 					if (mi as MeshInstance3D).mesh.get_surface_count() > 0 and (mi as MeshInstance3D).get_active_material(0) == e[0]:
 						_mats[i].append([e, e[1], e[2]])
 	var paint := false
-	var called := _called()
-	enemy.boss_mark_hot = called
-	_ping = maxf(_ping - delta, 0.0)
 	for i in 3:
-		_speed[i] = move_toward(_speed[i], 0.0 if stopped[i] else 1.0, delta * (7.0 if stopped[i] else 1.2))
-		_turn[i].rotate_object_local(Vector3.UP, SPIN[i] * (_speed[i] + 4.0 * hot[i]) * delta)
+		_turn[i].rotate_object_local(Vector3.UP, SPIN[i] * (0.0 if down() else 1.0 + 4.0 * hot[i]) * delta)
 		# off the body until its shot is gone, then it forms again
 		var out: bool = is_instance_valid(away[i]) and not away[i].gone
 		_grow[i] = 0.0 if out else minf(_grow[i] + delta / 0.35, 1.0)
 		_turn[i].visible = _grow[i] > 0.01
 		_turn[i].scale = Vector3.ONE * maxf(_grow[i], 0.01)
-		var lit := 0.0 if stopped[i] else 1.0
-		if i == called:
-			lit = FLARE
-		elif not stopped[i]:
-			lit += 1.4 * _ping / PING
-		lit = maxf(lit, hot[i] * 2.4)
+		var lit := maxf(0.0 if down() else 1.0, hot[i] * 2.4)
 		if absf(lit - _lit[i]) > 0.02:
 			_lit[i] = lit
 			paint = true
@@ -230,7 +177,7 @@ func _rings(delta: float) -> void:
 
 ## The next ring of the chain, straight from the last one, or the rest at its end.
 func next(from: State) -> void:
-	var to := "Spent"
+	var to := "Climb"
 	if not chain.is_empty() and enemy.player_alive():
 		to = STATES[chain.pop_front()]
 	from.emit_signal("Transitioned", from, to)
@@ -272,6 +219,7 @@ func _process(delta: float) -> void:
 	if enemy == null or enemy.is_dead:
 		return
 	_rings(delta)
+	_marks()
 	_watch(delta)
 	var st := enemy.state_machine.current_state
 	if st is BossHover and enemy.player_alive() and not enemy.out_of_pit():
@@ -283,7 +231,7 @@ func _process(delta: float) -> void:
 		_rest = REST
 
 
-## Your slips: a hit taken.
+## A hit taken.
 func _watch(_delta: float) -> void:
 	var p := enemy.player
 	if p == null or not p.alive:
@@ -291,19 +239,14 @@ func _watch(_delta: float) -> void:
 	var hp := p.health_component.health
 	if _hp >= 0.0 and hp < _hp - 0.01:
 		hurt = true
-		slip()
 	_hp = hp
-
-
-## The ring your move now would stop, if it still turns, you are near it and it isn't down; else -1.
-func _called() -> int:
-	var p := enemy.player
-	if down() or not enemy.player_alive() or enemy.distance_to_player() > CALL:
-		return -1
-	var i: int = {"dash": GATE, "air": LOW, "down": LOW, "slide": HIGH}.get(p.attack_context(), -1)
-	return -1 if i < 0 or stopped[i] else i
 
 
 ## Its ring in the air holds back for you to land (RingShot.held).
 func holding() -> bool:
 	return away.any(func(a) -> bool: return is_instance_valid(a) and a.held)
+
+
+## A ring it threw has yet to pass you.
+func coming() -> bool:
+	return away.any(func(a) -> bool: return is_instance_valid(a) and a is RingShot and not a.gone and not a._past)

@@ -3,7 +3,7 @@ extends SceneTree
 ## noticing you in its pit and once struck from close up while it still waits (a grapple or a jump down onto it: the
 ## Unblinking Sentry answers that with a gust, without ever chasing you).
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/boss_bar_test.gd [-- only=sentry_boss]
-const GUARDED := ["sentry_boss", "puffer_boss", "wisp_boss", "geodeback_boss"]      # steel from the start: they keep most of a blow off
+const GUARDED := ["sentry_boss", "puffer_boss", "geodeback_boss"]      # steel from the start: they keep most of a blow off
 const FLOOR := {"sandstone": 2, "grotto": 4, "amethyst": 6}
 
 var _f := 0

@@ -1,12 +1,11 @@
 extends SceneTree
 ## (No class names in here: a -s script that names one compiles it before the autoloads exist.)
-## The Unbroken Wisp (wisp_boss.tscn: WispBoss, AbWisp*, RingShot), played by a bot on the last floor's island with real input: it jumps the low
-## rings, slides under the high ones, dashes through the upright ones, and stops each ring with its own strike.
+## The Unbroken Wisp (wisp_boss.tscn: WispBoss, AbWisp*, RingShot, RingPath), played by a bot on the last floor's island with real input: it jumps the low
+## rings, slides under the high ones, dashes through the upright ones, then rides the hung rings up to it and strikes it down.
 ##   godot --headless --path . --fixed-fps 60 -s tools/qa/wisp_boss_test.gd          three crashes, and not one hit taken in all of it
 ##   QA_BOT=still    stands there and does nothing: every ring must land, near and far
-##   QA_BOT=plain    dodges and strikes, but only plain strikes: no ring stops, a quarter of the damage gets through
+##   QA_BOT=miss     rides up but never takes the upright ring: it lands, the low one lights again, and the wisp comes down unhurt
 ##   QA_BOT=kill     fights to the death with what a run has by then (F1, "With average gear"), and prints how long that took
-##   QA_BOT=slip     stops two rings and drops its combo: both stay stopped; then takes one hit: only one may start again
 ##   QA_BOT=human    stays on it and swings between rings, and answers each a little early or late, as a person would: prints the hits taken
 ##   QA_CLASS=guardian  QA_SEED=n  QA_STAGE=2 (starts there)  QA_LOG=1  QA_TO=seconds
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir (QA_FROM, QA_TO: seconds;
@@ -40,7 +39,13 @@ var _shots_met := 0
 var _gaps := []
 var _last_met := -9.0
 var _turned := 0.0
-var _slip := [-1, -1]
+var _took := []                   # when each hung ring threw us, and how long after the climb began
+var _path = null
+var _climb_t := 0.0
+var _climbs := 0
+var _again := 0
+var _low := 99.0                  # nearest the rim that any of a path came
+var _missed := false
 var _open := 0.0
 var _early := {}                  # RingShot id -> s earlier than the bot's best that it answers (human)
 var _shot_i := 0
@@ -130,9 +135,6 @@ func _physics_process(delta: float) -> bool:
 	if _state() == "EnemyWander" and _t > 0.5:
 		_e.state_machine.transition_to("BossHover")
 	_watch(delta)
-	if _bot == "plain" and _m.armed:                 # (a counter is a move's strike too)
-		_m.armed = false
-		_m._counter_pending = false
 	if _bot == "still":
 		_look(_e.center())
 		if _t > 14.0 and not _near:               # the second half close up: they burst out
@@ -144,8 +146,8 @@ func _physics_process(delta: float) -> bool:
 	_shots()
 	if _env("QA_TO") != "" and _t > float(_env("QA_TO")):
 		return _finish()
-	if _bot in ["", "slip"] and (_b.crashes >= 3 and _state() != "Crash" or _bot == "slip" and _slip[1] >= 0) or _t > (400.0 if _bot == "kill" else 170.0) \
-			or _bot == "still" and _t > 30.0 or _bot == "plain" and _t > 30.0:
+	if _bot == "" and _b.crashes >= 3 and _state() != "Crash" or _bot == "miss" and _climbs >= 1 and _state().ends_with("Ring") \
+			or _t > (400.0 if _bot == "kill" else 170.0) or _bot == "still" and _t > 30.0:
 		return _finish()
 	return false
 
@@ -159,7 +161,7 @@ func _watch(delta: float) -> void:
 	var now := _state() + (":%d" % ab.phase if _state() == "Crash" else "")
 	if now != _was:
 		if _env("QA_LOG") != "":
-			print("%6.2f  %-10s d=%.1f hp=%.0f stam=%.1f stopped=%s hide=%.2f armed=%s" % [_t, now, _e.distance_to_player(), _e.health_component.health, _p.stamina, _b.stopped, _e.hide_mult, _m.armed])
+			print("%6.2f  %-10s d=%.1f hp=%.0f stam=%.1f armed=%s" % [_t, now, _e.distance_to_player(), _e.health_component.health, _p.stamina, _m.armed])
 		if now == "Crash:0":
 			_crash_at.append(snappedf(_t, 0.1))
 		if now == "Crash:1":
@@ -170,11 +172,21 @@ func _watch(delta: float) -> void:
 			if Vector2(to.x, to.z).normalized().dot(Vector2(look.x, look.z).normalized()) < 0.4:
 				_behind += 1
 		_was = now
+	if _state() == "Climb" and ab.path != null and ab.path != _path:
+		_path = ab.path
+		_climbs += 1
+		_climb_t = _t
+		_path.took.connect(_on_took)
+		for i in 3:
+			_low = minf(_low, 17.0 - Vector2(_path.at[i].x, _path.at[i].z).length())
+		_low = minf(_low, 17.0 - Vector2(ab._to.x, ab._to.z).length())
+	if is_instance_valid(_path):
+		_again = maxi(_again, _path.tries)
 	if _env("QA_LOG") == "2" and "%s %d" % [_m.phase, _m.step_i] != _seen.get("sw", ""):
 		_seen["sw"] = "%s %d" % [_m.phase, _m.step_i]
-		print("%6.2f      swing '%s' ctx '%s' armed %s stopped %s stam %.1f d %.1f feet %.1f" % [_t, _seen["sw"], _m._ctx, _m.armed, _b.stopped, _p.stamina, _e.distance_to_player(), _p.global_position.y - 1.0])
+		print("%6.2f      swing '%s' ctx '%s' armed %s stam %.1f d %.1f feet %.1f" % [_t, _seen["sw"], _m._ctx, _m.armed, _p.stamina, _e.distance_to_player(), _p.global_position.y - 1.0])
 	_seen[_state()] = true
-	if _state() == "Spent" or _state() == "Crash" and ab.phase <= 1:
+	if _state() == "Crash" and ab.phase <= 1:
 		_open += delta
 		var yaw: float = _e.model._model.rotation.y
 		if not _seen.has("yaw"):
@@ -197,12 +209,43 @@ func _watch(delta: float) -> void:
 			print("%6.2f    HURT %.0f by the %s ring (%.1f m, stamina %.1f, last move '%s' %.2f ago, feet %.2f)" % [_t, _hp - hp, by, _e.distance_to_player(), _p.stamina, _m._last_move,
 					_m._last_move_ago, _p.global_position.y - 1.0])
 	_hp = hp
-	if _bot == "slip" and _slip[0] >= 0 and _slip[1] < 0 and hp < 1.0e6 - 0.01:
-		_slip[1] = _count()
+
+func _on_took(i: int) -> void:
+	_took.append(snappedf(_t - _climb_t, 0.01))
+	if _env("QA_LOG") != "":
+		print("%6.2f    the %s ring throws us, %.2f into the climb, at %s feet %.2f" % [_t, MOVE_OF[i], _t - _climb_t, _p.global_position.snapped(Vector3.ONE * 0.1), _p.global_position.y - 1.0])
 
 
-func _count() -> int:
-	return _b.stopped.count(true)
+## Up the hung rings: slide, jump, dash, and the strike.
+func _ride() -> void:
+	if not is_instance_valid(_path) or not _path.ready_now():
+		return
+	var i: int = _path.lit()
+	if i < 0:
+		_look(_e.center())
+		_cooling -= 1.0 / 60.0
+		if not _p.is_on_floor() and not _p.is_blown() and _cooling <= 0.0:
+			_m.press()
+			_cooling = 0.25
+		return
+	var at: Vector3 = _path.at[i]
+	var far: float = Vector2(at.x - _p.global_position.x, at.z - _p.global_position.z).length()
+	_look(at)
+	if _p.is_blown():
+		if i == 2 and _p.global_position.distance_to(at) < 2.4 and _bot != "miss":
+			_tap("forward", 8)
+			_tap("sprint", 2)
+		return
+	match i:
+		1:
+			_tap("forward", 2)
+			if far < 2.4 and not _p._sliding:
+				_tap("slide", 20)
+		0:
+			if far > 1.2:
+				_tap("forward", 2)
+			if far < 1.9 and _p.is_on_floor() and not _hold.has("jump"):
+				_tap("jump", 6)
 
 
 ## The next ring to reach us.
@@ -225,13 +268,13 @@ func _inward() -> String:
 
 
 func _play() -> void:
-	if _bot == "slip" and _slip[0] < 0 and _count() >= 2 and _m.live_count() == 0:      # (its combo long gone: that costs no ring)
-		_slip[0] = _count()
-		_p.health_component.health -= 10.0             # (a hit, there and then: waiting for a ring's, the combo ran out first)
+	if _state() == "Climb" and _e.state_machine.current_state.path != null:
+		_wish = -1
+		_ride()
 		return
 	var c := _coming()
 	var st := _state()
-	var open: bool = st == "Spent" or st == "Crash" and _e.state_machine.current_state.phase == 1
+	var open: bool = st == "Crash" and _e.state_machine.current_state.phase == 1
 	if c[0] != null:
 		_look(_e.center())
 		_wish = -1
@@ -263,8 +306,6 @@ func _play() -> void:
 	_look(_e.center())
 	if get_nodes_in_group("EnemyShot").any(func(s) -> bool: return not s._past):
 		return                                   # (answered, but not by yet: no swinging)
-	if _bot == "slip" and _count() >= 2:
-		return
 	if open or _bot == "human" and st.ends_with("Ring") and _e.distance_to_player() < 5.0:
 		_go_hit(st == "Crash")
 	else:
@@ -295,15 +336,13 @@ func _go_hit(down: bool) -> void:
 		if _wish_t > 0.5:
 			_wish = -1
 		return
-	if _bot == "plain" and _p.attack_context() != "":
-		return
 	var ready: bool = _m.phase == "" or _m.phase in ["active", "follow", "hold"] and _m._contact_known and _m.beat_in() <= -0.03
 	if not ready or _cooling > 0.0:
 		return
 	var want := -1
-	if not down and _bot != "plain":
+	if not down:
 		for i in [2, 0, 1]:
-			if not _b.stopped[i] and not (_bot == "slip" and i == 1) and (i != 2 or _p.stamina >= 1.0):
+			if randf() < 0.3 and (i != 2 or _p.stamina >= 2.0):
 				want = i
 				break
 	if want < 0 or _m.phase != "" and not _m._can_chain():
@@ -342,28 +381,28 @@ func _finish() -> bool:
 	var tight := 99.0
 	for g in _gaps:
 		tight = minf(tight, g)
-	print("crashes at %s  stops %s  slips %d  rings met %d (closest %.2f s apart)  hurt by %s  open %.0f of %.0f s" % [_crash_at, _b.stops if is_instance_valid(_b) else [],
-			_b.slips if is_instance_valid(_b) else -1, _shots_met, tight, _hurts, _open, _t])
+	print("crashes at %s  climbs %d  thrown at %s  again %d  rings met %d (closest %.2f s apart)  hurt by %s  open %.0f of %.0f s" % [_crash_at, _climbs, _took, _again,
+			_shots_met, tight, _hurts, _open, _t])
 	match _bot:
 		"still":
 			for a in MOVE_OF:
 				_check(_hurts.has(a), "the %s ring hits you if you stand there" % a)
 				_check(_hurts.has(a + " wide"), "and close up, where it bursts out")
-		"plain":
-			_check(_b.stops.is_empty(), "plain strikes stop no ring")
-			_check(is_equal_approx(_e.hide_mult, 0.25), "and a quarter of the damage gets through")
+		"miss":
+			_check(_took.size() >= 4 and _again >= 2, "missed, the low ring lights again and throws you again (%d)" % _again)
+			_check(_crash_at.is_empty(), "and out of time the wisp comes down unhurt and starts again")
 			_check(_hurts.is_empty(), "nothing hit the bot")
-		"slip":
-			_check(_slip == [2, 1], "a hit with two rings stopped starts one of them again (%s)" % [_slip])
 		"human":
 			pass                                        # (it errs on purpose: read its hits)
 		"kill":
 			_check(not is_instance_valid(_e) or _e.is_dead, "it can be killed (%.0f s)" % _t)
 		_:
 			_check(_crash_at.size() >= 3, "three crashes")
+			_check(_climbs == 3, "each at the first climb (%d)" % _climbs)
+			_check(_low > 1.0, "every path over the island (%.1f m from the rim)" % _low)
 			_check(_seen.get("exposed", false), "down, it is Exposed and takes everything")
 			_check(_seen.has("Blink") and _behind == 0, "it blinks between chains, and never to behind you (%d)" % _behind)
-			_check(_turned < 0.1, "spent or down it doesn't turn after you (%.2f rad)" % _turned)
+			_check(_turned < 0.1, "down it doesn't turn after you (%.2f rad)" % _turned)
 			_check(_shots_met >= 12 and _hurts.is_empty(), "and every ring can be dodged: %d came, none hit" % _shots_met)
 	return _end()
 
