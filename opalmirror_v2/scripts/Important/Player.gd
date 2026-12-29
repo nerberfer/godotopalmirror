@@ -1839,7 +1839,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 		var react := (0.45 if grade == 0 else (1.6 if grade == 2 else 1.0)) * (1.2 if crit else 1.0) \
 				* (1.3 if melee_slash.get("finisher", false) else 1.0) * clampf(knock_mult, 0.6, 1.6)
 		enemy.react_hit(away * 0.7 + flat_cut.normalized() if flat_cut.length() > 0.01 else away, react,
-				grade == 2 or melee_slash.get("finisher", false))
+				grade == 2 or melee_slash.get("finisher", false), contact, away * 0.6 + cut.normalized())
 		var spray := (away * 0.8 + push * 0.9 + Vector3.UP * 0.35).normalized()
 		BloodSpray.spawn(self, mark._pos if mark else contact, spray, blood * (1.4 if crit else 1.0),
 				enemy.blood_color, enemy.global_position.y, false)

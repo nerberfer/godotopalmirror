@@ -57,6 +57,7 @@ var _pit_btn: Button
 var _run_btn: Button
 var _opal: Button
 const HandMotion := preload("res://scripts/Player/hand_motion.gd")
+const HitFlinch := preload("res://scripts/Visual/hit_flinch.gd")
 var _god: Button
 var _status: Label
 
@@ -740,17 +741,18 @@ func _build_player() -> void:
 		air.add_child(b)
 		airs.append(b)
 
-	# the hands trail your turns, jumps and dashes (HandMotion), or stay put as before: to compare
-	var hm := _row(r, "Hands")
+	# the animation rework (HandMotion: hands that trail your moves; HitFlinch: enemies flinch where hit): to compare
+	var hm := _row(r, "Animation")
 	var hands: Array[Button] = []
-	for opt in [["Moving", true], ["Before", false]]:
+	for opt in [["Rework", true], ["Before", false]]:
 		var b := _chip(opt[0], C_TEXT)
 		b.set_pressed_no_signal(HandMotion.on == opt[1])
 		b.pressed.connect(func():
 			HandMotion.on = opt[1]
+			HitFlinch.on = opt[1]
 			for c in hands:
 				c.set_pressed_no_signal(c == b))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Hands[/b]\nMoving: your hands trail a turn, dip as you land and pull back in a dash. Swings are the same.\nBefore: as it was."))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Animation[/b]\nRework: your hands trail a turn, dip as you land and pull back in a dash. A Toad flinches where you hit it and reels when staggered.\nBefore: as it was."))
 		hm.add_child(b)
 		hands.append(b)
 

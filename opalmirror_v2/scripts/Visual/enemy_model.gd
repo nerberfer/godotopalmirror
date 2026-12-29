@@ -71,6 +71,12 @@ var _aim: Node3D = null
 ## Death (Drayton, Dec 20 2026: one topple for every enemy and sinking through the floor looked arcadey and silly):
 ## the model's own clip, played once and held. A finisher or Flawless kill plays the heavy clip if there is one.
 @export var death_clip := "die"
+## Bones a hit snaps, and the most degrees a Solid hit turns each (HitFlinch); the jaw drops open by flinch_jaw_deg.
+@export var flinch := {}
+@export var flinch_jaw := ""
+@export var flinch_jaw_deg := 16.0
+## The clip it reels in while a stagger stops it (Enemy.is_stunned); "" = none, it idles.
+@export var stagger_clip := ""
 @export var death_heavy_clip := ""
 ## How it reaches the floor if it died above it: "drop" (falls) or "drift" (sinks gently over DRIFT_TIME, in step
 ## with its clip).
@@ -169,6 +175,10 @@ const SPORE_CLOUD := preload("res://scripts/World/spore_cloud.gd")
 var enemy: Node3D
 var sprite: Node3D
 var ap: AnimationPlayer
+const HitFlinch := preload("res://scripts/Visual/hit_flinch.gd")
+var _flinch: HitFlinch
+var _cut_clip := ""              # the clip a stagger broke into, and where, to go on from there
+var _cut_at := 0.0
 var _model: Node3D
 var _clip := ""
 ## clip name -> seconds into it that it starts from (AbDuel: a shorter wind-up of the same blow).
@@ -298,6 +308,14 @@ func _ready() -> void:
 			drag.prefix = drag_prefix
 			drag.follow = drag_follow
 			sk.add_child(drag)
+	if not flinch.is_empty():
+		var sks := _model.find_children("*", "Skeleton3D", true, false)
+		if sks.size():
+			_flinch = HitFlinch.new()
+			_flinch.parts = flinch
+			_flinch.jaw = flinch_jaw
+			_flinch.jaw_deg = flinch_jaw_deg
+			sks[0].add_child(_flinch)
 	if ap:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)
@@ -383,6 +401,8 @@ func _process(delta: float) -> void:
 		_start_death()
 		return
 	var held: bool = enemy.has_method("body_held") and enemy.body_held()
+	if _flinch:
+		_flinch.held = held
 	if not _dozing:
 		_play()
 		if held and ap:
@@ -431,7 +451,12 @@ func doze(on: bool) -> void:
 ## A landed hit: the body tips away along `dir` (world, flattened), `strength` about 1 for a Solid hit.
 ## Heavier enemies tip less; one that is running out of poise tips more, so the hold visibly wears it down.
 ## `heavy`: a finisher or a Flawless hit (if it kills, the heavy death).
-func hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
+## `at` and `blow`: where the blow landed and the way it really went (up and down too), for the part that flinches.
+func hit(dir: Vector3, strength: float, heavy: bool = false, at := Vector3.INF, blow := Vector3.ZERO) -> void:
+	if _flinch and not _dead:
+		if at == Vector3.INF:
+			at = enemy.call("center") if enemy.has_method("center") else enemy.global_position
+		_flinch.strike(at, blow if blow != Vector3.ZERO else dir, strength, float(enemy.get("winding")) > 0.0)
 	dir.y = 0.0
 	if dir.length() < 0.01 or _dead:
 		return
@@ -1156,12 +1181,19 @@ func _play() -> void:
 	var moving := move_map.has(clip) and ground > 0.3
 	if moving:
 		clip = move_map[clip]
+	var reel: bool = stagger_clip != "" and HitFlinch.on and enemy.has_method("is_stunned") and enemy.is_stunned()
+	if reel:
+		moving = false
+		clip = stagger_clip
 	if not ap.has_animation(clip):
 		return
 	if finish_first.has(_clip) and game_anim == enemy.get("idle_anim") and not moving \
 			and ap.current_animation == _clip and ap.is_playing():
 		return
 	# restart on a new clip, or when the same game anim starts over (another bite)
+	if reel and _clip != stagger_clip and _clip != "":
+		_cut_clip = _clip
+		_cut_at = ap.current_animation_position if ap.current_animation == _clip else ap.get_animation(_clip).length
 	var restart := clip != _clip or (game_anim == _game_anim and t < _last_t)
 	_game_anim = game_anim
 	_last_t = t
@@ -1178,7 +1210,12 @@ func _play() -> void:
 		elif clip != _clip and (_clip == "" or moving) and ap.get_animation(clip).loop_mode != Animation.LOOP_NONE:
 			ap.seek(_phase.randf() * ap.current_animation_length, true)   # a pack doesn't breathe and step as one
 			_step_p = -1.0
+		if clip == _cut_clip and _clip == stagger_clip and game_anim == _was_game and t >= _was_t:
+			ap.seek(_cut_at, true)       # a stagger's over: on from where it broke in, not the whole move again
 		_clip = clip
+	if not reel:
+		_was_game = game_anim
+		_was_t = t
 	if moving:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
 	elif strike_at.has(clip):
@@ -1193,6 +1230,8 @@ func _play() -> void:
 
 
 var _step_p := -1.0
+var _was_game := ""
+var _was_t := 0.0
 var _phase := RandomNumberGenerator.new()     # its own, so it can't shift anything else that is seeded
 
 

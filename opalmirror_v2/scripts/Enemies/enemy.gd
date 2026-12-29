@@ -1252,10 +1252,10 @@ func poise_frac() -> float:
 
 ## A landed melee hit, for the model's recoil: `dir` is where the blow pushes it (world, flat),
 ## `strength` about 1 for a Solid hit (Glance less, Flawless, crits and finishers more). `heavy`: a finisher or
-## Flawless hit, which gives a killing blow the heavy death.
-func react_hit(dir: Vector3, strength: float, heavy: bool = false) -> void:
+## Flawless hit, which gives a killing blow the heavy death. `at`, `blow`: where it landed and the swing's own direction.
+func react_hit(dir: Vector3, strength: float, heavy: bool = false, at := Vector3.INF, blow := Vector3.ZERO) -> void:
 	if model:
-		model.hit(dir, strength, heavy)
+		model.hit(dir, strength, heavy, at, blow)
 
 
 func _poise_max() -> float:
