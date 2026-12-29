@@ -412,6 +412,8 @@ func _process(delta):
 	var sc: Vector2 = melee.swing_cam * Game.swing_cam_of(melee._head()) if Game.settings.screen_shake else Vector2.ZERO
 	_swing_cam = _swing_cam.lerp(sc, minf(delta * 12.0, 1.0))
 	camera.v_offset += _swing_cam.y * SWING_CAM_DIP
+	if Game.settings.screen_shake:
+		camera.v_offset += viewmodel.motion.cam_dip          # knees give as you land
 
 
 ## Mouse look reads straight from the main window, because the 3D world is
@@ -1030,6 +1032,8 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 	if alive:
 		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
 		swing_roll += deg_to_rad(MANTLE_LEAN) * haul                  # ... or onto the hand on the ledge
+		if Game.settings.screen_shake and not _sliding:
+			swing_roll += deg_to_rad(viewmodel.motion.cam_lean)       # ... or into a strafe
 		camera.rotation.z = lerpf(camera.rotation.z - _swing_roll_was, roll, delta * 10.0) + swing_roll
 		_swing_roll_was = swing_roll
 	viewmodel.set_crouch(1.0 if _sliding else (0.6 if _crouching else 0.0))

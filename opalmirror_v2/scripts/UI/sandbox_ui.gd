@@ -56,6 +56,7 @@ var _summary: Label
 var _pit_btn: Button
 var _run_btn: Button
 var _opal: Button
+const HandMotion := preload("res://scripts/Player/hand_motion.gd")
 var _god: Button
 var _status: Label
 
@@ -738,6 +739,20 @@ func _build_player() -> void:
 		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Wind[/b]\nWhile you hold a combo, between fights, a soft wind blows the shortest way to the nearest enemies."))
 		air.add_child(b)
 		airs.append(b)
+
+	# the hands trail your turns, jumps and dashes (HandMotion), or stay put as before: to compare
+	var hm := _row(r, "Hands")
+	var hands: Array[Button] = []
+	for opt in [["Moving", true], ["Before", false]]:
+		var b := _chip(opt[0], C_TEXT)
+		b.set_pressed_no_signal(HandMotion.on == opt[1])
+		b.pressed.connect(func():
+			HandMotion.on = opt[1]
+			for c in hands:
+				c.set_pressed_no_signal(c == b))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Hands[/b]\nMoving: your hands trail a turn, dip as you land and pull back in a dash. Swings are the same.\nBefore: as it was."))
+		hm.add_child(b)
+		hands.append(b)
 
 	# what a Flawless hit takes (MeleeCombo._judge): to compare
 	var fl := _row(r, "Flawless")

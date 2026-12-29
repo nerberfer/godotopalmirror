@@ -382,9 +382,13 @@ func _process(delta: float) -> void:
 	if enemy.get("is_dead"):
 		_start_death()
 		return
+	var held: bool = enemy.has_method("body_held") and enemy.body_held()
 	if not _dozing:
 		_play()
-		_face(false, delta)
+		if held and ap:
+			ap.speed_scale = 0.0         # a hit's freeze or ice stops its clip as well (_play sets it going again)
+		if not held:
+			_face(false, delta)
 	_react(delta)
 	_paint()
 	_work_sand(delta)
@@ -1171,6 +1175,9 @@ func _play() -> void:
 			ap.seek(0.0, true)
 		if start_at.has(clip):
 			ap.seek(float(start_at[clip]), true)
+		elif clip != _clip and (_clip == "" or moving) and ap.get_animation(clip).loop_mode != Animation.LOOP_NONE:
+			ap.seek(_phase.randf() * ap.current_animation_length, true)   # a pack doesn't breathe and step as one
+			_step_p = -1.0
 		_clip = clip
 	if moving:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
@@ -1186,6 +1193,7 @@ func _play() -> void:
 
 
 var _step_p := -1.0
+var _phase := RandomNumberGenerator.new()     # its own, so it can't shift anything else that is seeded
 
 
 func _footfalls(steps: Array) -> void:

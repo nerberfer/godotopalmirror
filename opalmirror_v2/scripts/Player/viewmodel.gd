@@ -123,6 +123,8 @@ var _arm_ready_t := 0.0          # how long it stays up after the hook comes bac
 const ARM_READY_HOLD := 1.0
 const ARM_RELAX := Vector2(-6, 46)   # where the fist sits at ease, from the aimed spot (UI px): lower, by your side
 var _speed := 0.0
+const HandMotion := preload("res://scripts/Player/hand_motion.gd")
+var motion := HandMotion.new()   # how the hands trail your turns, jumps, landings and dashes
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
 ## y = twist about the haft (deg), z = depth (x the usual distance). _x_mix blends the lean
@@ -454,9 +456,24 @@ func _process(delta: float) -> void:
 	_climb_t += delta
 	_process_main(delta)
 	_process_flask(delta)
+	_move_hands(delta)
 	_update_3d()
 	_sample_trail(delta)
 	skills.step(delta, get_parent() as Player)
+
+
+## The hands trail the body (HandMotion). Not the weapon hand while it swings, nor a shield held up in a block.
+func _move_hands(delta: float) -> void:
+	var p := get_parent() as Player
+	if p == null or p.head == null or p.camera == null:
+		return
+	motion.step(delta, p.head.global_rotation.y, p.camera.rotation.x, p.velocity, p.is_on_floor(), Player.RUN_SPEED,
+			Game.equipped.head.type, _combo or swinging or _meteor_up, climb_k() > 0.0)
+	_rig.position += motion.weapon.pos * motion.weapon_k
+	var o := motion.off.pos * lerpf(1.0, 0.4, _block_k)
+	_shield.position += o
+	_grapple.position += o
+	_staff.position += o
 
 
 ## The 3D model follows the 2D pose: same grip point, roll, size and wrist turn.
@@ -471,8 +488,9 @@ func _update_3d() -> void:
 	_w3d_rect.size = real / k
 	_w3d_rect.modulate = _weapon.modulate * skills.fade()
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
-	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation,
-		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]), _facing, swing, _x3, _x_mix)
+	var mk := motion.weapon_k
+	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation - deg_to_rad(motion.weapon.roll) * mk,
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]) * (1.0 + motion.weapon.size * mk), _facing, swing, _x3, _x_mix)
 	var tw := _track_w if _combo or _rel_k < 1.0 else 0.0
 	var fw := _from_w if _combo else 0.0
 	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)

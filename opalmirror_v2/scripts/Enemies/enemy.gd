@@ -259,9 +259,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_weak(delta)
-	if _hitstop_t > 0.0 or status.frozen():
+	if body_held():
 		return                               # frozen mid-flinch: hold the current frame
 	_animate(delta)
+
+
+## Stopped mid-move by a hit's freeze or by ice: the 3D body holds its pose too (EnemyModel).
+func body_held() -> bool:
+	return _hitstop_t > 0.0 or status.frozen()
 
 
 # ---------------- hit-stop ----------------
