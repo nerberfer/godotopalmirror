@@ -514,6 +514,13 @@ const COMBO_HEALTH := 1.5
 func combo_health_mult() -> float:
 	return COMBO_HEALTH if combo_timer and floor_num >= 3 else 1.0
 
+## Bosses by floor, on top of enemy_health_mult: you walk in with a long combo, so with a run's gear they fell before their first
+## opening (Drayton, Dec 29 2026). Not on floor 1 (practice with starting gear), nor the Wisp, sized for this in its own scene.
+const BOSS_COMBO_HEALTH := {2: 2.5, 4: 1.75, 6: 1.25}
+
+func boss_combo_mult() -> float:
+	return BOSS_COMBO_HEALTH.get(floor_num, 1.0) if combo_timer else 1.0
+
 ## Floors past the second.
 func _deep() -> int:
 	return maxi(floor_num - 2, 0)

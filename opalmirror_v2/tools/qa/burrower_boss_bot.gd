@@ -8,6 +8,9 @@ extends SceneTree
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/burrower_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
 ##   --fixed-fps 30 --write-movie /tmp/bot.avi -s tools/qa/burrower_boss_bot.gd
+const Setup := preload("res://tools/qa/bot_setup.gd")     # BOT_GEAR, BOT_RULES, BOT_COMBO
+var _typical := false
+var _late := -0.03
 var _f := 0
 var _t := 0.0
 var _game = null
@@ -56,9 +59,11 @@ func _physics_process(delta: float) -> bool:
 		_limit = _env("BOT_TIME", 150.0)
 		_game.set_meta("ruin_seed", int(_env("BOT_SEED", 7)))
 		_game.sandbox_theme = 0
-		_game.start_sandbox()
+		_typical = Setup.begin(_game, "burrower_boss", int(_env("BOT_SEED", 7)))
+		if not _typical:
+			_game.start_sandbox()
 		return false
-	if _f == 20:
+	if _f == 20 and not _typical:
 		get_first_node_in_group("Dungeon").sandbox_boss_pit("burrower_boss")
 		return false
 	if _f < 80:
@@ -66,6 +71,7 @@ func _physics_process(delta: float) -> bool:
 	if _f == 80:
 		_p = get_first_node_in_group("Player")
 		_game.god = false
+		Setup.arrive(_p)
 		for n in get_nodes_in_group("Enemy"):
 			if n.boss:
 				_e = n
@@ -220,6 +226,7 @@ func _play() -> void:
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
 		_step = int(m.step_i)
 		_pressed = false
+		_late = Setup.late()
 	if not there or edge > 2.4 or busy:
 		return
 	if m.counter_ready():
@@ -227,6 +234,6 @@ func _play() -> void:
 			m.press()
 	elif m.phase == "" and not m.armed:
 		m.press()
-	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= -0.03:
+	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= _late:
 		_pressed = true
 		m.press()

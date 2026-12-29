@@ -212,6 +212,7 @@ func _physics_process(delta: float) -> bool:
 				_bot.idle = false
 				_next()
 		8:
+			_e.health_component.health = maxf(_e.health_component.health, _e.health_component.MaxHealth * 0.2)      # (it must outlive the bot's combo)
 			if _state() != "Bloom":
 				_ok("the way back in is shut again after", not _boss.hedge.inside(_p.global_position) or _t < 1.0)
 				_e.attack_timer = 99.0

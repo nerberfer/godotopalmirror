@@ -73,7 +73,7 @@ func _run() -> void:
 			var e = _boss()
 			_check(e != null, "%s is there" % b)
 			if e:
-				_check(is_equal_approx(e.health_component.MaxHealth, e.max_health * _game.enemy_health_mult()) and _game.enemy_health_mult() > 1.1, "as strong as on its floor (%.0f)" % e.health_component.MaxHealth)
+				_check(is_equal_approx(e.health_component.MaxHealth, e.max_health * _game.enemy_health_mult() * e._combo_health()) and _game.enemy_health_mult() > 1.1, "as strong as on its floor (%.0f)" % e.health_component.MaxHealth)
 				print("    boss: %.0f health, a hit is %.0f before armor" % [e.health_component.MaxHealth, e.attack_damage])
 			_check(get_first_node_in_group("Player").health_component.MaxHealth == _game.stats.max_health, "your health is the build's")
 			if k in [1, 8]:

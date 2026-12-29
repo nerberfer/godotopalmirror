@@ -12,6 +12,9 @@ extends SceneTree
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/toad_boss_bot.gd
 ## A video with sound (skip its first 2 s): xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 \
 ##   --fixed-fps 30 --write-movie /tmp/bot.avi -s tools/qa/toad_boss_bot.gd
+const Setup := preload("res://tools/qa/bot_setup.gd")     # BOT_GEAR, BOT_RULES, BOT_COMBO
+var _typical := false
+var _late := -0.03
 var _f := 0
 var _t := 0.0
 var _game = null
@@ -71,9 +74,11 @@ func _physics_process(delta: float) -> bool:
 		_game.sandbox_theme = 2
 		if OS.get_environment("BOT_CLASS") != "":
 			_game.player_class = OS.get_environment("BOT_CLASS")
-		_game.start_sandbox()
+		_typical = Setup.begin(_game, "toad_boss", int(_env("BOT_SEED", 7)))
+		if not _typical:
+			_game.start_sandbox()
 		return false
-	if _f == 20:
+	if _f == 20 and not _typical:
 		get_first_node_in_group("Dungeon").sandbox_boss_pit("toad_boss")
 		return false
 	if _f < 80:
@@ -81,6 +86,7 @@ func _physics_process(delta: float) -> bool:
 	if _f == 80:
 		_p = get_first_node_in_group("Player")
 		_game.god = false
+		Setup.arrive(_p)
 		if OS.get_environment("BOT_WEAPON") != "":
 			_game.equipped["head"] = load("res://scripts/Items/item_db.gd").make_item("head", OS.get_environment("BOT_WEAPON"), 1, 1)
 			_game.recalc()
@@ -235,6 +241,7 @@ func _play() -> void:
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
 		_step = int(m.step_i)
 		_pressed = false
+		_late = Setup.late()
 	elif not m.phase in ["wind", "active", "follow", "hold"]:
 		_pressed = false                                        # (a counter has no wind-up to clear it)
 	if edge > 2.4 or (due < 0.45 and due > 0.0) or (OS.get_environment("BOT_LAZY") != "" and not _e.exposed()):
@@ -244,7 +251,7 @@ func _play() -> void:
 			m.press()
 	elif m.phase == "" and not m.armed:
 		m.press()
-	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= -0.03:
+	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= _late:
 		_pressed = true
 		m.press()
 

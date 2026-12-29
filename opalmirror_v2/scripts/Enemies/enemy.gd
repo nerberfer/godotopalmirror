@@ -225,10 +225,17 @@ const PIT_HOLD_CHANCE := 0.5
 @onready var state_machine: StateMachine = $StateMachine
 
 
+## Extra health for how long combos last now. The Wisp boss has it in its scene's max_health.
+func _combo_health() -> float:
+	if not boss:
+		return Game.combo_health_mult()
+	return 1.0 if get_node_or_null("Boss") is WispBoss else Game.boss_combo_mult()
+
+
 func _ready() -> void:
 	add_to_group("Enemy")
 	player = get_tree().get_first_node_in_group("Player") as Player
-	var hp := max_health * Game.enemy_health_mult() * (1.0 if boss else Game.combo_health_mult())
+	var hp := max_health * Game.enemy_health_mult() * _combo_health()
 	health_component.set_max(hp, hp)
 	attack_damage *= Game.enemy_damage_mult() * damage_scale
 	# States must decide velocity *before* we move, so run them first.

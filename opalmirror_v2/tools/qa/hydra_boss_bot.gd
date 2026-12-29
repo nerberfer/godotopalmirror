@@ -7,6 +7,9 @@ extends SceneTree
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/hydra_boss_bot.gd
 ## A film with sound: xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 30 \
 ##   --write-movie /tmp/bot.avi -s tools/qa/hydra_boss_bot.gd      (BOT_STEPS=2)
+const Setup := preload("res://tools/qa/bot_setup.gd")     # BOT_GEAR, BOT_RULES, BOT_COMBO
+var _typical := false
+var _late := -0.03
 var _f := 0
 var _t := 0.0
 var _game = null
@@ -46,17 +49,20 @@ func _physics_process(delta: float) -> bool:
 		seed(int(_env("BOT_SEED", 7)))
 		_game.set_meta("ruin_seed", int(_env("BOT_SEED", 7)))
 		_game.sandbox_theme = 2
-		_game.start_sandbox()
+		_typical = Setup.begin(_game, "hydra_boss", int(_env("BOT_SEED", 7)))
+		if not _typical:
+			_game.start_sandbox()
 		_shots = OS.get_environment("BOT_SHOTS")
 		if _shots != "":
 			DirAccess.make_dir_recursive_absolute(_shots)
-	if _f == 20:
+	if _f == 20 and not _typical:
 		get_first_node_in_group("Dungeon").sandbox_boss_pit("hydra_boss")
 	if _f < 80:
 		return false
 	if _f == 80:
 		_p = get_first_node_in_group("Player")
 		_game.god = false
+		Setup.arrive(_p)
 		for n in get_nodes_in_group("Enemy"):
 			if n.boss:
 				_e = n

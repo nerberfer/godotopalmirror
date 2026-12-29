@@ -10,6 +10,8 @@ extends SceneTree
 ## BOT_GEAR=guardian|grappler|arcanist: with an average run's gear and levels, and him as strong as on floor 6 (F1's "With average gear").
 ## BOT_ONLY=Duel,Ring: only these attacks, in this order. BOT_SIDE=9: filmed from this many m to the side of the two of you.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_boss_bot.gd
+const Setup := preload("res://tools/qa/bot_setup.gd")     # BOT_SLOP
+var _late := -0.03
 var _f := 0
 var _t := 0.0
 var _game = null
@@ -89,8 +91,7 @@ func _physics_process(delta: float) -> bool:
 	if _f == 20:
 		if OS.get_environment("BOT_GEAR") != "":
 			_game.player_class = OS.get_environment("BOT_GEAR")
-			_game.fight_boss("opalbuster_boss", int(_env("BOT_SEED", 7)))
-			seed(int(_env("BOT_SEED", 7)))
+			Setup.begin(_game, "opalbuster_boss", int(_env("BOT_SEED", 7)))
 		else:
 			get_first_node_in_group("Dungeon").sandbox_boss_pit("opalbuster_boss")
 		return false
@@ -99,6 +100,7 @@ func _physics_process(delta: float) -> bool:
 	if _f == 80:
 		_p = get_first_node_in_group("Player")
 		_game.god = false
+		Setup.arrive(_p)
 		for n in get_nodes_in_group("Enemy"):
 			if n.boss:
 				_e = n
@@ -480,6 +482,7 @@ func _fight(to: Vector3, hit: bool) -> void:
 	if m.phase == "wind" and (int(m.step_i) != _step or m._t < 0.02):
 		_step = int(m.step_i)
 		_pressed = false
+		_late = Setup.late()
 	if edge > 2.4 or not hit:
 		return
 	if m.counter_ready():
@@ -487,7 +490,7 @@ func _fight(to: Vector3, hit: bool) -> void:
 			m.press()
 	elif m.phase == "" and not m.armed:
 		m.press()
-	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= -0.03:
+	elif m.phase in ["active", "follow", "hold"] and m._contact_known and not _pressed and m.beat_in() <= _late:
 		_pressed = true
 		m.press()
 
