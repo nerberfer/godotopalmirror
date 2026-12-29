@@ -1,6 +1,6 @@
 class_name GuideWind
 extends Node3D
-## Between fights a soft wind blows from you along the shortest way to the nearest enemies (Drayton, Dec 29 2026: "subtle wind showing
+## While you hold a combo, between fights, a soft wind blows from you along the shortest way to the nearest enemies (Drayton, Dec 29 2026: "subtle wind showing
 ## the shortest way to the closest enemies"). notes/world-movement.md.
 
 # s from one gust to the next, and how strong it is: it says more when you need it (Drayton, Dec 29 2026: "it sometimes takes a second
@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 			_gusts.erase(g)
 	_quiet += delta
 	var p: Player = dungeon.player
-	if not Game.guide_wind or p == null or not p.alive or _fighting(p):
+	if not Game.guide_wind or p == null or not p.alive or not p.melee.alive or _fighting(p):
 		target = null
 		_quiet = 0.0
 		_count = 0
