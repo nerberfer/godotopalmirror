@@ -1,7 +1,8 @@
 extends SceneTree
 ## The boss pit's gates slam shut once the boss fights and you're inside, and rise when it dies (Dungeon._watch_pit,
 ## PitGate.slam). On real boss floors: shut to the hallway's enemies, open; the boss woken from the hallway: still open;
-## you in the doorway: still open; one step onto the landing: shut, and you can't push out; put outside: open again
+## you in the doorway: still open; one step onto the landing: shut, you can't push out, and the climb's platforms
+## have fallen (PitDeck); put outside: open again
 ## (nobody is locked out); back in: shut; the boss waiting again and struck from the hallway: you're brought in and they shut;
 ## the boss dead: open.
 ## Usage: godot --headless --fixed-fps 60 --path . -s tools/qa/pit_shut_test.gd [-- floor=2 seeds=1,2,3]
@@ -40,6 +41,10 @@ func _shut() -> bool:
 
 func _open() -> bool:
 	return _dg._pit_gates.all(func(g): return g._shape.disabled and g.up > 3.5)
+
+
+func _decks(state: int) -> bool:
+	return not _dg._pit_decks.is_empty() and _dg._pit_decks.all(func(d): return d.state == state and d._shapes[0].disabled == (state != 0))
 
 
 func _put(depth: float) -> void:      # metres into the pit from the gate (negative: out in the hallway)
@@ -139,6 +144,7 @@ func _physics_process(_d: float) -> bool:
 		600:
 			Input.action_release("forward")
 			_check(_shut() and _depth() > 0.3, "you can't walk out (%.1f m in)" % _depth())
+			_check(_dg._pit_decks.all(func(d): return d.state >= 2 and d.state <= 3 and d._shapes[0].disabled), "the climb's platforms have fallen")
 			_put(-3.0)
 		840:
 			_check(_open(), "ended up outside: they rise")
@@ -153,6 +159,7 @@ func _physics_process(_d: float) -> bool:
 			_put(-3.0)
 		1100:                                         # (risen again)
 			_check(_open(), "the boss waits: open")
+			_check(_decks(0), "and the platforms are back")
 			boss.health_component.clear_invuln()
 			boss.take_hit(Attack.new(1.0, _p, 0.0))
 			_check(boss.state_machine.current_state.name != &"EnemyWander", "a hit from the hallway starts the fight")
@@ -161,6 +168,7 @@ func _physics_process(_d: float) -> bool:
 			_kill(boss)
 		1390:
 			_check(_open(), "the boss dead: they rise")
+			_check(_decks(0), "and so do the platforms: you can climb out")
 			_check(_dg._portal != null, "the mirror is there")
 			_ran += 1
 	return false
