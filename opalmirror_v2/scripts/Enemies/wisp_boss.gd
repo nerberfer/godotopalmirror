@@ -279,7 +279,7 @@ func _process(delta: float) -> void:
 	_rings(delta)
 	_watch(delta)
 	var st := enemy.state_machine.current_state
-	if st is BossHover and enemy.player_alive() and absf(enemy.height_gap()) < EnemyWander.BOSS_WAKE_GAP + 1.0:
+	if st is BossHover and enemy.player_alive() and not enemy.out_of_pit():
 		_rest -= delta
 		_blind = 0.0 if enemy.can_see_player() else _blind + delta
 		if _rest <= 0.0 and (_blind <= 0.0 or _blind > BLIND_WAIT):

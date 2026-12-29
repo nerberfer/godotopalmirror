@@ -5,7 +5,7 @@ class_name BossHover
 
 
 func process(delta: float):
-	if enemy.boss and enemy.player_alive() and absf(enemy.height_gap()) > EnemyWander.BOSS_WAKE_GAP + 1.0:
+	if enemy.boss and enemy.player_alive() and enemy.out_of_pit():
 		_dir = Vector3.ZERO                       # you've climbed out of its pit: it waits below
 		return
 	super(delta)

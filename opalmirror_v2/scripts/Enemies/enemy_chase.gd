@@ -41,7 +41,7 @@ func process(delta: float):
 	if enemy.distance_to_player() > enemy.chase_distance * 1.6:
 		emit_signal("Transitioned", self, "EnemyWander")
 		return
-	if enemy.boss and absf(enemy.height_gap()) > EnemyWander.BOSS_WAKE_GAP + 1.0:
+	if enemy.boss and enemy.out_of_pit():
 		_dir = Vector3.ZERO                       # you've climbed out of its pit: it waits below
 		_hold = true
 		return

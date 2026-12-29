@@ -146,7 +146,7 @@ func _deal_more() -> void:
 
 ## You died, or climbed out of its pit: nobody to blow at.
 func _away_for_good() -> bool:
-	if eyes.wind > 0.0 and enemy.player_alive() and absf(enemy.height_gap()) <= EnemyWander.BOSS_WAKE_GAP + 1.0:
+	if eyes.wind > 0.0 and enemy.player_alive() and not enemy.out_of_pit():
 		return false
 	eyes.calm()
 	finish()

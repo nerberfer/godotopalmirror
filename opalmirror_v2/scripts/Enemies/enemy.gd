@@ -441,6 +441,20 @@ func height_gap() -> float:
 		return 0.0
 	return (player.global_position.y - 1.0) - floor_point().y
 
+## You've climbed out of this boss's pit (or stand well up over its floor): it waits below. In the air it goes by the ground
+## under you, not your feet: bouncing on a boss's head with down stabs counted as having left, and it stood there until it died
+## (Drayton, Dec 28 2026).
+func out_of_pit() -> bool:
+	const GAP := EnemyWander.BOSS_WAKE_GAP + 1.0
+	var gap := height_gap()
+	if player == null or absf(gap) <= GAP:
+		return false
+	if gap < 0.0 or player.is_on_floor():
+		return true
+	var from := player.global_position
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 30.0, 1))
+	return hit.is_empty() or hit.position.y - floor_point().y > GAP
+
 ## Launch velocity for a ballistic hop from here to `target`, peaking `apex` m
 ## above the higher of the two points.
 func ballistic_velocity(target: Vector3, apex: float) -> Vector3:

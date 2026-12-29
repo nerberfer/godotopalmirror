@@ -220,14 +220,7 @@ SWINGS = {
         (0.62, (45, 32), (0.16, -0.1, -1.2)),
         (1.0, (72, 32), (0.14, -0.44, -1.3), 40),
     ]},
-    # Piton (down): a short lift and the spike driven straight down out of the bottom of the view.
-    "piton": {"from_rest": True, "head": "pick", "cock": 0.2, "strike": 0.7, "keys": [
-        (0.0, (-10, -5), (0.27, -0.14, -1.2)),
-        (0.2, (-50, -20), (0.28, 0.0, -1.2)),
-        (0.45, (0, 18), (0.24, 0.04, -1.25)),
-        (0.62, (50, 32), (0.16, -0.16, -1.2)),
-        (1.0, (78, 32), (0.14, -0.52, -1.25), 40),
-    ]},
+
     # Mace movement attacks. Battering (dash): a palm-down stab. The wrist drops so the haft runs on from the forearm,
     # back of the hand up, and the head is driven straight out along it.
     "battering": {"from_rest": True, "wrist": 250.0, "wrist_rest": (0.0, 28.0), "palm": (-0.8, -0.6, 0.0), "head": "maul", "cock": 0.3, "strike": 0.7, "hit": 0.62, "keys": [

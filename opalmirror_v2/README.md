@@ -222,7 +222,7 @@ doesn't help, and a dash's brief invulnerability only covers attacks you can das
 - **Spear:** thrusts that pierce a line, then a wide shaft sweep. Dash: long lunge. Slide: low stab
   at the legs. Air: thrust. Down: pogo thrust (bounces you, gives an air dash back).
 - **War Pick:** narrow spikes that crit on head hits and break enemy shields, then a hook that drags
-  enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike. Down: pogo spike.
+  enemies to you. Dash: strike that leaves enemies exposed. Slide: tripping hook. Air: spike.
 All of it is data in `scripts/Player/weapon_movesets.gd` (timings, damage, shapes, poses, effects);
 `scripts/Player/melee_combo.gd` plays it.
 - **Swept hits:** the blade travels a path across your view, frame by frame, so enemies are hit in the

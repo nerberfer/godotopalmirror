@@ -209,7 +209,7 @@ const MOVES := {
 		"notables": [
 			["Hang Time", "Air strikes hold you in the air for 0.3 s."],
 			["Meteor Strike", "Look down mid-air and attack to slam the ground, harder from higher up."],
-			["High Pogo", "Down strikes bounce you 30% higher."],
+			["High Pogo", "The spear's down stab bounces you 30% higher."],
 			["Wind Shear", "Air strikes also deal 50% within 2 m of the target."],
 			["Stomp", "Landing on an enemy deals 60% of a normal hit and bounces you off."],
 			["Light Landing", "Landing within 1 s of an air strike refunds half a stamina bar."]],
