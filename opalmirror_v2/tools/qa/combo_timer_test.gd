@@ -80,7 +80,7 @@ func _run() -> void:
 		await _frames(1)
 	_check("not lost before it is out", _m.running() and _overs == 0)
 	await _frames(25)
-	_check("out: the combo is over, once", not _m.running() and not _m.alive and _m.combo == 0 and _m.streak == 0 and _overs == 1 and _hud._arcs._over_n == 4, "overs %d" % _overs)
+	_check("out: the combo is over, once", not _m.running() and not _m.alive and _m.combo == 0 and _m.streak == 0 and _overs == 1, "overs %d" % _overs)
 
 	_hold = true
 	_overs = 0
@@ -157,8 +157,8 @@ func _frames(n: int) -> void:
 	for i in n:
 		await physics_frame
 		if _hud:
-			_overs += 1 if _hud._arcs._over > _over_was else 0
-			_over_was = _hud._arcs._over
+			_overs += 1 if _hud._combo_bar._lost > _over_was else 0
+			_over_was = _hud._combo_bar._lost
 		if _e and _hold:
 			var fwd: Vector3 = -_p.get_node("Head").global_transform.basis.z
 			fwd.y = 0.0

@@ -30,7 +30,7 @@ const LIST := [
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
-		"how": "Hits fill the timer round your crosshair. Dash, jump or slide to the next one before it runs out", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
+		"how": "Hits fill the combo bar at the bottom. Dash, jump or slide to the next one before it runs out", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
 		"how": "Dash, jump or slide just before it hits you. Then {attack}", "says": "It wakes", "foes": ["sentry"], "lesson": true},
 	{"id": "block", "name": "Perfect Block", "goal": "Land 2 counters from a block", "n": 2, "pic": "strike",

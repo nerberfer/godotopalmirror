@@ -3,6 +3,7 @@ extends Control
 ## (crosshair_arcs.gd), or the enemy to watch. No class_name on purpose: the lesson screen preloads it.
 
 const Arcs := preload("res://scripts/UI/crosshair_arcs.gd")
+const Bar := preload("res://scripts/UI/combo_bar.gd")
 const FOE := preload("res://assets/ui/portraits/sentry.png")
 const SIZE := 34.0
 const LOOP := 1.9                # s
@@ -32,8 +33,9 @@ func _hoop(r: float, c: Color, w := 1.0, part := 1.0) -> void:
 
 ## The combo timer: it runs down, and a hit (`hit` over 0) fills it.
 func _timer(hit: float) -> void:
-	_hoop(10.5, Color(Arcs.C_TIMER, 0.22), 1.5, 0.6)
-	_hoop(10.5, Arcs.C_TIMER, 1.5, 0.6 if hit > 0.0 else 0.6 - 0.25 * _t / LAND)
+	var w := 24.0 * (1.0 if hit > 0.0 else 1.0 - 0.5 * _t / LAND)
+	draw_rect(Rect2(SIZE * 0.5 - 12.0, SIZE - 4.0, 24.0, 2.0), Color(Bar.C_FULL, 0.22))
+	draw_rect(Rect2(SIZE * 0.5 - w * 0.5, SIZE - 4.0, w, 2.0), Bar.C_FULL)
 
 
 func _draw() -> void:

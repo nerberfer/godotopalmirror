@@ -804,14 +804,18 @@ func beat_miss(d: float = 0.0, charge: bool = false) -> void:
 
 ## Steady Hands let a mistimed click pass.
 func beat_held() -> void:
-	if _arcs:
+	if Game.combo_timer:
+		_combo_bar.saved()
+	elif _arcs:
 		_arcs.held()
 
 
 ## The combo was lost at `n` (MeleeCombo._watch_alive): the lit circle shatters, and from OVER_SOUND_FROM on a note falls.
 const OVER_SOUND_FROM := 3
 func combo_over(n: int) -> void:
-	if _arcs:
+	if Game.combo_timer:
+		_combo_bar.lost()
+	elif _arcs:
 		_arcs.combo_over(n)
 	if n >= OVER_SOUND_FROM:
 		Sfx.play("combo_over")
@@ -855,6 +859,8 @@ func _tick_timing_hint(delta: float) -> void:
 
 
 ## The style rank panel: right side, below the minimap, with the string list under it.
+const ComboBar := preload("res://scripts/UI/combo_bar.gd")
+var _combo_bar: ComboBar
 func _build_style(root: Control) -> void:
 	_style_box = Control.new()
 	_style_box.custom_minimum_size = Vector2(200, 150)
@@ -869,6 +875,10 @@ func _build_style(root: Control) -> void:
 	root.add_child(_combo_list)
 	_ignore_mouse(_combo_list)
 	_ignore_mouse(_style_box)
+	_combo_bar = ComboBar.new()
+	_combo_bar.custom_minimum_size = Vector2(200, 34)
+	_place(_combo_bar, Vector2(0.5, 1), Vector2(-100, -40))
+	root.add_child(_combo_bar)
 	# "5 combo!", popped just above the reticle at a milestone
 	_mile_pop = _label("", Game.FONT_BODY, C_MILE)
 	_mile_pop.custom_minimum_size = Vector2(120, 0)
@@ -910,6 +920,8 @@ func _update_style(delta: float) -> void:
 			return
 	_style_box.visible = not _menu_open
 	_combo_list.visible = not _menu_open
+	_combo_bar.show_time(_melee, delta)
+	_combo_bar.visible = _combo_bar.visible and not _menu_open
 	var m := _melee
 	var sp := _style_panel
 	sp.hits = _str_hits                              # the last string's own numbers

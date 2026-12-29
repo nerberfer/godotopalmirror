@@ -10,9 +10,8 @@ extends Control
 ##                 and fades over the click window. After that, a faint opal outline while a
 ##                 dash/jump/slide still counts; a primed special is a bright opal ring that
 ##                 shrinks around as its time runs out.
-##   combo timer - an arc outside the target circle: the time your combo has left (MeleeCombo.time_left). A whole turn is
-##                 TIMER_MAX, so it grows with the combo; it shatters when the combo is lost. (Before Dec 28 2026 and with F1's
-##                 old combo rules: a lit circle while the combo is alive.)
+##   lit circle - stays on while the combo is alive, shatters when it is lost (MeleeCombo.alive). Only with F1's old
+##                 combo rules: the combo timer has its own bar (combo_bar.gd).
 
 const RADIUS := 13.0
 const WIDTH := 1.75
@@ -122,31 +121,7 @@ var _over := 0.0
 var _over_n := 0
 func combo_over(n: int) -> void:
 	_over = 1.0
-	_over_r = _lit_r()
 	_over_n = n
-
-
-const TIMER_R := 8.5                          # clear of the target circle and the blue ring, inside the stamina arc
-const TIMER_W := 1.1
-const TIMER_LOW := 2.0                        # s left from which it blinks
-const C_TIMER := Color(1.0, 0.76, 0.36)
-var _time := 0.0
-var _time_full := 0.0
-var _over_r := RING_TO
-func _lit_r() -> float:
-	return TIMER_R if Game.combo_timer else RING_TO
-
-
-func _draw_timer() -> void:
-	var from := -PI * 0.5
-	draw_arc(centre, TIMER_R, from, from + TAU * _time_full / MeleeCombo.TIMER_MAX, 48, Color(0.05, 0.03, 0.05, 0.5), TIMER_W + 1.0, false)
-	draw_arc(centre, TIMER_R, from, from + TAU * _time_full / MeleeCombo.TIMER_MAX, 48, Color(C_TIMER, 0.22), TIMER_W, false)
-	var c := C_TIMER
-	if _time < TIMER_LOW:
-		c = c.lerp(C_CLICK, 0.5 + 0.5 * sin(_time * 14.0))
-	c.a = 0.9
-	if _time > 0.0:
-		draw_arc(centre, TIMER_R, from, from + TAU * _time / MeleeCombo.TIMER_MAX, 48, c, TIMER_W, false)
 
 
 ## Steady Hands: a click off the beat that didn't break the string. The lit circle swells in gold and settles (it used to
@@ -207,10 +182,8 @@ func _process(delta: float) -> void:
 	_burst = maxf(_burst - delta / BURST_TIME, 0.0)
 	_held = maxf(_held - delta / HELD_TIME, 0.0)
 	_over = maxf(_over - delta / OVER_TIME, 0.0)
-	_alive = m != null and m.alive
+	_alive = m != null and m.alive and not Game.combo_timer
 	_count = int(m.combo) if m != null else 0
-	_time = float(m.time_left) if m != null else 0.0
-	_time_full = float(m.timer_full()) if m != null else 0.0
 	_flawless = maxf(_flawless - delta / FLAWLESS_TIME, 0.0)
 	_miss = maxf(_miss - delta * 2.0, 0.0)     # held a little longer, so the ghost ring can be read
 	var full := stam >= stam_max - 0.001 and (not hand_shown or hand >= hand_max - 0.001)
@@ -221,9 +194,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _alive and Game.combo_timer:
-		_draw_timer()
-	elif _alive:
+	if _alive:
 		var grown := clampf((_count - 1) / (ALIVE_FULL - 1.0), 0.0, 1.0)
 		var lc := C_ALIVE
 		lc.a = lerpf(ALIVE_A.x, ALIVE_A.y, grown) * (ALIVE_TRACK if _ring.get("mode", "") == "armed" else 1.0)
@@ -251,7 +222,7 @@ func _draw() -> void:
 		var swell := sin(minf((1.0 - _held) * 1.6, 1.0) * PI)
 		var hc := C_HELD
 		hc.a = 0.95 * minf(_held * 2.5, 1.0)
-		draw_arc(centre, _lit_r() + 2.5 * swell, 0.0, TAU, 40, hc, 1.0 + 0.6 * swell, false)
+		draw_arc(centre, RING_TO + 2.5 * swell, 0.0, TAU, 40, hc, 1.0 + 0.6 * swell, false)
 	if _burst > 0.0:
 		var far := GRAND_R if _burst_grand else BURST_R
 		var k := 1.0 - _burst
@@ -353,10 +324,10 @@ func _draw_shatter() -> void:
 		var a1 := TAU * (i + 1) / 6.0 + 0.3 * sin((i + 1) % 6 * 2.7) - 0.2
 		var mid := Vector2.from_angle((a0 + a1) * 0.5)
 		var out := mid * (1.5 + 5.0 * (1.0 - (1.0 - t) * (1.0 - t))) * (0.8 + 0.35 * (i % 2))
-		var at := centre + mid * _over_r + out + Vector2.DOWN * OVER_FALL * t * t * (0.75 + 0.2 * (i % 3))
+		var at := centre + mid * RING_TO + out + Vector2.DOWN * OVER_FALL * t * t * (0.75 + 0.2 * (i % 3))
 		draw_set_transform(at, t * 2.2 * (1.0 if i % 2 == 0 else -1.0))
-		draw_arc(-mid * _over_r, _over_r, a0, a1, 8, Color(0.05, 0.03, 0.05, c.a * 0.6), 2.2, false)
-		draw_arc(-mid * _over_r, _over_r, a0, a1, 8, c, 1.2, false)
+		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, Color(0.05, 0.03, 0.05, c.a * 0.6), 2.2, false)
+		draw_arc(-mid * RING_TO, RING_TO, a0, a1, 8, c, 1.2, false)
 	draw_set_transform(Vector2.ZERO)
 
 
