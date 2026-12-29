@@ -37,8 +37,6 @@ const BINDS := {
 	"jump": [JOY_BUTTON_A],
 	"slide": [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK],
 	"sprint": [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_STICK],
-	"spell_next": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_RIGHT],
-	"spell_prev": [JOY_BUTTON_DPAD_LEFT],
 	"drink": [JOY_BUTTON_Y],
 	"interact": [JOY_BUTTON_X],
 	"inventory": [JOY_BUTTON_BACK],
@@ -203,7 +201,7 @@ func _on_window_input(event: InputEvent) -> void:
 
 
 ## In menus the D-pad selects (see _dpad), so its buttons mustn't also open the map or the
-## skill tree or switch spells (HUD reads those in _unhandled_input, after this).
+## skill tree (HUD reads those in _unhandled_input, after this).
 func _input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and event is InputEventJoypadButton \
 			and DPAD.has((event as InputEventJoypadButton).button_index):

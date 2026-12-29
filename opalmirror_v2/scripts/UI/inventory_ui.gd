@@ -101,7 +101,7 @@ func refresh() -> void:
 	if not visible:
 		return
 	if _spell_keys:     # read each time, so it follows rebinding
-		_spell_keys.text = "Cast: %s     Switch spell: %s / %s" % [Game.key_name("block"), Game.key_name("spell_prev"), Game.key_name("spell_next")]
+		_spell_keys.text = "%s: Arcane Bolt\nDash, jump or slide first: its scroll" % Game.key_name("block")
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
 			_equip[slot].set_item(Game.equipped.get(slot))

@@ -28,7 +28,7 @@ const LIST := [
 	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",
 		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
-		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
+		"how": "{block} while a swing lands. Then {attack} to go on", "says": "Move first to cast a scroll", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
 	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 dummies in one combo", "n": 3, "pic": "move",
 		"how": "Dash, jump or slide to the next dummy before the score on the right drains", "says": "Hit all 3 dummies", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "flawless", "name": "Flawless", "goal": "Land 3 Flawless hits", "n": 3, "pic": "flawless",

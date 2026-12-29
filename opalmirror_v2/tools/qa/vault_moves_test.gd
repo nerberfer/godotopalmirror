@@ -166,7 +166,7 @@ func _physics_process(delta: float) -> bool:
 				"blink_floor", "blink_open", "blink_wall":
 					if _t > 0.2 and _bolts == 0:
 						_p.camera.rotation.x = {"blink_floor": -0.4, "blink_open": 0.0, "blink_wall": 0.4}[_cur]
-						_p.spell_idx = (_game.stats.spells as Array).find("blink")
+						_p.melee.movement("dash")          # the Blink scroll is in the Dash socket
 						Input.action_press("block")
 						_bolts = 1
 						_from = pos
@@ -183,7 +183,6 @@ func _physics_process(delta: float) -> bool:
 					var want := 1 if _cur == "bolt_jump" else 2
 					if _t > 0.15 and _bolts < want and _p.velocity.y < 0.3 and not _p.is_on_floor():
 						_p.camera.rotation.x = -1.5
-						_p.spell_idx = (_game.stats.spells as Array).find("arcane")
 						Input.action_press("block")
 						_bolts += 1
 					else:

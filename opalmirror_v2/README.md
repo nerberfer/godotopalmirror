@@ -28,7 +28,6 @@ keys or mouse buttons including the wheel). Taking a key that's already used mov
 | Mouse | look |
 | Left click | swing your weapon (with a Ram emblem, while blocking: shield bash) |
 | Right click | off-hand: hold to block (Guardian's shield), click to fire the grapple (Grappler), click to cast (Arcanist) |
-| Mouse wheel | switch spell (Arcanist) |
 | Tab | inventory: drag to move, right-click to equip / take off, X or the bin to salvage (also opens over the skill tree) |
 | Q | raise your flask (weapon and off-hand go down); left click drinks a dose; Q again puts it away |
 | R | skill tree: spend the points you get from levelling up |
@@ -70,15 +69,16 @@ a passive and your starting kit. The movement set is the same for everyone.
 In the sandbox (F1) you can switch class; it restarts the sandbox with that class's kit.
 
 ## Staffs (Arcanist)
-Click **right mouse** to cast the selected scroll; **mouse wheel** switches scrolls. A staff is a **staff**
+Click **right mouse** to cast Arcane Bolt. **Dash, jump or slide** first and the cast is the scroll in that
+movement's socket instead; that is the only way to cast a scroll. A staff is a **staff**
 (required) + **scrolls** + **gem**:
 - **Staff** sets charges, recharge time, spell power and scroll slots. Slots come from the staff plus its
   rarity (Rare +1, Legendary +2, max 3): Ashwood (3 charges, balanced; 1/1/2/2/3 slots from Common to
   Legendary), Crystal (2 charges, +30% power; 1/1/1/1/2), Bone (4 charges, slower, weaker; 2/2/3/3/3),
   Storm Rod (3 charges, fast recharge, weaker; 1/1/2/2/3). Locked slots are dimmed in the inventory, and
   you can drag scrolls between slots.
-- **Arcane Bolt** is the staff's own spell (70% weapon damage, no extras). It's always on the wheel, after your
-  scrolls, so a staff works with no scrolls at all.
+- **Arcane Bolt** is the staff's own spell (70% weapon damage, no extras). It's what you cast without
+  moving first, or from an empty socket, so a staff works with no scrolls at all.
 - **Scrolls** are the spells (+10% damage per rarity step): Firebolt (bursting, burning bolt), Frost
   Shards (fan of 3, chills), Chain Spark (lightning that leaps to 3 more), Stone Spike (delayed eruption,
   area stagger), Blink (7 m teleport), Ward (barrier soaking 30% of max health for 5 s).
@@ -86,8 +86,7 @@ Click **right mouse** to cast the selected scroll; **mouse wheel** switches scro
   staggers, Amethyst lets spells crit, Opal refunds an extra charge on spell kills (on top of Siphon).
 
 Spells are a supplement, not a replacement: sustained spell damage is roughly a quarter of what your weapon
-does. Charges refill one at a time (thin bar under your health); the label beside it shows the selected
-spell. A scroll in a slot your staff hasn't opened does nothing until you find a better staff.
+does. Charges refill one at a time; the staff glows in the colour of the spell a cast would fire. A scroll in a slot your staff hasn't opened does nothing until you find a better staff.
 
 ## Every part pulls its weight
 Each off-hand has a core part that works alone (shield face, grapple hook, staff), and every other part

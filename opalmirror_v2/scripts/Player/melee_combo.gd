@@ -565,6 +565,7 @@ func spell_cast(kind: String) -> Dictionary:
 	var slot := primed_spell_slot()
 	if armed:
 		_spell_next = _armed_step
+		_armed_spell_slot = ""
 		# Spending a movement scroll leaves any earned counter available for the weapon.
 		if not _counter_pending:
 			armed = false
@@ -576,6 +577,8 @@ func spell_cast(kind: String) -> Dictionary:
 		_open_spell_string()
 	if not slot.is_empty():
 		_spell_socket = slot
+	elif _spell_time <= 0.0:
+		_spell_socket = ""                           # no movement behind this cast: Arcane Bolt, and so are its repeats
 	var from_slot = ItemDB.MOVEMENT_SCROLL_SLOTS.find_key(slot)
 	spell_move = String(from_slot) if from_slot != null else ""
 	_spell_ctx = _move_special(kind) if kind in ["blink", "ward"] else ""
@@ -595,20 +598,16 @@ func _clear_spell_window() -> void:
 
 
 func primed_spell_slot() -> String:
-	return _armed_spell_slot if armed and not _counter_pending and not _buffered else ""
+	return _armed_spell_slot if armed and not _buffered else ""
 
 
-## A movement picks its socket. During a spell window, keep that choice or use the wheel.
+## The movement whose scroll a cast fires: the one primed, or while the cast countdown runs, the one the last cast came
+## from. "" is Arcane Bolt, always, without a movement (Drayton, Dec 29 2026).
 func staff_spell_route() -> String:
 	var slot := primed_spell_slot()
 	if not slot.is_empty():
 		return slot
-	if _spell_time > 0.0:
-		return _spell_socket
-	var mode: String = ring_state().get("mode", "")
-	if mode in ["approach", "glow"]:
-		return _spell_socket if not _spell_socket.is_empty() else "arcane"
-	return ""
+	return _spell_socket if _spell_time > 0.0 else ""
 
 
 func spell_landed(string_id: int, damage: float) -> void:
@@ -1258,10 +1257,7 @@ func movement(kind: String) -> void:
 		return       # after a string's last step the move is just a move until the weapon is back at
 		             # rest (as for clicks): only a timed finisher flows on into more of the string
 	var ctx := _move_special(kind)
-	var spell_slot := ""
-	if Game.player_class == "arcanist" and Game.stats.staff:
-		if kind in ItemDB.MOVEMENT_SCROLL_SLOTS:
-			spell_slot = kind
+	var spell_slot := _spell_slot_of(kind)
 	var can_prime := ctx != "" or spell_slot != ""
 	if _spell_time > 0.0 and can_prime and not _buffered and not _spell_swing_queued:
 		_prime(ctx, _spell_next, spell_slot)
@@ -1306,6 +1302,11 @@ func movement(kind: String) -> void:
 		_specials.clear()
 
 
+## The scroll socket a movement picks ("" = none).
+func _spell_slot_of(kind: String) -> String:
+	return kind if Game.player_class == "arcanist" and Game.stats.staff and kind in ItemDB.MOVEMENT_SCROLL_SLOTS else ""
+
+
 ## Another movement ability while one is primed (Drayton, Dec 24 2026: "if you used another it would refill the circle,
 ## prime the associated movement attack over the original, and be chainable into more movements"), for as long as
 ## you like, but never the same one twice in a row. Silent: a knock here tapped on every move while just running about
@@ -1314,7 +1315,7 @@ func _refill(kind: String) -> void:
 	if _move_chain or _moved == kind:
 		return
 	var ctx := _move_special(kind)
-	var slot := kind if Game.player_class == "arcanist" and Game.stats.staff and kind in ItemDB.MOVEMENT_SCROLL_SLOTS else ""
+	var slot := _spell_slot_of(kind)
 	if ctx == "" and slot == "":
 		return
 	_moved = kind
@@ -1466,6 +1467,7 @@ func try_dodge(dodges: Array, window: float = DODGE_TIME) -> bool:
 		else:
 			_counter(ctx, false)                     # a dodge upgrades a plain opener to a counter
 		_moved = kind
+		_armed_spell_slot = _spell_slot_of(kind)     # a move that dodged still picks its scroll
 		_counter_kind = kind
 		_armed_sure = _last_move_ago <= window * LATE_DODGE
 		player.get_tree().call_group("HUD", "combo_counter", kind)   # "Dash dodge" by the reticle

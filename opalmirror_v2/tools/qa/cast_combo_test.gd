@@ -47,16 +47,16 @@ func _test(game, p) -> void:
 		_check(slot + " accepts Ward and Blink", items.slot_accepts(slot, ward) and items.slot_accepts(slot, blink))
 	game.equip_from_bag(2, "scroll2")
 	game.equip_from_bag(3, "scroll3")
-	_check("equipped Ward and Blink appear on the wheel and in their assigned movement routes",
+	_check("equipped Ward and Blink sit in their assigned movement routes",
 			p._staff_spell("jump").kind == "ward" and p._staff_spell("slide").kind == "blink"
 			and "blink" in game.stats.spells and "ward" in game.stats.spells)
-	p.spell_idx = game.stats.spells.find("blink")
-	_check("neutral cast can select equipped Blink", p._staff_spell("").kind == "blink")
+	_check("without a movement the staff casts Arcane Bolt, whatever is equipped", p._staff_spell("").kind == "arcane")
+	_check("no spell switching keys are left", not InputMap.has_action("spell_next") and not InputMap.has_action("spell_prev"))
 	game.unequip("scroll2")
 	game.unequip("scroll3")
 	game.equipped.scroll3 = frost
 	game.recalc()
-	_check("unequipping Ward and Blink removes them from the wheel",
+	_check("unequipping Ward and Blink removes them from the staff",
 			"ward" not in game.stats.spells and "blink" not in game.stats.spells)
 	var ui = load("res://scripts/UI/inventory_ui.gd").new()
 	root.add_child(ui)
@@ -134,9 +134,25 @@ func _test(game, p) -> void:
 	_check("vault can still use a grate once Blink is available", "grate" in vault._deck())
 
 	_on_weapon_beat(m)
-	_check("weapon cue defaults to Arcane Bolt before choosing a socket",
-			m.staff_spell_route() == "arcane")
+	_check("a cast on the weapon cue is Arcane Bolt", p._staff_spell(m.staff_spell_route()).kind == "arcane")
+	m._spell_socket = "dash"
+	_check("...even with a scroll cast earlier in the string", p._staff_spell(m.staff_spell_route()).kind == "arcane")
+	spells.cast(p, "arcane", 1.0)
+	_check("...and so is its repeat", p._staff_spell(m.staff_spell_route()).kind == "arcane")
 	m.cancel()
+	for on_beat in [true, false]:
+		if on_beat:
+			_on_weapon_beat(m)
+		m.movement("dash")
+		m._last_move = "dash"
+		m._last_move_ago = 0.05
+		var dodged: bool = m.try_dodge(["dash"])
+		_check("a dash that dodges still picks its scroll (on the beat: %s)" % on_beat,
+				dodged and m.counter_ready() and p._staff_spell(m.staff_spell_route()).kind == "firebolt")
+		spells.cast(p, "firebolt", 1.0)
+		_check("...casting it leaves the counter for the weapon and is no longer a fresh movement",
+				m.counter_ready() and m.primed_spell_slot().is_empty() and m.staff_spell_route() == "dash")
+		m.cancel()
 	var neutral: bool = spells.cast(p, "arcane", 1.0)
 	var open_ring: Dictionary = m.ring_state()
 	_check("successful neutral cast opens the spell countdown immediately, in spell colour",
@@ -225,7 +241,6 @@ func _physics_process(_delta: float) -> bool:
 		p.global_position += Vector3.UP * 100.0
 		p.melee.cancel()
 		p.melee.movement("dash")
-		p.spell_idx = game.stats.spells.find("blink")
 		p.spell_charges = 2
 		p._spell_reload = 0.0
 		Input.action_press("block")
