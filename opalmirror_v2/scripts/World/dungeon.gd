@@ -1395,6 +1395,8 @@ func sandbox_spawn(kind: String, traits: Array) -> void:
 	entities.add_child(e)
 	e.global_position = spot + Vector3.UP * 0.05
 	register_enemy(e, false)
+	if BOSS_SCENES.has(kind) and ruin != null and _in_pit(e.global_position, false):
+		_pit_boss = e                      # its gates shut for this one too (_watch_pit)
 	if kind == "dummy":
 		e.walk_speed = 1.5                 # a Sentry is rooted: let it be knocked about and slide back
 		e.knockback_resist = 0.0

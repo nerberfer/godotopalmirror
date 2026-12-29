@@ -11,6 +11,8 @@ var _t := 0
 var _f := 0
 var _fails := 0
 var _ran := 0
+var _wait := 0             # frames spent waiting for a second wave
+const RISE := 170            # frames the gates get to rise
 var _at := Vector3.ZERO      # the gate's sill
 var _in := Vector3.ZERO      # into the pit
 var _dg
@@ -83,6 +85,7 @@ func _physics_process(_d: float) -> bool:
 		return false
 	if _t == 90:
 		paused = false                                # (a dev run opens on the level-up screen)
+		_wait = 0
 		_dg = get_first_node_in_group("Dungeon")
 		_p = get_first_node_in_group("Player")
 		var hud = get_first_node_in_group("HUD")
@@ -99,13 +102,22 @@ func _physics_process(_d: float) -> bool:
 				_in = -Vector3(d.normal)
 		_check(_shut(), "the gates start shut")
 	var boss = _dg._boss_enemy
-	if _t in [91, 110, 130, 150]:                     # (again for Splitting copies)
+	if _t > 90 and _t < 320 and not _dg._pit_sealed:
+		_t = 320 - RISE if _t < 320 - RISE else _t
+	elif _t == 320 - RISE and _dg._pit_sealed and _wait < 900:        # (a second wave is still on its way up)
+		_t -= 1
+		_wait += 1
+	if _t == 92:                                      # enemies hidden under the floor wait for you to walk in: up they come
+		for r in _dg.find_children("*", "Node3D", true, false):
+			if "sprung" in r and r.kind == "buried":       # (RoomSurprise; naming it here breaks its compile)
+				r.spring()
+	if _t > 90 and _t < 320 and _f % 10 == 0:         # (again and again for Splitting copies and second waves)
 		for e in get_nodes_in_group("Enemy"):
 			if e != boss and not e.is_dead:
 				_kill(e)
 	match _t:
 		320:
-			_check(_open(), "they rise once the rest is dead")
+			_check(_open(), "they rise once the rest is dead (%d left, %d hidden)" % [_dg._others_alive(), _dg.hidden])
 			_put(-3.0)
 		322, 340, 360, 380, 400, 412, 425, 435:
 			_wake(boss)

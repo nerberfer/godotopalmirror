@@ -65,6 +65,17 @@ func _physics_process(_delta: float) -> bool:
 			if n.get("boss") == false and _in_pit(d, n.global_position):
 				others += 1
 		_check(others == 0, "nothing else in the pit")
+		b[0].health_component.damage(Attack.new(1.0e9, null, 0.0))
+		_phase = 10
+		_f = 230
+		return false
+	if _f == 420 and _phase == 10:                      # a boss put there with the plain F1 spawn
+		var d = get_first_node_in_group("Dungeon")
+		_check(d._pit_gates.all(func(g): return g._shape.disabled), "the boss dead: the gates rise")
+		d.sandbox_spawn("toad_boss", [])
+	if _f == 560 and _phase == 10:
+		var d = get_first_node_in_group("Dungeon")
+		_check(d._pit_gates.all(func(g): return not g._shape.disabled and g.up < 0.01), "they shut for a boss spawned in the pit from F1 too")
 		# again on the same floor: still one boss
 		d.sandbox_boss_pit("toad_boss")
 		_phase = 2
