@@ -184,32 +184,28 @@ static func carry(a: Array, b: Array, w: float) -> Array:
 	return out
 
 
-## Joints q with the fist moved by `by` (camera space, across and up) by turning the shoulder and elbow alone, as
-## little as it takes: the wrist and the forearm's roll stay as they are.
-static func reached(q: Array, by: Vector2) -> Array:
+## Joints q with the fist moved to `at` (camera space) by turning the shoulder and elbow alone, as little as it
+## takes: the wrist and the forearm's roll stay as they are. How far away the fist is counts least (`DEPTH_K`).
+const DEPTH_K := 0.35
+static func reached(q: Array, at: Vector3) -> Array:
 	var out := q.duplicate()
-	var g0 := pose(q).grip as Vector3
-	var to := Vector2(g0.x, g0.y) + by
-	for pass_i in 4:
+	for pass_i in 6:
 		var g := pose(out).grip as Vector3
-		var miss := to - Vector2(g.x, g.y)
+		var miss := (at - g) * Vector3(1, 1, DEPTH_K)
 		if miss.length() < 0.0005:
 			break
-		var jac: Array[Vector2] = []         # how the fist moves for a degree at each joint
+		var jac: Array[Vector3] = []         # how the fist moves for a degree at each joint
 		for j in [0, 1, 3]:
 			var t := out.duplicate()
 			t[j] = float(t[j]) + 1.0
-			var h := pose(t).grip as Vector3
-			jac.append(Vector2(h.x - g.x, h.y - g.y))
-		var xx := 0.000002
-		var yy := 0.000002
-		var xy := 0.0
+			jac.append(((pose(t).grip as Vector3) - g) * Vector3(1, 1, DEPTH_K))
+		# least squares, damped
+		var m := Basis(Vector3(0.000002, 0, 0), Vector3(0, 0.000002, 0), Vector3(0, 0, 0.000002))
 		for v in jac:
-			xx += v.x * v.x
-			yy += v.y * v.y
-			xy += v.x * v.y
-		var det := xx * yy - xy * xy
-		var l := Vector2(yy * miss.x - xy * miss.y, xx * miss.y - xy * miss.x) / det
+			m.x += v * v.x
+			m.y += v * v.y
+			m.z += v * v.z
+		var l := m.inverse() * miss
 		for i in 3:
 			var j: int = [0, 1, 3][i]
 			out[j] = clampf(float(out[j]) + jac[i].dot(l), LIMITS[j].x, LIMITS[j].y)

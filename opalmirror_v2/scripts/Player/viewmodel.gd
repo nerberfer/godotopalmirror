@@ -499,9 +499,10 @@ func _update_3d() -> void:
 	if rig:
 		var q: Array = _off.pose_q() if tw < 1.0 or fw > 0.0 else ArmRig.REST   # the arm for the pose under the swing
 		if fw > 0.0:
-			q = ArmRig.mix(q, _kept_in_view(ArmRig.at(_from_track, _from_u), _view_from), fw)
+			q = ArmRig.mix(q, _kept_in_view(ArmRig.at(_from_track, _from_u), _view_from, _view_from_next), fw)
 		if tw > 0.0:
-			var qt := _kept_in_view(ArmRig.at(_track, _track_u), _view_k)
+			var qt := _kept_in_view(ArmRig.at(_track, _track_u), _view_k, _view_next)
+			qt = _raised(qt, _rise_k)
 			q = ArmRig.carry(q, qt, tw) if _carry else ArmRig.mix(q, qt, tw)
 			if _rear_k > 0.0 and _rear_q.size() >= 7:
 				q = ArmRig.mix(q, _rear_q, _rear_k * tw)
@@ -849,17 +850,29 @@ func _track_at(u: float) -> Array:
 ## number the nearer of fist and head slows down, and it never gets past the second. In half screen heights from the
 ## middle. `k` (MeleeCombo; moved over, wrist let go): 0 through the strike itself, so its path and what it hits are the
 ## swing as authored. The next wind-up blends from the settled arm (`from`).
-const IN_VIEW := ["hatchet"]
+const IN_VIEW := ["hatchet", "sickle", "maul", "pick", "spear"]
 const VIEW_LOW := Vector2(0.74, 0.9)       # the fist
 const VIEW_SIDE := Vector2(1.0, 1.35)      # the nearer of fist and head
+const VIEW_RISE := Vector2(0.4, 0.68)      # a wind-up drawn back below the screen: the higher of fist and head
 const VIEW_LOOSE := 0.8            # how far the wrist and forearm come back to how they are at rest
 var _view_k := Vector2.ZERO
 var _view_from := Vector2.ZERO
+var _view_next := []        # the arm at the next strike's cock, and the same for the swing blended from
+var _view_from_next := []
+var _rise_k := 0.0          # how much a low wind-up is lifted into view
 
 
-func set_combo_view(k: Vector2, from: Vector2) -> void:
+func set_combo_view(k: Vector2, from: Vector2, next: Array = []) -> void:
+	if k == Vector2.ZERO and _view_k != Vector2.ZERO:
+		_view_from_next = _view_next
 	_view_k = k
+	if k != Vector2.ZERO:
+		_view_next = next
 	_view_from = from
+
+
+func set_combo_rise(k: float) -> void:
+	_rise_k = k
 
 
 func keeps_in_view() -> bool:
@@ -873,15 +886,17 @@ func combo_view() -> Vector2:
 ## The arm after a strike: the wrist lets go of the cut (the follow-throughs end with the forearm rolled right over,
 ## and the next cock turns it the other way: 150 deg in a quarter second, plain to see once the arm stays in sight),
 ## and shoulder and elbow alone bring the fist into view. A wrist that lifts the axe by itself looks broken (Drayton).
-func _kept_in_view(q: Array, k: Vector2) -> Array:
+func _kept_in_view(q: Array, k: Vector2, next: Array) -> Array:
 	if k == Vector2.ZERO or not keeps_in_view():
 		return q
 	q = q.duplicate()
 	for j in [4, 5, 6]:
-		q[j] = lerpf(float(q[j]), float(ArmRig.REST[j]), VIEW_LOOSE * k.y)
-	var pz := ArmRig.pose(q)
-	var fist := pz.grip as Vector3
-	var head := fist + (pz.hand as Basis) * _off.weapon_turn(q).inverse() * (_w3d.strike_local() - Vector3(0, _off._hand_y, 0))
+		var to := float(ArmRig.REST[j])
+		if next.size() > j:          # never further than the next cock, or it would turn back again (the middle of the three)
+			to = clampf(to, minf(float(q[j]), float(next[j])), maxf(float(q[j]), float(next[j])))
+		q[j] = lerpf(float(q[j]), to, VIEW_LOOSE * k.y)
+	var fist := ArmRig.pose(q).grip as Vector3
+	var head := _head_at(q)
 	var tf := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
 	var a := Vector2(fist.x, fist.y) / (maxf(-fist.z, 0.05) * tf)
 	var b := head.x / (maxf(-head.z, 0.05) * tf)
@@ -890,7 +905,28 @@ func _kept_in_view(q: Array, k: Vector2) -> Array:
 		by.x = -_over(minf(a.x, b), VIEW_SIDE)
 	elif a.x < 0.0 and b < 0.0:
 		by.x = _over(-maxf(a.x, b), VIEW_SIDE)
-	return ArmRig.reached(q, by * k.x * tf * maxf(-fist.z, 0.05)) if by != Vector2.ZERO else q
+	by *= k.x * tf * maxf(-fist.z, 0.05)
+	return ArmRig.reached(q, fist + Vector3(by.x, by.y, 0)) if by != Vector2.ZERO else q
+
+
+## A strike drawn back low (the pick's pry, the spear's jab) sinks fist and head below the screen: the shoulder and
+## elbow hold it up at the edge until it comes through.
+func _raised(q: Array, k: float) -> Array:
+	if k <= 0.0 or not keeps_in_view():
+		return q
+	var fist := ArmRig.pose(q).grip as Vector3
+	var head := _head_at(q)
+	var tf := tan(deg_to_rad(_w3d.cam.fov) * 0.5)
+	var za := maxf(-fist.z, 0.05) * tf
+	var zb := maxf(-head.z, 0.05) * tf
+	var up := _over(minf(-fist.y / za, -head.y / zb), VIEW_RISE) * k * (za if fist.y / za > head.y / zb else zb)
+	return ArmRig.reached(q, fist + Vector3(0, up, 0)) if up > 0.0 else q
+
+
+## Where the weapon's head is with these joints (camera space).
+func _head_at(q: Array) -> Vector3:
+	var pz := ArmRig.pose(q)
+	return (pz.grip as Vector3) + (pz.hand as Basis) * _off.weapon_turn(q).inverse() * (_w3d.strike_local() - Vector3(0, _off._hand_y, 0))
 
 
 ## How far v is over a soft limit (it slows from `soft.x` and never passes `soft.y`).

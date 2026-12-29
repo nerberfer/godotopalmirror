@@ -2231,6 +2231,7 @@ var _rear_from := 0.0            # how far reared back the strike was let go fro
 var _from_track: Array = []      # the authored swing the step was chained out of (it starts from there)
 var _from_tu := 0.0
 var _from_tw := 0.0
+const VIEW_LET_GO := 0.75        # share of the strike by which a lifted wind-up is back on its own path
 const VIEW_JOIN := 0.65           # share of the way to the cock
 var _view_from := Vector2.ZERO   # how much the last swing was being kept in view when this one started
 
@@ -2317,14 +2318,27 @@ func _apply_pose(tremble: float) -> void:
 	viewmodel.set_combo_carry(phase == "wind" and _direct)
 	# the arm keeps in sight from the end of one strike until the next one's cock (Viewmodel.IN_VIEW)
 	var view := Vector2.ZERO
+	var rise := 1.0 if phase in ["wind", "charge"] else 0.0       # and a low wind-up is held up in sight, let go as it strikes
 	match phase:
+		"active":
+			rise = 1.0 - smoothstep(0.1, VIEW_LET_GO, _t / maxf(float(_step.active), 0.001))
 		"follow":
 			var ft := _t / maxf(float(_step.follow), 0.001)
 			view = Vector2(minf(ft / 0.35, 1.0), smoothstep(0.0, 1.0, ft))
 		"hold", "ret":
 			view = Vector2.ONE
-	viewmodel.set_combo_view(view, _view_from)
+	viewmodel.set_combo_rise(rise)
+	viewmodel.set_combo_view(view, _view_from, _next_cock() if view != Vector2.ZERO else [])
 	viewmodel.set_combo_track(track, u, w, _from_track, _from_tu, fw)
+
+
+## The arm at the cock of the strike the chain goes on to (joints), or [] when that one isn't authored with joints.
+func _next_cock() -> Array:
+	var sh: Dictionary = SHAPES[_chain()[(step_i + 1) % _chain().size()].shape]
+	var ks: Array = sh.get("track3d", [])
+	if ks.is_empty() or not ArmRig.has_joints(ks):
+		return []
+	return ArmRig.at(ks, float((sh.get("track", {}) as Dictionary).get("cock", TRACK_COCK)))
 
 
 func _trk(key: String, def: float) -> float:
