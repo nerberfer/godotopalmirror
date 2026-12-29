@@ -1531,6 +1531,10 @@ func on_death() -> void:
 	collision_mask = 1
 	state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 	Game.kills += 1
+	Game.tally("kills")
+	if Game.equipped.get("head") != null:
+		Game.practise("head:" + Game.equipped.head.type)
+	status.practise()
 	if status.poisoned() and Game.has_prop("blight"):
 		_blight()
 	status.on_death()

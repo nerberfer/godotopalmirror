@@ -26,6 +26,7 @@ const BOSS_SCENES := {
 	"hydra_boss": preload("res://scenes/enemies/hydra_boss.tscn"),
 	"wisp_boss": preload("res://scenes/enemies/wisp_boss.tscn"),
 }
+const Package := preload("res://scripts/World/package.gd")
 const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const FightWarm := preload("res://scripts/World/fight_warm.gd")
@@ -70,6 +71,7 @@ var deck_level: Dictionary = {}    # cell -> deck top (walkways over open floor;
 const DECK_RANGED_CHANCE := 0.7
 var _rebake_pending := false
 var _enemies_alive := 0
+var _enemies_dead := 0
 var _portal = null
 var _leaving := false
 # ---- full clear: kill everything (Splitting minions too) for a chest at the mirror,
@@ -1421,6 +1423,8 @@ func sandbox_loot(count: int = 6) -> void:
 
 func _on_enemy_killed(e: Enemy) -> void:
 	_enemies_alive -= 1
+	_enemies_dead += 1
+	Game.floor_share = float(_enemies_dead) / (_enemies_dead + _enemies_alive)      # (what a run that ends here is paid)
 	if Game.sandbox:
 		return
 	Game.enemy_killed(kind_of(e))
@@ -2853,6 +2857,7 @@ func _ruin_floor_content() -> void:
 	_taken.clear()
 	_taken.append(player.global_position + Vector3.DOWN * 1.1)
 	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
+	_ruin_package()
 	_ruin_workbench()
 	_ruin_enemies()
 	_ruin_loot()
@@ -3390,6 +3395,31 @@ func _ruin_merchant() -> void:
 			entities.add_child(m)
 			m.global_position = at
 			return
+
+
+## What was ordered from the merchant on the floor before: a few steps ahead of where you arrive.
+func _ruin_package() -> void:
+	if Game.order.is_empty():
+		return
+	var feet := player.global_position + Vector3.DOWN * 1.1
+	var ahead := -(player.get_node("Head") as Node3D).global_basis.z          # (the way you look as you arrive)
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	var at := Vector3.INF
+	for far: float in [4.2, 3.6, 5.0, 3.0]:
+		at = _clear_spot(feet + ahead * far, 0.8, feet.y + 1.5, 0.6)
+		if at != Vector3.INF and at.distance_to(feet) > 1.6:
+			break
+	if at == Vector3.INF:
+		at = _room_spot(ruin.start, 0.6)
+	if at == Vector3.INF:
+		at = feet + ahead * 1.8
+	var b := Package.new()
+	b.item = Game.order
+	Game.order = {}
+	entities.add_child(b)
+	b.global_position = at
+	b.rotation.y = atan2(feet.x - at.x, feet.z - at.z)
+	_taken.append(at)
 
 
 ## The workbench: from floor 3 (Drayton, Dec 23 2026), its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a

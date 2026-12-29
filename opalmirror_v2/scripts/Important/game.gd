@@ -233,6 +233,7 @@ func open_slot(i: int) -> void:
 	best_level = int(progress.get("best_level", 1))
 	if ItemDB.CLASSES.has(progress.get("class", "")):
 		player_class = progress["class"]
+	Unlocks.bring_up(progress)
 	_keep_class()
 	if tree_open() and not progress.has("tree_seen"):
 		progress["tree_seen"] = open_sections()
@@ -299,17 +300,10 @@ func boss_beaten(boss: String) -> void:
 	bosses.append(boss)
 	boss_met(boss)
 	if slot > 0 and not dev_run and not sandbox:
-		var had := open_classes()
+		var had := Unlocks.ready_gates(progress)
 		SaveSlots.add_boss(progress, player_class, boss)
-		if boss in LevelTheme.BOSSES.sandstone:
-			_open_tree()
 		_save_progress()
-		for cls: String in open_classes():
-			if cls not in had:
-				classes_run.append(cls)
-				progress.get_or_add("classes_new", []).append(cls)
-				_save_progress()
-				get_tree().call_group("HUD", "show_pickup", "%s unlocked" % ItemDB.CLASSES[cls].name, Color(1.0, 0.8, 0.4))
+		_say_ready(had)
 
 
 ## Match the actual canvas scale, including editor embedding. Switching to two-pixel
@@ -419,8 +413,10 @@ func new_run() -> void:
 	bosses = []
 	floors_cleared = []
 	opal_run = 0
-	classes_run = []
-	tree_run = false
+	order = {}
+	finds = []
+	floor_share = 0.0
+	missions_were = {}
 	trophies = 0
 	potions = 1
 	bag = []
@@ -730,9 +726,20 @@ func take_skill(id: String) -> String:
 		fresh_skills[n] = path[-1]
 		if tree.nodes[n].perk != "":
 			perks[tree.nodes[n].perk] = true
+			if tree.nodes[n].kind == "key" and _counts():
+				_learned_key(tree.nodes[n].perk)
 	skill_points -= path.size()
 	_tree_changed()
 	return ""
+
+
+## Wildcards ask for a number of different keystones, over all runs.
+func _learned_key(id: String) -> void:
+	var seen: Array = progress.get_or_add("tally", {}).get_or_add("keys", [])
+	if id not in seen:
+		var had := Unlocks.ready_gates(progress)
+		seen.append(id)
+		_say_ready(had)
 
 
 func _tree_changed() -> void:
@@ -1082,10 +1089,29 @@ func roll_shop() -> Array:
 		# a floor ahead with more luck than chests, so stock is worth buying late (KAN-22)
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
+	if not last_floor():
+		offers.append({"type": "order", "price": order_price(), "label": "Order"})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
 	var fee := 20 + 6 * floor_num
 	offers.append({"type": "reforge", "price": fee, "step": fee / 2, "label": "Reforge (replace one bonus)"})
 	return offers
+
+## An order costs what the part would hang for at about the quality it comes in.
+func order_price() -> int:
+	return 30 + 10 * floor_num
+
+
+## Ask the merchant for something mastered (Drayton, Dec 29 2026: "after ordering, the first room on the next floor could have a package
+## from the merchant with your item"): Uncommon at least, one order at a time. Returns "" or why not.
+func order_item(id: String, price: int) -> String:
+	if not order.is_empty():
+		return "One order at a time"
+	if not spend(price):
+		return "Not enough coins"
+	order = ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), maxi(ItemDB.roll_rarity(floor_num + 1, 1.3), 1), floor_num + 1)
+	Sfx.play("merchant_buy")
+	return ""
+
 
 ## Returns "" on success or a reason it failed.
 func buy(offer: Dictionary) -> String:
@@ -1176,7 +1202,71 @@ func start_run_as(cls: String) -> void:
 
 var opal_run := 0                 # opal this run has earned
 
-var classes_run: Array = []       # classes this run has opened
+var floor_share := 0.0            # how much of this floor's enemies are dead (Dungeon), 0 once it has paid
+var finds: Array = []             # what this run is sure to find on floor 1, in its first chests: "kind:type" (take_find)
+var order := {}                   # what the merchant sends ahead to the next floor, an item (order_item)
+var missions_were := {}           # gate -> its missions as they stood when the run began (missions_moved)
+
+
+## Missions and mastery count in real runs only.
+func _counts() -> bool:
+	return run_live and slot > 0 and not sandbox and not dev_run and not all_open()
+
+
+## One more of what a mission counts (Unlocks.GATES); `best`: `n` is a best to beat, not to add.
+func tally(what: String, n: int = 1, best: bool = false) -> void:
+	if not _counts():
+		return
+	var t: Dictionary = progress.get_or_add("tally", {})
+	var old := int(t.get(what, 0))
+	var now := maxi(old, n) if best else old + n
+	if now == old:
+		return
+	var had := Unlocks.ready_gates(progress)
+	t[what] = now
+	_say_ready(had)
+
+
+func _say_ready(had: Array) -> void:
+	if all_open():
+		return
+	for g: String in Unlocks.ready_gates(progress):
+		if g not in had:
+			get_tree().call_group("HUD", "show_pickup", "%s: now at the opal pool" % Unlocks.gate_name(g), Color(0.62, 0.9, 1.0))
+
+
+## An enemy took a status, or died to your weapon's head: a step to mastering it.
+func practise(id: String) -> void:
+	if not _counts() or Unlocks.mastered(progress, id):
+		return
+	var m: Dictionary = progress.get_or_add("mastery", {})
+	m[id] = int(m.get(id, 0)) + 1
+	if Unlocks.mastered(progress, id):
+		var what: String = SkillTree.REGION_NAMES[id] if not id.contains(":") else ItemDB.HEADS[id.get_slice(":", 1)].name
+		get_tree().call_group("HUD", "show_pickup", "%s mastered: the merchant takes orders" % what, Color(1.0, 0.8, 0.4))
+
+
+## What the merchant can be asked for, "kind:type": the gems of mastered statuses, and mastered weapon heads.
+func orders() -> Array:
+	var out: Array = ItemDB.HEADS.keys().map(func(h): return "head:" + h) + ItemDB.GEM_THEMES.keys().map(func(g): return "gem:" + g)
+	return out if all_open() else out.filter(func(id):
+		var type: String = id.get_slice(":", 1)
+		return Unlocks.mastered(progress, ItemDB.GEM_THEMES[type][0] if id.begins_with("gem:") else id))
+
+
+## The gates that can be seen and aren't yours, those this run moved first: [{"gate", "ready", "moved", "missions"}].
+func missions_moved() -> Array:
+	var out: Array = []
+	if slot <= 0 or all_open():
+		return out
+	for g: String in Unlocks.GATES:
+		if Unlocks.has(progress, g) or not Unlocks.shown(progress, g):
+			continue
+		var now := Unlocks.missions(progress, g)
+		out.append({"gate": g, "ready": Unlocks.ready(progress, g), "moved": missions_were.has(g) and str(missions_were[g]) != str(now), "missions": now})
+	out.sort_custom(func(a, b): return int(a.ready) * 2 + int(a.moved) > int(b.ready) * 2 + int(b.moved))
+	return out
+
 
 ## The classes this save can play (Unlocks.class_open). The free sandbox has them all.
 func open_classes() -> Array:
@@ -1210,21 +1300,10 @@ func part_open(kind: String, type: String) -> bool:
 	return all_open() or Unlocks.part_open(progress, kind, type)
 
 
-## The skill tree is closed on a save's first run and opens for good when that ends, however it went, or with its first floor 2
-## boss (Drayton, Dec 29 2026: "that could be a good hook"). Until then levels only bank their points.
+## The skill tree is closed on a save's first run; it is the first thing the opal pool sells (Drayton, Dec 29 2026: "after the first run,
+## you have to spend 2 opal on unlocking the skill tree before any thing else"). Until then levels only bank their points.
 func tree_open() -> bool:
 	return all_open() or Unlocks.tree_open(progress)
-
-
-var tree_run := false             # this run opened it
-
-func _open_tree() -> void:
-	if slot <= 0 or tree_open():
-		return
-	progress["tree"] = true
-	progress["tree_new"] = true                        # (shown once, the next time you can look: HUD)
-	tree_run = true
-	get_tree().call_group("HUD", "show_pickup", "Skill tree unlocked", Color(1.0, 0.8, 0.4))
 
 
 ## What opened since you were last told: classes, and "tree". Told once.
@@ -1275,6 +1354,7 @@ func earn_opal() -> int:
 		return 0
 	var n := Unlocks.pay(progress, floor_num, island)
 	opal_run += n
+	floor_share = 0.0
 	_save_progress()
 	return n
 
@@ -1283,17 +1363,45 @@ func buy_unlock(id: String) -> bool:
 	if all_open() or not Unlocks.buy(progress, id):
 		return false
 	progress.erase("pool_due")
+	if id == "skills":
+		progress["tree_new"] = true                      # (told once: take_news)
+	elif ItemDB.CLASSES.has(id):
+		progress.get_or_add("classes_new", []).append(id)
 	if hub:
 		new_tree(tree.run_seed, tree.sockets)                # (the one you can look at here)
 	_save_progress()
 	return true
 
 
-## The run that has begun has rolled the keystones bought since the last one.
-func _rolled_new_keys() -> void:
-	if not all_open() and progress.has("new_keys"):
-		progress.erase("new_keys")
-		_save_progress()
+## A run has begun: its tree has rolled the keystones bought since the last one, and its first chests will hold the parts and gems
+## (those this class can use; the others wait for a run that can).
+func _begun() -> void:
+	if all_open():
+		return
+	for g: String in Unlocks.GATES:
+		missions_were[g] = Unlocks.missions(progress, g)
+	progress.erase("new_keys")
+	var later: Array = []
+	for id: String in progress.get("fresh", []):
+		var find := id
+		if not id.contains(":"):
+			for gem: String in ItemDB.GEM_THEMES:
+				if ItemDB.GEM_THEMES[gem][0] == id:
+					find = "gem:" + gem
+		if ItemDB.drop_kinds().has(find.get_slice(":", 0)):
+			finds.append(find)
+		else:
+			later.append(id)
+	progress["fresh"] = later
+	_save_progress()
+
+
+## Something just unlocked, for a chest's offer ({} when there is nothing left to show).
+func take_find(luck: float) -> Dictionary:
+	if finds.is_empty():
+		return {}
+	var id: String = finds.pop_front()
+	return ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), ItemDB.roll_rarity(floor_num, luck), floor_num)
 
 
 # ---------------- the hub ----------------
@@ -1364,7 +1472,7 @@ func start_run() -> void:
 	if dev_floor > 1:                                # floor 1 starts as a normal run, with the dev menu
 		_dev_setup(dev_floor)
 	dev_floor = 1
-	_rolled_new_keys()
+	_begun()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
@@ -1544,6 +1652,7 @@ func next_floor() -> void:
 		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
+	floor_share = 0.0
 	_keep_combo()
 	floor_hurt = false
 	if not sandbox and floor_num == LevelTheme.LAST_FLOOR:
@@ -1580,7 +1689,8 @@ func restart_run() -> void:
 		go_hub()
 		return
 	new_run()
-	_rolled_new_keys()
+	if not sandbox:
+		_begun()
 	run_live = not sandbox
 	if sandbox:
 		potions = max_potions()
@@ -1635,7 +1745,9 @@ func _log_run(how: String) -> void:
 			learned.append({"name": n.name, "desc": n.desc, "kind": n.kind, "color": (tree.COLORS[n.region] as Color).to_html(false)})
 	if slot > 0:
 		if not dev_run:
-			_open_tree()
+			if not all_open():
+				opal_run += Unlocks.pay_part(progress, floor_num, floor_share)
+				floor_share = 0.0
 			if not all_open() and int(progress.get("runs", 0)) == 0:
 				opal_run += Unlocks.first_run(progress)
 			SaveSlots.add_run(progress, player_class, how == "won")
@@ -1654,6 +1766,7 @@ func _log_run(how: String) -> void:
 ## The current string's numbers, as each hit lands and as it counts (MeleeCombo).
 func note_string(damage: float, links: int) -> void:
 	best_string = maxf(best_string, damage)
+	tally("combo", links, true)
 	if links > best_links:
 		best_links = links
 		best_links_damage = damage

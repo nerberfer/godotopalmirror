@@ -121,6 +121,16 @@ func count() -> int:
 	return int(burning()) + int(poisoned()) + int(chilled()) + int(charged()) + int(siphoned()) + int(exposed())
 
 
+## Each status it takes counts once toward mastering it (Game.practise).
+var _counted := {}
+
+func practise() -> void:
+	for st: Array in [["burn", burning()], ["poison", poisoned()], ["chill", chilled() or frozen()], ["charge", charged()], ["crit", exposed()], ["blood", siphoned()]]:
+		if st[1] and not _counted.has(st[0]):
+			_counted[st[0]] = true
+			Game.practise(st[0])
+
+
 ## Siphon: damage a second for `time` s (the stronger kept, the time refreshed).
 func add_siphon(dps: float, time: float = SIPHON_TIME) -> void:
 	if e.is_dead or dps <= 0.0:
@@ -376,6 +386,7 @@ func _thaw() -> void:
 
 ## Called every physics frame (also while frozen).
 func tick(delta: float) -> void:
+	practise()
 	for k in _said.keys():
 		_said[k] = maxf(float(_said[k]) - delta, 0.0)
 	freeze_cd = maxf(freeze_cd - delta, 0.0)

@@ -205,8 +205,11 @@ func roll_options() -> void:
 	var kinds := {}
 	for i in n:
 		var item: Dictionary
+		var find: Dictionary = Game.take_find(luck) if tier == "" and (i > 0 or Game.boots_given) and not Game.sandbox else {}
 		# the first chest of every run guarantees boots (movement abilities live on them)
-		if i == 0 and tier == "" and not Game.boots_given and not Game.sandbox:
+		if not find.is_empty():
+			item = find                              # bought at the opal pool since the last run
+		elif i == 0 and tier == "" and not Game.boots_given and not Game.sandbox:
 			Game.boots_given = true
 			item = ItemDB.roll_part(f, luck, "boots")
 		else:
@@ -259,6 +262,7 @@ func take(i: int, equip: bool = false) -> void:
 	if o.type == "draught" and draught_use() == "":
 		return
 	opened = true
+	Game.tally("chests")
 	var col := color()
 	match o.type:
 		"item":

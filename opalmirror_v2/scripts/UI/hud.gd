@@ -207,17 +207,14 @@ func _ready() -> void:
 		_class_screen.visibility_changed.connect(func():
 			if not _class_screen.visible and _menu_open:
 				_close_pause())
-		_opal_screen = OpalScreen.new()
-		add_child(_opal_screen)
-		_opal_screen.visibility_changed.connect(func():
-			if not _opal_screen.visible and _menu_open:
-				_close_pause()
-				if not Game.tree_growth().is_empty():
-					_show_growth.call_deferred())
 		_practice_ask = PracticeAsk.new()
 		add_child(_practice_ask)
 		_practice_ask.closed.connect(_close_pause)
 		_practice_ask.anyway.connect(_class_screen.open)
+	if Game.hub or not Game.sandbox and not Game.dev_run:      # the hub's pool, and the end of a run's
+		_opal_screen = OpalScreen.new()
+		add_child(_opal_screen)
+		_opal_screen.visibility_changed.connect(_left_pool)
 	if not Game.practice.is_empty():
 		_practice_screen = PracticeScreen.new()
 		_lesson_screen = LessonScreen.new()
@@ -241,6 +238,24 @@ func _ready() -> void:
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)
 	welcome()
+
+
+## The pool closed: back to the end of the run it was opened from, or to the hub, where what you bought is told and grows in.
+func _left_pool() -> void:
+	if _opal_screen.visible or not _menu_open:
+		return
+	if _death_panel.visible:
+		_death_panel.refresh()
+		_death_panel.list.start()
+		return
+	_close_pause()
+	if Game.pool_due():
+		return
+	var news := Game.take_news()
+	if not news.is_empty():
+		_say_news.call_deferred(news)
+	elif not Game.tree_growth().is_empty():
+		_show_growth.call_deferred()
 
 
 ## What there is to say as you arrive: what opened, levels gained, new sections of the tree. (The title screen calls it once you are in
@@ -283,7 +298,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _skill_panel.visible:
 			_leave_skills()
 		elif not Game.tree_open():
-			show_pickup("The skill tree opens after your first run")
+			show_pickup("The skill tree opens after your first run" if Game.progress.get("runs", 0) == 0 else "The opal pool sells the skill tree")
 		elif not _menu_open or _chest_screen.is_up():
 			show_skills()
 		get_viewport().set_input_as_handled()
@@ -315,6 +330,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif not _menu_open:
 			_open_pause()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("restart") and _death_panel.visible and Game.pool_due() and _death_panel.pool:
+		_opal_screen.open()
 	elif event.is_action_pressed("restart") and _death_panel.visible:
 		Game.restart_run()
 
@@ -1256,6 +1273,8 @@ func _build_menus() -> void:
 	add_child(_death_panel)
 	_death_panel.list.add("Return to the Hub", Game.go_hub)
 	_death_panel.again = _death_panel.list.add("Try Again  (%s)" % Game.key_name("restart"), Game.restart_run)
+	if not Game.hub and not Game.sandbox and not Game.all_open():
+		_death_panel.pool = _death_panel.list.add("Opal Pool", func(): _opal_screen.open())
 	_death_panel.see_run = _death_panel.list.add("See This Run", func(): _run_log.open())
 	if not Game.practice.is_empty():
 		_death_panel.list.add("Choose Another Fight", show_practice)

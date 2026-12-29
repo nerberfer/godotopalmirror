@@ -75,14 +75,14 @@ func _show() -> void:
 	on_btn.text = "Continue"
 	if showing == "pool":
 		_title.text = "The Opal Pool"
-		_says.text = "You have %d opal. Spend it here on unlocks that last for every run after this.\n\nUnlock something before your next run." % int(Game.progress.get("opal", 0))
+		_says.text = "You have %d opal. Spend it here on unlocks that last for every run after this.\n\nThe skill tree comes first." % int(Game.progress.get("opal", 0))
 		on_btn.text = "To the Pool"
 	elif tree:
 		_title.text = "Skill Tree Unlocked"
 		if Game.hub:
 			_says.text = "Your %s skills are open. In your next run, every level gives points to spend on them at the mirror between floors." % mine
 			if _left.is_empty():
-				_says.text += "\n\nThe opal pool sells more of the tree."
+				_says.text += "\n\nThe opal pool now sells more of the tree, and more goes on sale there as you play."
 		elif Game.level_screen:
 			_says.text = "Your %s skills are open. Every level gives points to spend on them here, at the mirror between floors." % mine
 		else:

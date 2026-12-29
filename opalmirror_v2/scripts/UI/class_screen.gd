@@ -66,8 +66,6 @@ func _card(root: Control, id: String, k: int) -> void:
 	b.add_child(name_)
 	b.set_meta("head", [sign_, name_])
 	var lock := MenuArt.label("", Game.FONT_BODY, MenuArt.C_TEXT)
-	if Unlocks.CLASS_AFTER.has(id):
-		lock.text = "Locked\n" + Unlocks.class_how(id)
 	lock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lock.position = Vector2(8, 42)
 	lock.size.x = CARD.x - 16
@@ -115,11 +113,21 @@ func open() -> void:
 		var b: Button = cards[id]
 		b.disabled = id not in ours
 		(b.get_meta("lock") as Control).visible = b.disabled
+		if b.disabled:
+			(b.get_meta("lock") as Label).text = _how(id)
 		(b.get_meta("kit") as Control).visible = not b.disabled
 		for c: Control in b.get_meta("head"):
 			c.modulate = Color(0.4, 0.4, 0.45) if b.disabled else Color.WHITE
 		_dress(id, false)
 	Game.pad.select_control.call_deferred(cards[Game.player_class])
+
+
+## What a locked one still takes.
+func _how(id: String) -> String:
+	if Unlocks.ready(Game.progress, id):
+		return "At the opal pool: %d opal" % Unlocks.GATES[id].price
+	var left := Unlocks.missions(Game.progress, id).filter(func(m): return m.have < m.want)
+	return "\n".join(["Locked"] + left.map(func(m): return m.text + ("" if m.want == 1 else "  %d/%d" % [m.have, m.want])))
 
 
 func close() -> void:

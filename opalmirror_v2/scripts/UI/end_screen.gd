@@ -8,6 +8,9 @@ const MenuList := preload("res://scripts/UI/menu_list.gd")
 const PathSymbol := preload("res://scripts/UI/path_symbol.gd")
 const RunLog := preload("res://scripts/Important/run_log.gd")
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
+const Unlocks := preload("res://scripts/Important/unlocks.gd")
+const OPAL := Color(0.62, 0.9, 1.0)
+const GOALS := 3
 const DIED := {"saturation": 0.0, "tint": Color(0.95, 0.25, 0.21), "left": 0.9, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
 const WON := {"saturation": 0.25, "tint": Color(1.0, 0.78, 0.45), "left": 0.88, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
 const FADE := 0.7                 # s the world takes to turn; the words follow
@@ -16,6 +19,7 @@ const DRAW_TIME := 2.4            # s the symbol takes to draw itself
 var list: MenuList
 var see_run: Button
 var again: Button
+var pool: Button
 var values := {}                  # what the numbers read, by name ("Level", "Kills"...)
 var _back: ColorRect
 var _front: Control
@@ -27,6 +31,7 @@ var _best: Label
 var _symbol: PathSymbol
 var _caption: Label
 var _tw: Tween
+var _goals: VBoxContainer         # what is next at the opal pool, and how far this run has brought it
 
 
 func _ready() -> void:
@@ -55,13 +60,13 @@ func _ready() -> void:
 	_combo = HBoxContainer.new()
 	_combo.add_theme_constant_override("separation", 8)
 	_combo.mouse_filter = MOUSE_FILTER_IGNORE
-	_combo.position = Vector2(38, 140)
+	_combo.position = Vector2(38, 130)
 	_front.add_child(_combo)
 	_best = MenuArt.label("", 8, MenuArt.C_DIM)
-	_best.position = Vector2(38, 160)
+	_best.position = Vector2(38, 146)
 	_front.add_child(_best)
 	list = MenuList.new()
-	list.position = Vector2(30, 176)
+	list.position = Vector2(30, 164)
 	_front.add_child(list)
 
 	_symbol = PathSymbol.new()
@@ -84,6 +89,18 @@ func _ready() -> void:
 	_caption.offset_right = -26.0
 	_caption.offset_top = 84.0
 	_front.add_child(_caption)
+	_goals = VBoxContainer.new()
+	_goals.add_theme_constant_override("separation", -2)
+	_goals.mouse_filter = MOUSE_FILTER_IGNORE
+	_goals.anchor_left = 1.0
+	_goals.anchor_right = 1.0
+	_goals.anchor_top = 1.0
+	_goals.anchor_bottom = 1.0
+	_goals.offset_left = -270.0
+	_goals.offset_right = -26.0
+	_goals.offset_bottom = -4.0
+	_goals.grow_vertical = GROW_DIRECTION_BEGIN
+	_front.add_child(_goals)
 
 
 func open(won: bool, killer: String = "") -> void:
@@ -104,7 +121,7 @@ func open(won: bool, killer: String = "") -> void:
 	_sub.position = Vector2(38, 74)
 	_fill_stats()
 	_best.text = "Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level] if Game.best_floor > 0 and not won else ""
-	list.show_row(list.rows.find_custom(func(r): return r.button == again), not Game.pool_due())      # (the hub's pool comes first)
+	refresh()
 	see_run.visible = not Game.sandbox
 	list.show_row(list.rows.find_custom(func(r): return r.button == see_run), not Game.sandbox)
 	var n := Game.skills.size()
@@ -118,6 +135,35 @@ func open(won: bool, killer: String = "") -> void:
 	_animate(n > 0)
 
 
+## Again after the opal pool was open over it: what is left to spend, and whether you can go on.
+func refresh() -> void:
+	list.show_row(list.rows.find_custom(func(r): return r.button == again), not Game.pool_due())      # (the pool comes first)
+	if pool:
+		var left := int(Game.progress.get("opal", 0))
+		list.rows[list.rows.find_custom(func(r): return r.button == pool)].label.text = "Opal Pool  (%d)" % left
+	for c in _goals.get_children():
+		_goals.remove_child(c)
+		c.queue_free()
+	if Game.sandbox or Game.dev_run:
+		return
+	for g: Dictionary in Game.missions_moved().slice(0, GOALS):
+		var text: String = Unlocks.gate_name(g.gate) + ": "
+		if g.ready:
+			text += "%d opal at the pool" % Unlocks.GATES[g.gate].price
+		else:
+			var was: Array = Game.missions_were.get(g.gate, [])
+			var next := -1
+			for i in g.missions.size():                 # the one this run moved, else the first still to do
+				var m: Dictionary = g.missions[i]
+				if next < 0 and m.have < m.want or m.have < m.want and i < was.size() and was[i].have < m.have:
+					next = i
+			var on: Dictionary = g.missions[next]
+			text += on.text + ("  %d/%d" % [on.have, on.want] if on.want > 1 else "")
+		var l := MenuArt.label(text, Game.FONT_SMALL, OPAL if g.ready else MenuArt.C_TEXT if g.moved else MenuArt.C_DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_goals.add_child(l)
+
+
 func _fill_stats() -> void:
 	for box: Container in [_stats, _combo]:
 		for c in box.get_children():
@@ -127,10 +173,6 @@ func _fill_stats() -> void:
 			"Time": RunLogScreen.clock(Game.run_time)}
 	if not Game.all_open() and not Game.sandbox:
 		values["Opal"] = "+%d" % Game.opal_run
-	if Game.tree_run:
-		values["Skill tree"] = "Unlocked"
-	for cls: String in Game.classes_run:
-		values[ItemDB.CLASSES[cls].name] = "Unlocked"
 	for k: String in values:
 		_stats.add_child(MenuArt.label(k, 9, MenuArt.C_DIM))
 		var v := MenuArt.label(values[k], 9)

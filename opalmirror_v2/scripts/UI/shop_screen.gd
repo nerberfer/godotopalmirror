@@ -1,6 +1,7 @@
 extends Control
 ## The merchant's wares (Drayton, Dec 22 2026): the list on the left, the picked ware's text on the right, and the
 ## merchant in view between them. Hovering a row (mouse, controller or keyboard) picks it; a click buys it.
+## An order (Drayton, Dec 29 2026) opens the list of what you have mastered; it waits in the next floor's first room (Package).
 ## Reforge opens a list of its own in the same place: what you wear, then its bonuses, then three to take one from (or none).
 ## No class_name on purpose: the HUD preloads it.
 
@@ -10,6 +11,7 @@ const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const MenuList := preload("res://scripts/UI/menu_list.gd")
 const ICON_COIN := preload("res://assets/ui/coin_icon.png")
 const ICON_REFORGE := preload("res://assets/ui/reforge_icon.png")
+const ICON_ORDER := preload("res://assets/ui/order_icon.png")
 const ICON_POTION := preload("res://assets/sprites/potion.png")
 const LOOK := {"saturation": 0.85, "tint": Color(0.92, 0.86, 0.8), "left": 0.92, "left_reach": 0.58, "right": 0.85, "right_reach": 0.5}
 const FADE := 0.15
@@ -28,7 +30,7 @@ var _note: Label
 var _leave: MenuList
 var _tw: Tween
 var _scroll: ScrollContainer          # the rows, when there are more than fit
-var step := "wares"                   # "wares", then for a reforge "item", "line" and "pick"
+var step := "wares"                   # "wares", "order" for an order, then for a reforge "item", "line" and "pick"
 var _deal: Dictionary = {}            # the reforge offer, and once chosen {item, line, picks}
 
 
@@ -140,6 +142,10 @@ func _list() -> void:
 		"wares":
 			for i in _offers.size():
 				_row(i, _offers[i])
+		"order":
+			for id: String in Game.orders():
+				var it := _sample(id)
+				_choice(_order_name(id), MenuArt.C_TEXT, it, str(_deal.offer.price), 16.0, _order.bind(id))
 		"item":
 			for it in _worn():
 				_choice(ItemDB.item_name(it[1]), ItemDB.rarity_color(it[1]), it[1], ItemDB.SLOT_LABELS[it[0]] if it[0] in ["gem", "sgem"] else "", 16.0, _go.bind("line", {"item": it[1]}))
@@ -152,6 +158,27 @@ func _list() -> void:
 				var after: Dictionary = _deal.item.duplicate(true)
 				ItemDB.reforge_apply(after, _deal.line, p)
 				_choice(ItemDB.reforge_text(p), ItemDB.reforge_color(p), after, "", 32.0, _take.bind(p))
+
+
+# ---------------- an order ----------------
+
+static func _order_name(id: String) -> String:
+	return ItemDB.table_for(id.get_slice(":", 0))[id.get_slice(":", 1)].name
+
+
+## What its text is read from: a plain one.
+static func _sample(id: String) -> Dictionary:
+	return {"kind": id.get_slice(":", 0), "type": id.get_slice(":", 1), "rarity": 1, "affixes": [], "ilvl": Game.floor_num + 1}
+
+
+func _order(id: String) -> void:
+	var err := Game.order_item(id, _deal.offer.price)
+	if err != "":
+		_say(err, true)
+		return
+	_offers.erase(_deal.offer)
+	_go("wares")
+	_say("%s ordered. It waits where the next floor starts." % _order_name(id))
 
 
 # ---------------- the reforge ----------------
@@ -169,7 +196,7 @@ func _line(l: int):
 	return _deal.item.prop if l == ItemDB.PROP_LINE else _deal.item.affixes[l]
 
 
-const ASK := {"wares": "", "item": "Reforge which item?", "line": "Replace which bonus?", "pick": ""}
+const ASK := {"wares": "", "order": "Order what?", "item": "Reforge which item?", "line": "Replace which bonus?", "pick": ""}
 
 func _ask() -> String:
 	return ASK[step]
@@ -248,13 +275,16 @@ func _choice(text: String, col: Color, item: Dictionary, right: String, h: float
 
 
 func _row(i: int, offer: Dictionary) -> void:
-	var b := MenuArt.flat_button(ROW)
-	b.position = Vector2(0, i * PITCH)
-	var bar := MenuArt.bar(Vector2(ROW.x, ROW.y))
+	var pitch := minf(PITCH, LIST.y / _offers.size())      # (all of them in view)
+	var tall := minf(ROW.y, pitch)
+	var b := MenuArt.flat_button(Vector2(ROW.x, tall))
+	b.position = Vector2(0, i * pitch)
+	var bar := MenuArt.bar(Vector2(ROW.x, tall))
 	b.add_child(bar)
 	var slot := InvSlot.new()                           # the bag's own frame: rarity border and theme pips
 	slot.mouse_filter = MOUSE_FILTER_IGNORE
 	slot.position = Vector2(5, 0)
+	slot.scale = Vector2.ONE * tall / ROW.y
 	b.add_child(slot)
 	var name_ := ""
 	var kind := ""
@@ -275,15 +305,20 @@ func _row(i: int, offer: Dictionary) -> void:
 			slot._icon.texture = ICON_REFORGE
 			name_ = "Reforge"
 			kind = "Replace one bonus"
+		"order":
+			slot.set_item(null)
+			slot._icon.texture = ICON_ORDER
+			name_ = "Order"
+			kind = "For the next floor" if not Game.orders().is_empty() else "Nothing mastered yet"
 	var poor: bool = Game.coins < offer.price
 	var n := MenuArt.label(name_, 10, col)
-	n.position = Vector2(38, -1)
+	n.position = Vector2(38, -1 if tall > 26.0 else -2)
 	n.size = Vector2(112, 14)
 	n.clip_text = true
 	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_child(n)
 	var k := MenuArt.label(kind, 8, MenuArt.C_DIM)
-	k.position = Vector2(38, 12)
+	k.position = Vector2(38, 12 if tall > 26.0 else 10)
 	b.add_child(k)
 	var price := MenuArt.label(str(offer.price), 10, MenuArt.C_NO if poor else MenuArt.C_GOLD)
 	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -317,11 +352,36 @@ func _pick(i: int) -> void:
 		"part": ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].offer.item, Game.equipped, Game.boons, true))
 		"potion": ScrollText.set_text(info, "+1 flask dose (%s raises it, click drinks).\nFlask: %d / %d" % [
 				Game.key_name("drink"), Game.potions, Game.max_potions()])
+		"order": ScrollText.set_text(info, "Pay now, and a package waits where the next floor starts. Uncommon or better.\n\nHe finds what you have mastered:\n%s" % _mastery())
 		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nPick the bonus, pay, then take one of 3 others or keep the old one.\n\nThe price goes up each time.")
+
+
+## The closest to mastered, or how to begin.
+func _mastery() -> String:
+	var mine: Array = Game.orders()
+	if not mine.is_empty():
+		return ", ".join(mine.map(_order_name)) + "."
+	var says: Array = []
+	for st: String in Game.open_statuses():
+		says.append([Game.Unlocks.mastery(Game.progress, st), "Give enemies %s" % Game.SkillTree.REGION_NAMES[st]])
+	for h: String in ItemDB.HEADS:
+		if Game.part_open("head", h):
+			says.append([Game.Unlocks.mastery(Game.progress, "head:" + h), "Defeat enemies with the %s" % ItemDB.HEADS[h].name])
+	says.sort_custom(func(a, b): return float(a[0].x) / a[0].y > float(b[0].x) / b[0].y)
+	return "\n".join(says.slice(0, 5).map(func(s): return "%s  %d/%d" % [s[1], s[0].x, s[0].y]))
 
 
 func _buy(i: int) -> void:
 	var offer: Dictionary = rows[i].offer
+	if offer.type == "order":
+		if Game.orders().is_empty():
+			_say("Master a status or a weapon head first", true)
+		elif Game.coins < offer.price:
+			_say("Not enough coins", true)
+		else:
+			_deal = {"offer": offer}
+			_go("order")
+		return
 	if offer.type == "reforge":
 		if Game.coins < offer.price:
 			_say("Not enough coins", true)
