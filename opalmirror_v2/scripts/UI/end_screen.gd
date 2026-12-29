@@ -21,6 +21,7 @@ var _front: Control
 var _titles: Array[Label] = []
 var _sub: Label
 var _stats: GridContainer
+var _combo: HBoxContainer
 var _best: Label
 var _symbol: PathSymbol
 var _caption: Label
@@ -50,8 +51,13 @@ func _ready() -> void:
 	_stats.mouse_filter = MOUSE_FILTER_IGNORE
 	_stats.position = Vector2(38, 98)
 	_front.add_child(_stats)
+	_combo = HBoxContainer.new()
+	_combo.add_theme_constant_override("separation", 8)
+	_combo.mouse_filter = MOUSE_FILTER_IGNORE
+	_combo.position = Vector2(38, 140)
+	_front.add_child(_combo)
 	_best = MenuArt.label("", 8, MenuArt.C_DIM)
-	_best.position = Vector2(38, 146)
+	_best.position = Vector2(38, 160)
 	_front.add_child(_best)
 	list = MenuList.new()
 	list.position = Vector2(30, 176)
@@ -111,16 +117,31 @@ func open(won: bool, killer: String = "") -> void:
 
 
 func _fill_stats() -> void:
-	for c in _stats.get_children():
-		_stats.remove_child(c)
-		c.queue_free()
+	for box: Container in [_stats, _combo]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
 	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
-			"Time": RunLogScreen.clock(Game.run_time), "Best combo": "%d damage" % roundi(Game.best_string) if Game.best_string > 0.0 else "none"}
+			"Time": RunLogScreen.clock(Game.run_time)}
 	for k: String in values:
 		_stats.add_child(MenuArt.label(k, 9, MenuArt.C_DIM))
 		var v := MenuArt.label(values[k], 9)
 		v.custom_minimum_size.x = 46
 		_stats.add_child(v)
+	_fill_combo()
+
+
+## "Best combo  x26  1234 damage  4th best": the run's longest combo, what it dealt, and its place among past runs.
+func _fill_combo() -> void:
+	var n := Game.best_links
+	var place := Game.combo_place
+	values["Best combo"] = "x%d" % n if n > 0 else "none"
+	values["Combo damage"] = "%d damage" % roundi(Game.best_links_damage) if n > 0 else ""
+	values["Combo place"] = "" if place == 0 else ("Your best yet!" if place == 1 else "%s best" % RunLogScreen.ordinal(place))
+	_combo.add_child(MenuArt.label("Best combo", 9, MenuArt.C_DIM))
+	for k: String in ["Best combo", "Combo damage", "Combo place"]:
+		if values[k] != "":
+			_combo.add_child(MenuArt.label(values[k], 9, RunLogScreen.C_GOLD if k == "Combo place" else MenuArt.C_TEXT))
 
 
 ## The world turns first, then the words, then the symbol draws itself.

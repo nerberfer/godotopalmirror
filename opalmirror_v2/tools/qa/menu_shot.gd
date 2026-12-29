@@ -114,7 +114,9 @@ func _run() -> void:
 	_g.level = 8
 	_g.best_floor = 5
 	_g.best_level = 10
-	_g.best_string = 1234.0
+	_g.best_links = 26
+	_g.best_links_damage = 1234.0
+	_g.combo_place = 4
 	pl.health_component.last_hit_by = "Sand Sentry"
 	_hud.show_death()
 	await _wait(2)
@@ -125,6 +127,7 @@ func _run() -> void:
 	_hud._death_panel.visible = false
 	_g.floor_num = 6
 	_g.run_time = 2531.0
+	_g.combo_place = 1
 	_hud.show_victory()
 	await _wait(2)
 	_hud._death_panel.finish()

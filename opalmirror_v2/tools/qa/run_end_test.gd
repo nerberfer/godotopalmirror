@@ -71,6 +71,10 @@ func _run() -> void:
 	_g.floor_num = 3
 	_learn(11, ["grappler", "jump"])
 	_g.run_time = 754.0
+	_g.note_string(50.0, 4)                           # a hit scores, then counts
+	_g.note_string(50.0, 5)
+	_g.note_string(80.0, 5)
+	_g.note_string(400.0, 2)                          # a shorter combo that dealt more isn't the best one
 	var p = get_first_node_in_group("Player")
 	p.health_component._invuln = 0.0
 	p.health_component.damage(Attack.new(1.0e6, null, 0.0))
@@ -78,6 +82,20 @@ func _run() -> void:
 	var runs: Array = RunLog.runs()
 	_check("a death is logged once, with its floor", runs.size() == 1 and runs[0].end == "died" and int(runs[0].floor) == 3
 			and runs[0]["class"] == "grappler" and not runs[0].dev, str(runs.size()))
+	_check("its best combo is the longest, with that combo's damage", int(runs[0].best_links) == 5 and int(runs[0].best_links_damage) == 80
+			and int(runs[0].best_string) == 400)
+	var end = get_first_node_in_group("HUD")._death_panel
+	for i in 300:                                     # (it opens a moment after the death)
+		if end.visible:
+			break
+		await process_frame
+	_check("the end screen shows both, and no place with no other run", end.values["Best combo"] == "x5"
+			and end.values["Combo damage"] == "80 damage" and end.values["Combo place"] == "", str(end.values))
+	_check("a combo's place goes by count, then damage", RunLog.combo_place(6, 1.0) == 1 and RunLog.combo_place(5, 90.0) == 1
+			and RunLog.combo_place(5, 70.0) == 2 and RunLog.combo_place(4, 999.0) == 2 and RunLog.combo_place(0, 0.0) == 0)
+	var log_screen = load("res://scripts/UI/run_log_screen.gd")   # (a preload here would compile before the Game autoload exists)
+	_check("places read right", log_screen.ordinal(2) == "2nd" and log_screen.ordinal(11) == "11th" and log_screen.ordinal(23) == "23rd"
+			and log_screen.ordinal(112) == "112th")
 	_g.to_menu()
 	await _wait(10)
 
@@ -133,12 +151,15 @@ func _run() -> void:
 	await _secs(1.0)
 	await _save("awake")
 	_g.run_time = 2531.0
+	_g.best_links = 3
+	_g.best_links_damage = 60.0
 	dg._on_exit_entered()
 	await _wait(5)
 	runs = RunLog.runs()
 	_check("the mirror ends the run and logs it as won", hud._death_panel.visible and runs.size() == 2 and runs[0].end == "won"
 			and int(runs[0].floor) == 6 and runs[0].dev and runs[0].symbol.nodes.size() == d.nodes.size() and not runs[0].gear.is_empty()
 			and runs[0].floors.is_empty() and runs[0].bosses.size() == 1, str(runs.size()))
+	_check("a shorter combo is second best", hud._death_panel.values["Combo place"] == "2nd best", str(hud._death_panel.values))
 	await _save("end")
 	hud._run_log.open()
 	await _wait(3)

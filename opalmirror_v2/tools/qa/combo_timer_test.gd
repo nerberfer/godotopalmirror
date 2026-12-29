@@ -61,12 +61,15 @@ func _run() -> void:
 	await _still()
 	_check("back at rest: still running", _m.running() and _m.combo == 3 and _m.live_count() == 3, "%.1f s" % _m.time_left)
 	var guess: float = _m.next_blow(_e)
+	_m.string_damage = 70.0                           # (the dummy loses no health, so its hits score nothing)
 	_m.press()
 	while not (_m._contact_known and _m.phase in ["active", "follow"]):
 		await _frames(1)
 	await _frames(1)
 	_check("a swing from rest goes on at the multiplier", _m.combo == 4 and _m._run_mult() > 1.25 and guess > 0.0, "%d combo, x%.2f" % [_m.combo, _m._run_mult()])
 	await _still()
+	_check("the run's best combo is this one, its last hit counted", game.best_links == 4
+			and is_equal_approx(game.best_links_damage, 70.0), "x%d, %.1f damage" % [game.best_links, game.best_links_damage])
 	streak = _m.streak
 	_hold = false
 	_e.global_position += Vector3(0, 0, 200)

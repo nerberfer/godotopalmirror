@@ -242,7 +242,11 @@ func _details(run: Dictionary) -> String:
 	var links := int(run.get("best_links", 0))
 	var rows := [["Time", clock(float(run.get("time", 0)))], ["Level", int(run.get("level", 1))], ["Kills", int(run.get("kills", 0))],
 			["Max health", int(run.get("max_health", 0))], ["Damage taken", int(run.get("damage_taken", 0))], ["Coins left", int(run.get("coins", 0))],
-			["Best combo", "%d damage" % int(run.get("best_string", 0))], ["Longest combo", "x%d" % links if links > 0 else "none"]]
+			["Best combo", "x%d" % links if links > 0 else "none"]]
+	if links > 0 and run.has("best_links_damage"):
+		rows.append(["Combo damage", int(run.best_links_damage)])
+	else:                                               # (an older run: only the most damage of any combo was kept)
+		rows.append(["Top combo damage", int(run.get("best_string", 0))])
 	var cells := ""
 	for r: Array in rows:
 		cells += "[cell expand=3]%s[/cell][cell expand=2]%s[/cell]" % [_bb(C_DIM, r[0]), r[1]]
@@ -269,6 +273,11 @@ func _details(run: Dictionary) -> String:
 
 
 # ---------------- helpers ----------------
+
+## 1 -> "1st", 12 -> "12th", 23 -> "23rd".
+static func ordinal(n: int) -> String:
+	return "%d%s" % [n, "th" if n / 10 % 10 == 1 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")]
+
 
 static func clock(t: float) -> String:
 	var s := int(t)

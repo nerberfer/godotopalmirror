@@ -34,6 +34,18 @@ static func add(run: Dictionary) -> void:
 	DirAccess.rename_absolute(path + ".new", path)         # whole or not at all
 
 
+## Where a run's best combo would stand among the logged ones, by count, then by damage (1 = the best); 0 without a
+## combo or a run to compare with. Developer runs don't count. Runs from before a combo's own damage was kept go by the
+## most damage any of their combos dealt.
+static func combo_place(links: int, damage: float) -> int:
+	var others := runs().filter(func(r): return not r.get("dev", false))
+	if links <= 0 or others.is_empty():
+		return 0
+	return 1 + others.filter(func(r):
+		var n := int(r.get("best_links", 0))
+		return n > links or n == links and float(r.get("best_links_damage", r.get("best_string", 0))) > damage).size()
+
+
 ## The shape of what was learned: {"nodes": [[x, y, kind, region]..] with the class's start first, "links": [[a, b]..]}
 ## (a, b: places in "nodes").
 static func symbol_of(tree, skills: Dictionary) -> Dictionary:

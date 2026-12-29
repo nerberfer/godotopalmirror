@@ -782,6 +782,7 @@ func _add_count(n: int) -> void:
 	var every := _milestone_every()
 	var was := combo / every
 	combo += n
+	Game.note_string(string_damage, combo)           # (a hit scores before it counts)
 	if Game.combo_timer and combo > 0:
 		_running = true
 		time_left = timer_full()

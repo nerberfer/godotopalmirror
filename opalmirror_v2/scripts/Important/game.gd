@@ -88,7 +88,9 @@ var run_live := false           # a run is being played and isn't in the log yet
 var run_time := 0.0             # s played, pauses left out
 var damage_taken := 0.0
 var best_string := 0.0          # the most damage one string dealt...
-var best_links := 0             # ... and the longest one
+var best_links := 0             # ... the longest one's count...
+var best_links_damage := 0.0    # ... and what it had dealt at that count
+var combo_place := 0            # where best_links ranks among the save's logged runs (1 = best), 0 = nothing to rank against
 var bosses: Array = []          # ids of the floor bosses beaten
 var floors_cleared: Array = []  # {"floor", "time", "tier", "opal"} for each full clear
 var trophies: int = 0           # elites killed since Trophy Hunter was learned, this run
@@ -400,6 +402,8 @@ func new_run() -> void:
 	damage_taken = 0.0
 	best_string = 0.0
 	best_links = 0
+	best_links_damage = 0.0
+	combo_place = 0
 	bosses = []
 	floors_cleared = []
 	trophies = 0
@@ -1478,19 +1482,25 @@ func _log_run(how: String) -> void:
 		if not dev_run:
 			SaveSlots.add_run(progress, player_class, how == "won")
 		_save_progress()
+	combo_place = RunLog.combo_place(best_links, roundf(best_links_damage))
 	RunLog.add({"date": Time.get_datetime_string_from_system(false, true), "end": how, "killer": killer, "dev": dev_run,
 			"class": player_class, "head": equipped.head.type if equipped.get("head") else "", "floor": floor_num, "level": level,
 			"time": roundf(run_time), "kills": kills, "coins": coins, "max_health": roundf(float(stats.max_health)),
 			"damage_taken": roundf(damage_taken), "best_string": roundf(best_string), "best_links": best_links,
+			"best_links_damage": roundf(best_links_damage),
 			"bosses": bosses.duplicate(), "floors": floors_cleared.duplicate(true),
 			"gear": gear, "props": props, "points": skills.size(), "skills": learned,
 			"tree": tree.stat_lines(skills.keys(), road_mult()), "symbol": RunLog.symbol_of(tree, skills)})
 
 
-## The current string's numbers, as each hit lands (MeleeCombo).
+## The current string's numbers, as each hit lands and as it counts (MeleeCombo).
 func note_string(damage: float, links: int) -> void:
 	best_string = maxf(best_string, damage)
-	best_links = maxi(best_links, links)
+	if links > best_links:
+		best_links = links
+		best_links_damage = damage
+	elif links == best_links:
+		best_links_damage = maxf(best_links_damage, damage)
 
 func _record_best() -> void:
 	if not run_live or dev_run:
