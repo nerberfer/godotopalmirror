@@ -8,7 +8,8 @@ class_name WispBoss
 ##            the upright one (Enemy.hit_with). A stopped ring hangs dark round it, but it can still be thrown.
 ##   HIDE     each ring still turning keeps a quarter of your damage out (SHARE). Three turning: 25 % gets through.
 ##   CRASH    all three stopped and it falls to the floor, Exposed (AbWispCrash).
-##   SLIP     being hit or dropping your combo sets ONE ring turning again, not all of them. The same in every stage.
+##   SLIP     being hit sets ONE ring turning again, not all of them. Nothing else does, a dropped combo least of all (Drayton, Dec 28 2026:
+##            it "makes this fight confusing"). The same in every stage.
 ##   TELLS    as you dash, jump or slide near it, the ring that move would stop flares up, here and in the row under its health; a blow
 ##            that stops none is seen to be caught by the rings still turning. (No words: Drayton.)
 ##
@@ -47,11 +48,8 @@ var away := [null, null, null]    # its RingShot while it is off the body
 var stops: Array[int] = []        # every ring stopped, in order (tests)
 var slips := 0
 var _order: Array[int] = []       # the stopped ones, oldest first
-var _string := -1                 # the combo the last one was stopped in
 var hurt := false                 # you were just hit: the next ring gives you time (AbWispRing)
 var _ping := 0.0
-var _combo := 0                   # the combo going now (MeleeCombo's serial)
-var _finished := false
 var _hp := -1.0
 var _chains := 0
 var _rest := REST
@@ -67,7 +65,6 @@ func _ready() -> void:
 	enemy = get_parent() as Enemy
 	enemy.boss_mark_color = MARK
 	enemy.hit_with.connect(_on_struck)
-	enemy.finished.connect(func() -> void: _finished = true)
 	enemy.killed.connect(func(_e: Enemy) -> void: _clear())
 	_share()
 
@@ -89,14 +86,12 @@ func down() -> bool:
 # ---------------------------------------------------------------- its rings
 
 func _on_struck(move: String) -> void:
-	_finished = false                            # (Enemy.finished comes after this, for the same blow)
 	if enemy.is_dead or down():
 		return
 	if not KEYS.has(move) or stopped[KEYS[move]]:
 		_ping = PING
 		return
 	var i: int = KEYS[move]
-	_string = enemy.player.melee._string_serial
 	stopped[i] = true
 	_order.append(i)
 	stops.append(i)
@@ -288,7 +283,7 @@ func _process(delta: float) -> void:
 		_rest = REST
 
 
-## Your slips: a hit taken, a combo dropped (its last strike landing ends it: that is no drop), or in the later stages too much time.
+## Your slips: a hit taken.
 func _watch(_delta: float) -> void:
 	var p := enemy.player
 	if p == null or not p.alive:
@@ -298,12 +293,6 @@ func _watch(_delta: float) -> void:
 		hurt = true
 		slip()
 	_hp = hp
-	var m := p.melee
-	if m._string_serial != _combo:
-		if not _finished and _combo == _string:
-			slip()
-		_combo = m._string_serial
-		_finished = false
 
 
 ## The ring your move now would stop, if it still turns, you are near it and it isn't down; else -1.

@@ -6,7 +6,7 @@ extends SceneTree
 ##   QA_BOT=still    stands there and does nothing: every ring must land, near and far
 ##   QA_BOT=plain    dodges and strikes, but only plain strikes: no ring stops, a quarter of the damage gets through
 ##   QA_BOT=kill     fights to the death with what a run has by then (F1, "With average gear"), and prints how long that took
-##   QA_BOT=slip     takes one hit with two rings stopped: only one may start again
+##   QA_BOT=slip     stops two rings and drops its combo: both stay stopped; then takes one hit: only one may start again
 ##   QA_BOT=human    stays on it and swings between rings, and answers each a little early or late, as a person would: prints the hits taken
 ##   QA_CLASS=guardian  QA_SEED=n  QA_STAGE=2 (starts there)  QA_LOG=1  QA_TO=seconds
 ##   QA_SHOTS=dir    (under xvfb-run, without --headless) a frame every QA_EVERY frames into dir (QA_FROM, QA_TO: seconds;
@@ -225,7 +225,7 @@ func _inward() -> String:
 
 
 func _play() -> void:
-	if _bot == "slip" and _slip[0] < 0 and _count() >= 2:
+	if _bot == "slip" and _slip[0] < 0 and _count() >= 2 and _m.live_count() == 0:      # (its combo long gone: that costs no ring)
 		_slip[0] = _count()
 		_p.health_component.health -= 10.0             # (a hit, there and then: waiting for a ring's, the combo ran out first)
 		return
@@ -263,6 +263,8 @@ func _play() -> void:
 	_look(_e.center())
 	if get_nodes_in_group("EnemyShot").any(func(s) -> bool: return not s._past):
 		return                                   # (answered, but not by yet: no swinging)
+	if _bot == "slip" and _count() >= 2:
+		return
 	if open or _bot == "human" and st.ends_with("Ring") and _e.distance_to_player() < 5.0:
 		_go_hit(st == "Crash")
 	else:
