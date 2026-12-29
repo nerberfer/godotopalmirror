@@ -304,29 +304,34 @@ var _bag: Array = []
 var _without: Array = []
 var _sure: Array = []
 var _statuses: Array = []
-var shut := {}                  # node id -> the status or class it waits for (not unlocked on this save): can't be learned or passed, and isn't shown
-var sections: Array = []        # the statuses and classes it has
+var classic := false            # everything is unlocked: the full map. Otherwise it is laid out round the sections it has (_build_around)
+var sections: Array = []        # what it has of SECTIONS, and the classes this save has
+var _pre := ""                  # node ids start with this in a tree laid out round its sections: the same node keeps its id in a bigger one
+
+## What a save's tree can have besides your own class's skills (Unlocks sells them).
+static var SECTIONS: Array = MOVES.keys() + ["combo", "wild"] + STATUS.keys()
 
 
-## `have`: the statuses and classes this save has unlocked; the others' skills, the Fusions with them and the roads that lead
-## nowhere else are shut. `without`: keystones that can't be rolled (not unlocked on this save, Unlocks); `sure`: ones their branch rolls for certain, as perks. `keep`:
-## another tree's sockets, so that this one is that one grown.
-func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], have: Array = STATUS.keys() + CLASSES.keys(), keep: Array = []) -> void:
+## `have`: the sections and classes this save has unlocked. `without`: keystones that can't be rolled (not unlocked on this save,
+## Unlocks); `sure`: ones their branch rolls for certain, as perks. `keep`: another tree's sockets, so that this one is that one grown.
+func _init(tree_seed: int, cls: String, without: Array = [], sure: Array = [], have: Array = SECTIONS + CLASSES.keys(), keep: Array = []) -> void:
 	_without = without
 	_sure = sure
 	_statuses = STATUS.keys().filter(func(st): return st in have)
+	sections = have.duplicate()
+	classic = (SECTIONS + CLASSES.keys()).all(func(k): return k in have)
 	run_seed = tree_seed
 	player_class = cls
 	_roll.seed = tree_seed
 	_road.seed = 6
-	sockets = _shuffled(STATUS.keys(), _roll)
-	if not keep.is_empty():
-		sockets = keep.duplicate()
-	_pair_up()
+	sockets = _shuffled(STATUS.keys(), _roll).filter(func(st): return st in have)
+	if not keep.is_empty():                             # (new ones go last, so that the Fusions it had stay)
+		sockets = keep.filter(func(st): return st in have) + sockets.filter(func(st): return not st in keep)
 	move_spots = _shuffled(MOVES.keys(), _roll)
-	_build()
-	sections = have
-	shut = shut_for(have)
+	if classic:
+		_build()
+	else:
+		_build_around()
 
 
 # ---------------- reading it ----------------
@@ -339,7 +344,7 @@ func start_id() -> String:
 ## Another class's start costs nothing and is a way through (Drayton, Dec 29 2026); it isn't in the path.
 ## Empty if it's learned already, a start, or can't be reached.
 func path_to(id: String, have: Dictionary) -> Array:
-	if not nodes.has(id) or have.has(id) or shut.has(id) or nodes[id].kind == "start":
+	if not nodes.has(id) or have.has(id) or nodes[id].kind == "start":
 		return []
 	var prev := {start_id(): ""}
 	var queue: Array = [start_id()]
@@ -351,7 +356,7 @@ func path_to(id: String, have: Dictionary) -> Array:
 		var at: String = queue[i]
 		i += 1
 		for n: String in near[at]:
-			if not prev.has(n) and not shut.has(n):
+			if not prev.has(n):
 				prev[n] = at
 				if nodes[n].kind == "start":
 					queue.insert(i, n)                    # (free: as near as the node before it)
@@ -383,7 +388,7 @@ func start_between(a: String, b: String) -> String:
 
 ## Joined to something learned (or the start): one point away.
 func open(id: String, have: Dictionary) -> bool:
-	if have.has(id) or not nodes.has(id) or shut.has(id) or nodes[id].kind == "start":
+	if have.has(id) or not nodes.has(id) or nodes[id].kind == "start":
 		return false
 	for n: String in near[id]:
 		if have.has(n) or start_open(n, have):
@@ -458,53 +463,6 @@ func _pairs() -> Array:
 	return GAP_ANGS.map(func(g): return range(6).filter(func(i): return absf(_turn(SOCKET_ANGS[i], g)) < 30.0))
 
 
-## With only some of the statuses, two of them always sit side by side at a gap beside your start, so there is a Fusion to go
-## for that few points reach (one alone sits there too).
-func _pair_up() -> void:
-	var want := mini(_statuses.size(), 2)
-	var beside: Array = []
-	var pairs := _pairs()
-	for g in 3:
-		if absf(_turn(GAP_ANGS[g], CLASSES[player_class].ang)) < 90.0:
-			beside.append(pairs[g])
-	var ours := func(p: Array) -> int: return p.filter(func(i): return sockets[i] in _statuses).size()
-	if beside.any(func(p): return ours.call(p) >= want):
-		return
-	var rng := RandomNumberGenerator.new()               # (its own, so that the rest of the tree rolls the same)
-	rng.seed = run_seed + 1
-	beside = _shuffled(beside, rng)
-	var at: Array = beside.reduce(func(a, b): return b if ours.call(b) > ours.call(a) else a)
-	for i: int in at:
-		if ours.call(at) < want and not sockets[i] in _statuses:
-			var from: int = range(6).filter(func(k): return not k in at and sockets[k] in _statuses)[0]
-			var st = sockets[i]
-			sockets[i] = sockets[from]
-			sockets[from] = st
-
-
-## The nodes a save with only these statuses and classes doesn't have: {id: the one it waits for}.
-func shut_for(with: Array) -> Dictionary:
-	var out := {}
-	for key: String in clusters:
-		if (STATUS.has(key) or CLASSES.has(key)) and key not in with:
-			for id: String in clusters[key]:
-				out[id] = key
-	for f: String in fusions:
-		for st: String in nodes[f].pair:
-			if st not in with:
-				out[f] = st
-	var more := not out.is_empty()
-	while more:                                         # roads that end at something shut
-		more = false
-		for id: String in nodes:
-			if nodes[id].region != "basic" or nodes[id].kind != "small" or out.has(id):
-				continue
-			var off: Array = near[id].filter(func(n): return out.has(n))
-			if not off.is_empty() and near[id].size() - off.size() <= 1:
-				out[id] = out[off[0]]
-				more = true
-	return out
-
 
 static func _shuffled(from: Array, rng: RandomNumberGenerator) -> Array:
 	var out := from.duplicate()
@@ -522,7 +480,7 @@ static func _polar(ang: float, r: float, from: Vector2 = CENTRE) -> Vector2:
 
 func _add(pos: Vector2, kind: String, region: String, what: Array, rolled: bool = false, needs: String = "", id: String = "") -> String:
 	if id == "":
-		id = "n%d" % nodes.size()
+		id = "n%d" % nodes.size() if classic else "%s%d" % [_pre, nodes.keys().filter(func(k): return k.begins_with(_pre)).size()]
 	if what.size() > 3:
 		needs = "" if what[3] == "any" else what[3]
 	var fx: Dictionary = what[2] if what.size() > 2 else {}
@@ -748,3 +706,149 @@ func _shortcuts() -> void:
 		fusions.append(f)
 		for st: String in pair:
 			_chain(f, _closest((clusters[st] as Array).slice(0, 6), nodes[f].pos), 2)
+
+
+# ---------------- a tree with only some of its sections ----------------
+
+const STEP := 32.0              # from one road node to the next, about
+const HALF := {"start": 17.0, "notable": 5.0, "wild": 10.0, "fusion": 9.0}      # how far a node reaches into its road
+const RING_GAP := 185.0         # between the middles of two neighbouring sections, at least
+const FIRST_R := 152.0          # from your start to a section's middle, at least
+const OUTER_GAP := 168.0        # from the inner ring to the statuses, once there are two rings
+const ONE_RING := 7             # sections that go in one ring
+
+## Your start in the middle and every section this save has as a petal round it, evenly spread, so that the tree has a whole shape at any
+## size (Drayton, Dec 29 2026: "the skill tree shape needs to adapt more to keep it looking good"). Neighbours are joined by a road
+## notable, or by their Fusion when both are statuses of a pair. With many sections the statuses move out to a second ring.
+func _build_around() -> void:
+	_pre = "start_"
+	var me := _add(CENTRE, "start", "class", [CLASSES[player_class].name, ""], false, "", "start_" + player_class)
+	starts[player_class] = me
+	var others: Array = (move_spots + ["wild", "combo"]).filter(func(k): return k in sections)
+	var two: bool = sockets.size() >= 3 and 1 + others.size() + sockets.size() > ONE_RING
+	var ring: Array = [player_class] + others
+	if not two:                                         # your class at the top, the statuses together at the bottom
+		var half := ceili(others.size() * 0.5)
+		ring = [player_class] + others.slice(0, half) + sockets + others.slice(half)
+	var n := ring.size()
+	var r := maxf(FIRST_R, RING_GAP * 0.5 / sin(PI / maxi(n, 2)))
+	var turn := 90.0 if n == 2 and not two else 360.0 / n
+	var first := -135.0 if n == 2 and not two else -90.0
+	var roads := _shuffled(GAPS + ARC_NOTABLES, _road)
+	for i in n:
+		_petal(ring[i], first + turn * i, r)
+	for i in n:
+		_pre = "way_%s_" % ring[i]
+		_run(me, _closest(_ring_of(ring[i]), CENTRE))
+	if n > 2 or n == 2 and not two:
+		for i in (n if n > 2 else 1):
+			_between(ring[i], ring[(i + 1) % n], first + turn * i, turn, r, roads)
+	if not two:
+		return
+	var inside: Array = nodes.keys()
+	var out_r := r + OUTER_GAP
+	var m := sockets.size()
+	turn = 360.0 / m
+	first = -90.0 + turn * 0.5
+	for i in m:
+		_petal(sockets[i], first + turn * i, out_r)
+	for i in m:
+		_pre = "way_%s_" % sockets[i]
+		var door: String = clusters[sockets[i]][0]
+		_run(_closest(inside.filter(func(id): return nodes[id].kind in ["small", "notable"]), nodes[door].pos), door)
+	for i in m:
+		_between(sockets[i], sockets[(i + 1) % m], first + turn * i, turn, out_r, roads)
+
+
+## One section, `r` out from your start. Its skills are rolled on their own, so that they stay when the tree gets another section.
+func _petal(key: String, ang: float, r: float) -> void:
+	_pre = key + "_"
+	_roll.seed = hash([run_seed, key])
+	var wide := 42.0
+	var region := key
+	var text: String = REGION_NAMES.get(key, "")
+	if CLASSES.has(key):
+		wide = 56.0
+		region = "class"
+		text = CLASSES[key].name + " skills"
+		_cluster(key, ang, r, wide, region, CLASSES[key], 8, key)
+	elif MOVES.has(key):
+		region = "move"
+		text = MOVES[key].name
+		_cluster(key, ang, r, wide, region, MOVES[key], 6)
+	elif STATUS.has(key):
+		_cluster(key, ang, r, wide, region, STATUS[key], 6)
+	elif key == "combo":
+		_combo_petal(_polar(ang, r), ang, wide)
+	else:
+		wide = 50.0
+		text = "Wildcards"
+		_wild_petal(_polar(ang, r), ang, wide)
+	var out := Vector2.from_angle(deg_to_rad(ang))
+	labels.append({"pos": _polar(ang, r + wide + (30.0 if absf(out.x) < 0.3 else 18.0)), "text": text, "key": key, "region": region,
+			"dir": Vector2(signf(out.x), 0.0) if absf(out.x) > 0.3 else Vector2.ZERO})
+
+
+func _combo_petal(mid: Vector2, ang: float, wide: float) -> void:
+	var ids: Array = []
+	for i in 6:
+		var at := _polar(ang + 180.0 + i * 60.0, wide, mid)
+		ids.append(_add(at, "notable", "combo", COMBO_NOTABLES[i / 2]) if i % 2 == 1 else _small(at, "combo", {"c_encore": 1.5, "c_prime": 0.1}))
+	for i in 6:
+		_link(ids[i], ids[(i + 1) % 6])
+	var core := _add(mid, "key", "combo", COMBO_KEY)
+	for i in [1, 3, 5]:
+		_link(ids[i], core)
+	clusters["combo"] = ids + [core]
+
+
+## Three of the Wildcards on a ring of road nodes.
+func _wild_petal(mid: Vector2, ang: float, wide: float) -> void:
+	var picks := _shuffled(WILDCARDS.filter(func(w): return w[0] != "Collector" or not _statuses.is_empty()), _roll)
+	var ids: Array = []
+	for i in 8:
+		var at := _polar(ang + 180.0 + i * 45.0, wide, mid)
+		ids.append(_add(at, "wild", "wild", picks.pop_back(), true) if i in [2, 4, 6] else _small(at, "basic", _road_fx()))
+	for i in 8:
+		_link(ids[i], ids[(i + 1) % 8])
+	wilds[player_class] = ids[4]
+	clusters["wild"] = ids
+
+
+## A section's ring, without the keystone inside it.
+func _ring_of(key: String) -> Array:
+	return clusters[key] if key == "wild" else (clusters[key] as Array).slice(0, -1)
+
+
+## A straight road with as many nodes as it has room for, evenly spread over what shows between its ends.
+func _run(a: String, b: String) -> void:
+	var from: Vector2 = nodes[a].pos
+	var to: Vector2 = nodes[b].pos
+	var dir := from.direction_to(to)
+	from += dir * float(HALF.get(nodes[a].kind, 0.0))
+	to -= dir * float(HALF.get(nodes[b].kind, 0.0))
+	var n := maxi(1, roundi(from.distance_to(to) / STEP) - 1)
+	var prev := a
+	for i in n:
+		var m := _small(from.lerp(to, float(i + 1) / (n + 1)), "basic", _road_fx())
+		_link(prev, m)
+		prev = m
+	_link(prev, b)
+
+
+## The way from one section to the next, along their circle: a road notable halfway (none left: a plain node), or the Fusion of a pair.
+func _between(a: String, b: String, ang: float, turn: float, r: float, roads: Array) -> void:
+	_pre = "road_%s_%s_" % [a, b]
+	var mid := _polar(ang + turn * 0.5, r)
+	var at := sockets.find(a)
+	var hub := ""
+	if at >= 0 and at % 2 == 0 and sockets.find(b) == at + 1:
+		hub = _add(mid, "fusion", "fusion", fusion_of(a, b), true)
+		nodes[hub].pair = [a, b]
+		fusions.append(hub)
+	elif roads.is_empty():
+		hub = _small(mid, "basic", _road_fx())
+	else:
+		hub = _add(mid, "notable", "basic", roads.pop_back())
+	for side: String in [a, b]:
+		_run(hub, _closest(_ring_of(side), mid))

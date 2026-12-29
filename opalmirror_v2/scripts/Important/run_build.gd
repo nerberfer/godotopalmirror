@@ -135,9 +135,9 @@ static func favourite_moves() -> Array:
 			worth[mv] = float(worth.get(mv, 0.0)) + 2.0
 	var t = Game.tree
 	var far := {}
-	for mv: String in t.MOVES:
+	for mv: String in t.move_spots.filter(func(k): return t.clusters.has(k)):
 		far[mv] = t.path_to(t.clusters[mv][-1], {}).size()
-	var out: Array = t.MOVES.keys()
+	var out: Array = far.keys()
 	out.sort_custom(func(a, b): return far[a] - 100.0 * float(worth.get(a, 0.0)) < far[b] - 100.0 * float(worth.get(b, 0.0)))
 	return out
 
@@ -162,7 +162,10 @@ static func learn_for_gear() -> void:
 	var on: Array = leaning()
 	var cls: Array = t.clusters[Game.player_class]
 	var moves: Array = favourite_moves().map(func(k): return t.clusters[k])
-	var plan: Array = [[t.wilds[Game.player_class]]]
+	while moves.size() < 3:                                     # (not in this save's tree)
+		moves.append([])
+	on = on.filter(func(th): return t.clusters.has(th))
+	var plan: Array = [[t.wilds[Game.player_class]]] if t.wilds.has(Game.player_class) else []
 	if on.is_empty():
 		plan += [cls, moves[0], moves[1]]
 	else:
@@ -180,7 +183,7 @@ static func learn_for_gear() -> void:
 			plan += [[other[-1]]] + ([[fusion]] if fusion != "" else []) + [moves[0], other, cls, moves[1]]
 		else:
 			plan += [moves[0], cls, moves[1]]
-	plan += [t.clusters.combo, moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
+	plan += [t.clusters.get("combo", []), moves[2], t.nodes.keys().filter(func(id): return t.nodes[id].region == "basic" and t.nodes[id].kind == "notable")]
 	plan.append(t.nodes.keys())                                 # the mirror doesn't let you go with points left
 	for group: Array in plan:
 		learn(group, group.size() == 1)                         # (a keystone too far off for now: the skills round it first)

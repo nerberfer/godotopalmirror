@@ -492,7 +492,7 @@ static func affix_open(id: String) -> bool:
 
 static func type_open(kind: String, type: String) -> bool:
 	var of: Dictionary = GEM_THEMES if kind == "gem" else SCROLL_THEMES if kind == "scroll" else {}
-	return not of.has(type) or status_open(of[type][0])
+	return status_open(of[type][0]) if of.has(type) else Game.part_open(kind, type)
 
 
 ## The properties an item of this kind (and type, for gems) can roll.

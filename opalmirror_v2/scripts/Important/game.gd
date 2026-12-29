@@ -235,7 +235,7 @@ func open_slot(i: int) -> void:
 		player_class = progress["class"]
 	_keep_class()
 	if tree_open() and not progress.has("tree_seen"):
-		progress["tree_seen"] = open_statuses() + open_classes()
+		progress["tree_seen"] = open_sections()
 	RunLog.path = SaveSlots.runs_path(i)
 	_save_progress()
 	_save()
@@ -307,6 +307,8 @@ func boss_beaten(boss: String) -> void:
 		for cls: String in open_classes():
 			if cls not in had:
 				classes_run.append(cls)
+				progress.get_or_add("classes_new", []).append(cls)
+				_save_progress()
 				get_tree().call_group("HUD", "show_pickup", "%s unlocked" % ItemDB.CLASSES[cls].name, Color(1.0, 0.8, 0.4))
 
 
@@ -633,14 +635,15 @@ func must_spend() -> bool:
 	return at_mirror and not sandbox and not dev_run and can_learn()
 
 ## Skill points reaching a level gives: one more each level (Drayton, Dec 21 2026: enough for a full movement branch and two
-## full status branches by floor 6, about level 10: 63 points). That is with all six statuses: without any it is 3 a level, and
-## each one this save has adds a sixth of the rest (Drayton, Dec 29 2026: not "able to buy all of the nodes off the bat").
+## full status branches by floor 6, about level 10: 63 points). That is with the whole tree. With only your class's skills in it it is
+## 3 every 2 levels, and each section this save has adds its share of the rest (Drayton, Dec 29 2026: not "able to buy all of the
+## nodes off the bat").
 func points_at(lv: int) -> int:
 	return _points_to(lv) - _points_to(lv - 1)
 
 
 func _points_to(lv: int) -> int:
-	return 3 * (lv - 1) + open_statuses().size() * (lv - 1) * (lv - 2) / 12
+	return (lv - 1) * (33 + open_sections().size() * (lv + 1)) / 22
 
 func _level_once() -> void:
 	xp -= xp_need()
@@ -667,7 +670,7 @@ const ADDITIVE_BOONS := ["max_health", "reach", "heal_on_kill", "kill_charge", "
 func new_tree(tree_seed: int, keep: Array = []) -> void:
 	var all := all_open()
 	tree = SkillTree.new(tree_seed, player_class) if all else SkillTree.new(tree_seed, player_class, Unlocks.locked_keys(progress),
-			progress.get("new_keys", []), open_statuses() + open_classes(), keep)
+			progress.get("new_keys", []), open_sections() + open_classes(), keep)
 	skills = {}
 	perks = {}
 	fresh_skills = {}
@@ -1197,6 +1200,16 @@ func open_statuses() -> Array:
 	return SkillTree.STATUS.keys() if all_open() else Unlocks.statuses(progress)
 
 
+## What the skill tree has besides your own class's skills (SkillTree.SECTIONS).
+func open_sections() -> Array:
+	return SkillTree.SECTIONS if all_open() else Unlocks.sections(progress)
+
+
+## Does this part turn up? The basic one of its slot does from the start, the others once bought (Unlocks.PARTS).
+func part_open(kind: String, type: String) -> bool:
+	return all_open() or Unlocks.part_open(progress, kind, type)
+
+
 ## The skill tree is closed on a save's first run and opens for good when that ends, however it went, or with its first floor 2
 ## boss (Drayton, Dec 29 2026: "that could be a good hook"). Until then levels only bank their points.
 func tree_open() -> bool:
@@ -1214,26 +1227,40 @@ func _open_tree() -> void:
 	get_tree().call_group("HUD", "show_pickup", "Skill tree unlocked", Color(1.0, 0.8, 0.4))
 
 
-## True once, after it opened.
-func tree_is_new() -> bool:
-	if slot <= 0 or not progress.has("tree_new") or not practice.is_empty():
-		return false
-	progress.erase("tree_new")
-	_save_progress()
-	return true
+## What opened since you were last told: classes, and "tree". Told once.
+func take_news() -> Array:
+	if slot <= 0 or sandbox or dev_run or not practice.is_empty():
+		return []
+	var out: Array = progress.get("classes_new", []) if hub else []       # (a class is no use before the hub)
+	if progress.has("tree_new"):
+		out = out + ["tree"]
+	if not out.is_empty():
+		progress.erase("tree_new")
+		if hub:
+			progress.erase("classes_new")
+		_save_progress()
+	return out
 
 
 ## The nodes the tree has gained since you last saw it on this save ("tree_seen": the sections it had): it grows them in.
 func tree_growth() -> Array:
 	if all_open() or not tree_open() or not practice.is_empty():
 		return []
-	var was: Dictionary = tree.shut_for(progress.get("tree_seen", []))
-	return was.keys().filter(func(id): return not tree.shut.has(id))
+	var old = tree_before()
+	return [] if old == null else tree.nodes.keys().filter(func(id): return not old.nodes.has(id))
+
+
+## This tree as it would be with the sections you last saw it with, or null if it has no others.
+func tree_before():
+	var seen: Array = progress.get("tree_seen", [])
+	if open_sections().all(func(k): return k in seen):
+		return null
+	return SkillTree.new(tree.run_seed, player_class, Unlocks.locked_keys(progress), progress.get("new_keys", []), seen, tree.sockets)
 
 
 func tree_seen() -> void:
 	if not all_open() and practice.is_empty():
-		progress["tree_seen"] = tree.sections.duplicate()
+		progress["tree_seen"] = open_sections()
 		_save_progress()
 
 

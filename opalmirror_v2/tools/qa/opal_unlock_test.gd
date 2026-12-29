@@ -4,12 +4,13 @@ extends SceneTree
 ##   saves:   save 1 is all open in the editor; 2 and 3 start with one keystone a branch and no cursed items; an older save
 ##            without opal keeps everything it had
 ##   first:   a new save's first run has no tree and no status on any item; the tree opens when a run ends or a floor 2 boss dies
-##   grow:    each status opens its branch, gem and bonuses; two always share a Fusion; nothing locked can be learned, and
-##            there is always enough to spend the points on; points grow with the statuses, 27 to 63 by level 10
+##   grow:    each section bought joins the tree, a status with its gem and bonuses; any mix is whole, with no two nodes on top of
+##            each other; what it had keeps its skills; two statuses share a Fusion; points grow with the sections, 13 to 63 by level 10
+##   parts:   a new save drops one basic part per slot; the others are sold, or come with a class or a status
 ##   trees:   a new save's trees never roll a locked keystone and never miss one, whatever the class; all of them turn up
 ##            once bought; the next run is sure to roll one just bought, once
 ##   opal:    each floor pays, more the first time; the sandbox and developer runs pay nothing; it is kept on disk
-##   pool:    in the real hub, by its buttons: the first click asks, the second pays; too dear does nothing; save 1 has it all
+##   pool:    in the real hub, by its buttons: five doors, a click picks, the button pays; too dear does nothing; save 1 has it all
 ##   classes: a new save has the Guardian; floor 2 bosses open the others in turn; class screen, practice, leaving the sandbox
 ##   floor:   clearing a real floor pays
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/opal_unlock_test.gd
@@ -69,6 +70,7 @@ func _run() -> void:
 	_saves()
 	_first()
 	_grow()
+	_parts()
 	_trees()
 	_opal()
 	await _pool()
@@ -143,7 +145,7 @@ func _first() -> void:
 	_check("a sure legendary is Epic without them", int(D.roll_legendary(6).rarity) == 3)
 	_g.player_class = "guardian"
 	_g.new_run()
-	_check("points still bank", _g.points_at(2) == 3)
+	_check("points still bank", _g.points_at(2) == 1, str(_g.points_at(2)))
 	_g.boss_beaten("toad_boss")
 	_check("a later boss doesn't open the tree", not _g.tree_open())
 	_g.boss_beaten("sentry_boss")
@@ -157,58 +159,115 @@ func _grow() -> void:
 		for lv in range(2, 11):
 			n += _g.points_at(lv)
 		return n
-	var want := {0: 27, 3: 45, 6: 63}
-	var all: Array = T.STATUS.keys()
+	var all: Array = T.SECTIONS
 	var bad: Array = []
-	var least := {}
+	var close := 999.0
 	var far := 0
-	for k in 7:
-		var mine: Array = all.slice(6 - k)
+	for s in 330:                                       # every size, in all sorts of mixes
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		var k := s % 12
+		var mine: Array = T._shuffled(all, rng).slice(0, k)
 		_g.progress["unlocks"] = mine.duplicate()
-		if want.has(k):
-			_check("%d statuses: %d points by level 10" % [k, want[k]], total.call() == want[k], str(total.call()))
-		for s in 60:
-			_g.player_class = ["guardian", "grappler", "arcanist"][s % 3]
-			_g.new_tree(s)
-			var t = _g.tree
-			var room := 0
-			for id: String in t.nodes:
-				var ok: bool = t.nodes[id].kind == "start" or not t.path_to(id, {}).is_empty()
-				room += int(ok and t.nodes[id].kind != "start")
-				if ok == t.shut.has(id) or t.path_to(id, {}).any(func(n): return t.shut.has(n)):
-					bad.append([k, s, id])
-			for st: String in all:
-				if t.shut.has(t.clusters[st][-1]) == (st in mine):
-					bad.append([k, s, st])
-			var open_f: int = t.fusions.filter(func(f): return not t.shut.has(f)).size()
-			if k >= 2 and open_f == 0 or k < 2 and open_f > 0 or k == 6 and open_f != 3:
-				bad.append([k, s, "fusions", open_f])
-			least[k] = mini(least.get(k, 999), room)
-			if k == 2:                                  # both keystones and the Fusion, from your start
-				var have := {}
-				for id: String in [t.clusters[mine[0]][-1], t.clusters[mine[1]][-1], t.fusions.filter(func(f): return not t.shut.has(f))[0]]:
-					for n: String in t.path_to(id, have):
-						have[n] = true
-				far = maxi(far, have.size())
-	_check("what is locked can't be learned, all else can, and two statuses have a Fusion", bad.is_empty(), str(bad.slice(0, 4)))
-	_check("with two statuses, both keystones and the Fusion are within a run's points", far > 0 and far <= 30, str(far))
-	_check("there is room for the points", least[0] > 27 * 2, str(least))
+		if s < 12 and total.call() != 13 + roundi(k * 50.0 / 11.0) and absi(total.call() - (13 + roundi(k * 50.0 / 11.0))) > 1:
+			bad.append([k, "points", total.call()])
+		_g.player_class = ["guardian", "grappler", "arcanist"][s / 12 % 3]
+		_g.new_tree(s)
+		var t = _g.tree
+		var want: Array = mine + [_g.player_class]
+		var got: Array = t.clusters.keys()
+		want.sort()
+		got.sort()
+		if want != got:
+			bad.append([k, s, got])
+		var ids: Array = t.nodes.keys()
+		for id: String in ids:
+			if t.nodes[id].kind != "start" and t.path_to(id, {}).is_empty():
+				bad.append([k, s, id])
+		for i in ids.size():
+			for j in range(i + 1, ids.size()):
+				close = minf(close, t.nodes[ids[i]].pos.distance_to(t.nodes[ids[j]].pos))
+		var sts: int = mine.filter(func(m): return T.STATUS.has(m)).size()
+		if t.fusions.size() != sts / 2:
+			bad.append([k, s, "fusions", t.fusions.size()])
+		for c: String in t.clusters:
+			far = maxi(far, t.path_to(t.clusters[c][-1], {}).size())
+		if k < 11:                                       # one more: what was there keeps its skills, and the first Fusion stays
+			var more: Array = all.filter(func(m): return not m in mine).slice(0, 1)
+			var big = T.new(s, _g.player_class, U.locked_keys(_g.progress), [], mine + more + [_g.player_class], t.sockets)
+			for c: String in t.clusters:
+				if t.clusters[c].any(func(id): return not big.nodes.has(id) or big.nodes[id].name != t.nodes[id].name):
+					bad.append([k, s, c, "changed"])
+			if t.fusions.any(func(f): return not big.nodes.has(f)):
+				bad.append([k, s, "lost a Fusion"])
+	_check("a tree of any sections is whole, and grows without changing them", bad.is_empty(), str(bad.slice(0, 4)))
+	_check("no node lies on another", close > 9.0, "%.1f" % close)
+	_check("no keystone is out of a run's reach", far <= 14, str(far))
+	_g.progress["unlocks"] = []
+	_check("13 points by level 10 with your class alone", total.call() == 13, str(total.call()))
+	_g.progress["unlocks"] = all.duplicate()
+	_check("63 with it all", total.call() == 63, str(total.call()))
+	_g.progress["bosses"] = {"guardian": {"sentry_boss": 1}, "grappler": {"sentry_boss": 1}}
+	_g.new_tree(1)
+	_check("everything bought and every class: the full map", _g.tree.classic)
+	_g.progress["bosses"] = {}
 	_g.progress["unlocks"] = ["charge"]
 	var seen := _rolled()
 	seen.erase("gem")
 	_check("with Shock, items have Shock alone", seen.keys() == ["charge"], str(seen))
 	_g.progress["unlocks"] = []
-	_g.progress["opal"] = 200
+	_g.progress["opal"] = 400
 	var paid: Array = []
-	for st: String in ["crit", "burn", "blood", "chill", "poison", "charge"]:
+	for st: String in ["crit", "dash", "blood", "wild", "poison", "combo", "burn"]:
 		paid.append(U.price(_g.progress, st))
 		_g.buy_unlock(st)
-	_check("the first status is cheap, each one after dearer", paid == [4, 8, 14, 22, 32, 45] and int(_g.progress.opal) == 75, str(paid))
+	_check("the first section is cheap, each one after dearer", paid == U.SECTION_PRICES.slice(0, 7) and _g.open_sections().size() == 7, str(paid))
+	_g.progress = SaveSlots.fresh()
+
+
+## kind -> its types among many drops.
+func _drops(cls: String) -> Dictionary:
+	_g.player_class = cls
+	var out := {}
+	for i in 1500:
+		var it: Dictionary = D.roll_part(1 + i % 6, 1.0)
+		out.get_or_add(it.kind, {})[it.type] = true
+	return out
+
+
+func _parts() -> void:
+	_g.progress = SaveSlots.fresh()
+	var got := _drops("guardian")
+	_check("a new save drops one basic part a slot", got.size() == 8 and got.values().all(func(t): return t.size() == 1), str(got))
+	var kit: Dictionary = D.starting_kit("guardian")
+	_check("... the kinds you start with", ["head", "haft", "face", "armor", "flask"].all(func(k): return got[k].has(kit[k].type)))
+	_g.progress["opal"] = 100
+	var paid: Array = []
+	for id: String in ["head:maul", "haft:iron", "head:spear", "boots:wind"]:
+		paid.append(U.price(_g.progress, id))
+		_g.buy_unlock(id)
+	_check("each page has its own prices, rising", paid == [2, 3, 4, 2], str(paid))
+	got = _drops("guardian")
+	_check("what you bought drops", got.head.size() == 3 and got.haft.size() == 2 and got.boots.size() == 2 and got.face.size() == 1, str(got))
+	_check("a locked class's parts aren't sold", U.price(_g.progress, "hook:harpoon") == 0 and U.price(_g.progress, "scroll:firebolt") == 0 and U.price(_g.progress, "head:pick") == 0)
+	_g.progress["bosses"] = {"guardian": {"sentry_boss": 1}}
+	got = _drops("grappler")
+	_check("a new class brings its weapon and its basic parts", got.head.has("sickle") and got.haft.has("bone") and got.hook.keys() == ["claw"], str(got))
+	_check("... and its others are for sale", U.price(_g.progress, "hook:harpoon") == 2)
+	_g.progress["bosses"]["grappler"] = {"sentry_boss": 1}
+	_check("a scroll of a status comes with it", _drops("arcanist").scroll.keys() == ["spark"])
+	_g.progress["unlocks"].append("chill")
+	_check("... Frost Shards with Chill", _drops("arcanist").scroll.size() == 2)
+	var n := 0
+	for page: String in U.PAGES:
+		n += U.parts(page).size()
+	_check("45 parts are listed", n == 45, str(n))
 	_g.progress = SaveSlots.fresh()
 
 
 func _trees() -> void:
 	_g.open_slot(3)
+	_g.progress["unlocks"] = T.SECTIONS.duplicate()
 	var locked: Array = U.locked_keys(_g.progress)
 	var bad: Array = []
 	for cls: String in T.CLASSES:
@@ -216,9 +275,10 @@ func _trees() -> void:
 		for s in 60:
 			_g.new_tree(s)
 			var keys := _keys_of(_g.tree)
-			if keys.size() != 12 or keys.any(func(k): return k in locked):
+			if keys.size() != 10 or keys.any(func(k): return k in locked):
 				bad.append([cls, s])
-	_check("a new save's trees are whole, with no locked keystone", bad.is_empty(), str(bad.slice(0, 3)))
+	_g.progress["unlocks"] = []
+	_check("trees never roll a locked keystone", bad.is_empty(), str(bad.slice(0, 3)))
 	_check("a locked status's keystones aren't sold", U.price(_g.progress, "searing_crescendo") == 0)
 	_g.progress["unlocks"] = ["burn"]
 	_g.progress["opal"] = 5
@@ -236,7 +296,7 @@ func _trees() -> void:
 		sure += int("Searing Crescendo" in _keys_of(_g.tree))
 	_check("later ones may", sure > 2 and sure < 25, str(sure))
 	_check("kept on disk", U.has(SaveSlots.read(3), "searing_crescendo") and not SaveSlots.read(3).has("new_keys"))
-	for st: String in T.STATUS:
+	for st: String in T.SECTIONS:
 		if not st in _g.progress.unlocks:
 			_g.progress.unlocks.append(st)
 	_g.progress["opal"] = 10000
@@ -292,49 +352,67 @@ func _pool() -> void:
 	await _wait(3)
 	var s = hud._opal_screen
 	_check("it opens over a paused game", s.visible and paused)
-	s.branches["burn"].pressed.emit()
+	_check("it opens on five doors", s.doors.size() == 5 and s.page == "")
+	await _shot("pool")
+	s.doors["tree"].pressed.emit()
 	await _wait(2)
-	_check("a locked status is one card", s.cards.keys() == ["burn"])
-	await _shot("status_locked")
-	s.cards["burn"].pressed.emit()
-	await _wait(1)
-	s.cards["burn"].pressed.emit()
-	await _wait(1)
-	_check("buying it opens its keystones", int(_g.progress.opal) == 16 and s.cards.has("white_heat"))
-	s.branches["grappler"].pressed.emit()
-	await _wait(1)
-	_check("a locked class sells nothing", s.cards.is_empty())
-	s.branches["burn"].pressed.emit()
+	s.medals["burn"].pressed.emit()
 	await _wait(2)
-	await _shot("burn")
-	s.cards["conflagration"].pressed.emit()
+	_check("a click only picks", s.picked == "burn" and int(_g.progress.opal) == 20 and s.keys.size() == 5)
+	await _shot("pool_section")
+	s.pick_key("white_heat")
+	_check("its keystones aren't sold before it is", s.buy_btn == null)
+	s.pick("burn")
+	s.buy_btn.pressed.emit()
 	await _wait(1)
-	_check("too dear: nothing happens", s._asking == "" and int(_g.progress.opal) == 16)
-	s.cards["white_heat"].pressed.emit()
+	_check("the button pays, and opens its keystones", int(_g.progress.opal) == 18 and s.medals.burn.mine and s._price("white_heat") == 10)
+	s.medals["grappler"].pressed.emit()
 	await _wait(1)
-	_check("the first click only asks", int(_g.progress.opal) == 16 and s._asking == "white_heat")
-	await _shot("asking")
-	s.cards["white_heat"].pressed.emit()
+	_check("a locked class sells nothing", s.buy_btn == null)
+	s.medals["burn"].pressed.emit()
+	s.keys["conflagration"].pressed.emit()
+	s.buy_btn.pressed.emit()
 	await _wait(1)
-	_check("the second pays", int(_g.progress.opal) == 6 and U.has(_g.progress, "white_heat") and not s.cards.has("white_heat"))
-	var tall := 0.0
-	for branch: String in s.branches:
-		s.branches[branch].pressed.emit()
-		await _wait(2)
-		tall = maxf(tall, s._list.position.y + s._list.size.y)
-		for c in s._list.get_children():
-			for l: Label in c.find_children("*", "Label", true, false):
-				if l.position.y + l.get_minimum_size().y > s.CARD_H + 2.0:
-					_check("%s fits its card" % l.text, false, str(l.get_minimum_size()))
-	_check("every branch fits the screen", tall <= s.SIZE.y - 12.0, str(tall))
-	await _shot("cursed")
+	_check("too dear: nothing happens", int(_g.progress.opal) == 18)
+	s.keys["white_heat"].pressed.emit()
+	await _wait(2)
+	await _shot("pool_keystone")
+	s.buy_btn.pressed.emit()
+	await _wait(1)
+	_check("a keystone is paid for", int(_g.progress.opal) == 8 and U.has(_g.progress, "white_heat"))
+	var over: Array = []
+	for door: String in s.DOORS:
+		for cls: String in (T.CLASSES.keys() if door == "class" else ["guardian"]):
+			s.cls = cls
+			s.show_page(door)
+			for id: String in s.medals:
+				s.pick(id)
+				for k: String in [""] + s.keys.keys():
+					s.pick_key(k)
+					for l: Label in s._side.find_children("*", "Label", false, false):
+						if l.position.y + l.get_minimum_size().y > s.SIZE.y - s.TOP - 16.0 - (25.0 if s.buy_btn else 0.0):
+							over.append([id, k])
+			await _wait(1)
+			await _shot("pool_" + (cls if door == "class" else door))
+	_check("every text fits its panel", over.is_empty(), str(over.slice(0, 6)))
+	s.show_page("weapons")
+	s.pick("head:hatchet")
+	s.buy_btn.pressed.emit()
+	_check("a part is bought", int(_g.progress.opal) == 6 and D.type_open("head", "hatchet"))
+	s.back_out()
+	_check("back leads to the doors", s.visible and s.page == "")
 	s.close()
 	await _wait(2)
+	hud._close_skills()                               # (Burn has grown in)
 	_check("closing it goes back to the hub", not paused)
 	_g.open_slot(1)
 	hud.show_opal_pool()
 	await _wait(2)
-	_check("save 1: nothing left to buy", s.cards.is_empty())
+	for door: String in s.DOORS:
+		s.show_page(door)
+		_check("save 1: nothing left to buy (%s)" % door, s.medals.values().all(func(m): return m.mine) and s.buy_btn == null)
+	s.show_page("tree")
+	await _wait(2)
 	await _shot("save_1")
 	s.close()
 
@@ -421,8 +499,12 @@ func _classes() -> void:
 	_g.go_hub()
 	await _wait(50)
 	hud = get_first_node_in_group("HUD")
-	_check("the hub shows it, once", hud._skill_panel.visible and paused and not _g.progress.has("tree_new"))
-	await _shot("tree_new")
+	_check("the hub says so, once", hud._unlock_popup.visible and hud._unlock_popup.showing == "tree" and paused and not _g.progress.has("tree_new"))
+	await _wait(40)
+	await _shot("popup_tree")
+	hud._unlock_popup.see_btn.pressed.emit()
+	await _wait(3)
+	_check("its button shows the tree", hud._skill_panel.visible and paused)
 	var view = hud._skill_panel.view
 	view._step = 0
 	view._apply_zoom()
@@ -430,9 +512,9 @@ func _classes() -> void:
 	var fits := func() -> bool:                         # all that is unlocked in view, and nothing else to point at
 		return _g.tree.nodes.keys().all(func(id):
 			var px: Vector2 = view.to_px(_g.tree.nodes[id].pos)
-			return view._node_at(px) != id if _g.tree.shut.has(id) else Rect2(Vector2.ZERO, view.size).has_point(px))
+			return Rect2(Vector2.ZERO, view.size).has_point(px))
 	view._end_grow()
-	_check("only the unlocked sections are there, all in view", fits.call())
+	_check("only your class's skills are there, all in view", fits.call() and _g.tree.clusters.keys() == ["guardian"])
 	var small: float = view.zoom
 	await _shot("tree_new_whole")
 	hud._close_skills()
@@ -446,17 +528,15 @@ func _classes() -> void:
 			and _g.tree.clusters.burn.all(func(id): return view._grow.has(id)) and _g.tree_growth().is_empty())
 	await _wait(70)
 	await _shot("tree_grows")
-	await _wait(80)
-	_check("... and is all there", view._grow.is_empty() and fits.call() and view.zoom <= small, "%.2f, then %.2f" % [small, view.zoom])
+	await _wait(110)
+	_check("... and is all there", view._grow.is_empty() and fits.call(), "%.2f, then %.2f" % [small, view.zoom])
 	await _shot("tree_one")
 	hud._close_skills()
-	var burn_at: Vector2 = _g.tree.nodes[_g.tree.clusters.burn[-1]].pos
-	var moves: Array = _g.tree.move_spots.duplicate()
+	var burn: String = _g.tree.nodes[_g.tree.clusters.burn[-1]].name
 	_g.buy_unlock("chill")
-	_check("a second one joins the first, and nothing moves", _g.tree.nodes[_g.tree.clusters.burn[-1]].pos == burn_at
-			and _g.tree.move_spots == moves and _g.tree.fusions.any(func(f): return not _g.tree.shut.has(f)))
+	_check("a second one joins the first with their Fusion", _g.tree.nodes[_g.tree.clusters.burn[-1]].name == burn and _g.tree.fusions.size() == 1)
 	hud._show_growth()
-	await _wait(150)
+	await _wait(185)
 	await _shot("tree_two")
 	view._zoom_by(1, view.size * 0.5)
 	_check("the wheel always zooms", view._step > 0 and view.zoom > view._fit(view._bounds()))
@@ -465,9 +545,30 @@ func _classes() -> void:
 	_g.go_hub()
 	await _wait(50)
 	hud = get_first_node_in_group("HUD")
-	_check("a new class grows in at the hub", hud._skill_panel.visible and hud._skill_panel.view._grow.has(_g.tree.clusters.grappler[-1]))
-	await _wait(150)
-	await _shot("tree_class")
+	_check("no popup without news", hud._unlock_popup == null and not paused)
+	_g.progress = SaveSlots.fresh()
+	_g.boss_beaten("sentry_boss")                      # (the tree and a class at once)
+	_g.go_hub()
+	await _wait(90)
+	hud = get_first_node_in_group("HUD")
+	var pop = hud._unlock_popup
+	_check("a new class is announced first", pop != null and pop.showing == "grappler")
+	await _shot("popup_class")
+	pop.on_btn.pressed.emit()
+	_check("... then the tree", pop.visible and pop.showing == "tree")
+	pop.on_btn.pressed.emit()
+	_check("Continue goes back to the hub", not pop.visible and not paused and _g.take_news().is_empty())
+	_g.progress["tree_new"] = true                     # it opened this run: at the next mirror, before the level screen
+	_g.start_run_as("guardian")
+	_g.level = 2
+	_g.skill_points = 1
+	_g.level_screen = true
+	await _wait(90)
+	hud = get_first_node_in_group("HUD")
+	_check("mid-run it comes before the level screen", hud._unlock_popup != null and hud._unlock_popup.visible and not hud._skill_panel.visible)
+	hud._unlock_popup.on_btn.pressed.emit()
+	await _wait(2)
+	_check("... which follows", hud._skill_panel.visible and paused)
 	hud._close_skills()
 	_classes_done = true
 

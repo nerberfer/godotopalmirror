@@ -1,10 +1,11 @@
 extends RefCounted
 ## What a save opens between runs, for opal (Drayton, Dec 23 and 29 2026; notes/progression.md). Every floor cleared pays opal, kept
-## whatever happens to the run, and the hub's opal pool sells what isn't in the game yet: most of the skill tree's keystones,
-## the six statuses (each with its branch of the tree, its gem and its bonuses on items), and cursed items. The tree itself opens
+## whatever happens to the run, and the hub's opal pool sells what isn't in the game yet, in PAGES: sections of the skill tree and
+## their keystones, weapon parts, gear, each class's off-hand parts, and cursed items. The tree opens with your class's skills only,
 ## when a save's first run ends, or with the first floor 2 boss. Enemies stay tuned for a save with a lot unlocked.
-## In the save: "opal" (what you have), "unlocks" (ids bought), "opal_floors" (floors whose first clear has paid),
+## In the save: "opal" (what you have), "unlocks" (ids bought, in order), "opal_floors" (floors whose first clear has paid),
 ## "tree" (the skill tree is open), "new_keys" (keystones bought since the last run began: the next one is sure to roll them).
+## Ids: a section of the tree by its name ("dash", "burn"), a keystone by its perk, a part as "kind:type".
 ## Classes come from boss wins instead: class_open.
 ## No class_name on purpose: Game and the pool's screen preload it.
 
@@ -14,12 +15,23 @@ const PAY_LAST := 50                      # the last boss
 const PAY_FIRST := 5                      # on top, the first time this save clears each floor
 const FREE := 1                           # keystones each branch starts with (Drayton, Dec 29 2026; it was two)
 const PRICES := [2, 5, 10, 20, 40]          # the branch's others, in KEYS order. Early unlocks are cheap (Drayton)
-const STATUS_PRICES := [4, 8, 14, 22, 32, 45]      # the first status you buy, the second...: any order
+const SECTION_PRICES := [2, 5, 8, 12, 16, 20, 25, 30, 36, 42, 50]      # the first section of the tree you buy, the second...: any order
+const PART_PRICES := [2, 3, 4, 6, 8, 10, 12, 15, 18, 21, 24, 27]       # the first part you buy on a page, the second...
 const CURSED := "cursed_items"
 const CURSED_PRICE := 30
 const TEST_SLOT := 1
 ## A new save has the Guardian only (Drayton, Dec 29 2026). Class -> the one whose first floor 2 boss win opens it.
 const CLASS_AFTER := {"grappler": "guardian", "arcanist": "grappler"}
+
+## The basic part of each slot, which every save drops (Drayton, Dec 29 2026: "the first run should limit drop pools to just the most
+## basic option in each inventory slot"), and so do the parts each class you have starts with (ItemDB.CLASSES.kit): with the
+## Guardian only that is one of each.
+const BASIC := {"head": [], "haft": [], "armor": ["leather"], "boots": ["runner"], "flask": ["tonic"],
+	"face": ["oak"], "rim": ["bronze"], "emblem": ["bash"], "hook": ["claw"], "chain": ["rope"], "glove": ["leather"],
+	"staff": ["ash"], "scroll": ["spark"]}
+## Page of the pool -> the kinds of part it sells. (Gems and two scrolls come with their status.)
+const PAGES := {"weapons": ["head", "haft"], "gear": ["armor", "boots", "flask"], "guardian": ["face", "rim", "emblem"],
+	"grappler": ["hook", "chain", "glove"], "arcanist": ["staff", "scroll"]}
 
 ## Branch (SkillTree cluster) -> its keystones: the first FREE are there from the start, the rest are sold, simple ones cheapest.
 const KEYS := {
@@ -64,9 +76,45 @@ static func statuses(save: Dictionary) -> Array:
 	return SkillTree.STATUS.keys().filter(func(st): return has(save, st))
 
 
-## Can its trees grow into this branch? Movement always, a status once bought, a class once opened.
+## The sections of the tree this save has.
+static func sections(save: Dictionary) -> Array:
+	return SkillTree.SECTIONS.filter(func(k): return has(save, k))
+
+
+## Is this branch in its trees? A class once opened, the rest once bought.
 static func branch_open(save: Dictionary, branch: String) -> bool:
-	return has(save, branch) if SkillTree.STATUS.has(branch) else class_open(save, branch)
+	return has(save, branch) if branch in SkillTree.SECTIONS else class_open(save, branch)
+
+
+## Can this part drop on this save?
+static func part_open(save: Dictionary, kind: String, type: String) -> bool:
+	return type in BASIC.get(kind, [type]) or has(save, "%s:%s" % [kind, type]) or part_class(save, kind, type) != ""
+
+
+## A class this save has that starts with this part ("" for none): it drops then.
+static func part_class(save: Dictionary, kind: String, type: String) -> String:
+	for cls: String in ItemDB.CLASSES:
+		if ItemDB.CLASSES[cls].kit.get(kind, "") == type and class_open(save, cls):
+			return cls
+	return ""
+
+
+## Everything a page sells, "kind:type", the ones that drop from the start left out unless `all`.
+static func parts(page: String, all: bool = false) -> Array:
+	var out: Array = []
+	for kind: String in PAGES[page]:
+		for type: String in ItemDB.table_for(kind):
+			if (all or not type in BASIC[kind]) and not (kind == "scroll" and ItemDB.SCROLL_THEMES.has(type)):
+				out.append("%s:%s" % [kind, type])
+	return out
+
+
+## The page that sells a part, or "".
+static func page_of(id: String) -> String:
+	for page: String in PAGES:
+		if id.get_slice(":", 0) in PAGES[page]:
+			return page if id in parts(page) else ""
+	return ""
 
 
 ## A save has the skill tree once a run of it has ended, however it went (Drayton, Dec 29 2026).
@@ -78,15 +126,20 @@ static func tree_open(save: Dictionary) -> bool:
 static func price(save: Dictionary, id: String) -> int:
 	if has(save, id):
 		return 0
-	if SkillTree.STATUS.has(id):
-		return STATUS_PRICES[statuses(save).size()]
+	if id in SkillTree.SECTIONS:
+		return SECTION_PRICES[sections(save).size()]
+	if id.contains(":"):
+		var page := page_of(id)
+		if page == "" or part_open(save, id.get_slice(":", 0), id.get_slice(":", 1)) or ItemDB.CLASSES.has(page) and not class_open(save, page):
+			return 0
+		return PART_PRICES[parts(page).filter(func(k): return has(save, k)).size()]
 	for branch: String in KEYS:
 		if not branch_open(save, branch) and KEYS[branch].any(func(k): return SkillTree.perk_id(k) == id):
 			return 0
 	return int(wares().get(id, 0))
 
 
-## id -> its price: the keystones and cursed items. (The statuses' depends on how many you have: price.)
+## id -> its price: the keystones and cursed items. (The rest depends on how many you have: price.)
 static func wares() -> Dictionary:
 	var out := {}
 	for branch: String in KEYS:
@@ -117,7 +170,7 @@ static func buy(save: Dictionary, id: String) -> bool:
 		return false
 	save["opal"] = int(save.get("opal", 0)) - cost
 	save.get_or_add("unlocks", []).append(id)
-	if id != CURSED and not SkillTree.STATUS.has(id):
+	if wares().has(id) and id != CURSED:
 		save.get_or_add("new_keys", []).append(id)
 	return true
 

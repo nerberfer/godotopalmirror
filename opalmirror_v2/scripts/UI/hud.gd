@@ -106,6 +106,7 @@ const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
 const PracticeScreen := preload("res://scripts/UI/practice_screen.gd")
 const LessonScreen := preload("res://scripts/UI/lesson_screen.gd")
 const PracticeAsk := preload("res://scripts/UI/practice_ask.gd")
+const UnlockPopup := preload("res://scripts/UI/unlock_popup.gd")
 const ClassScreen := preload("res://scripts/UI/class_screen.gd")
 const OpalScreen := preload("res://scripts/UI/opal_screen.gd")
 var _practice_screen: PracticeScreen
@@ -113,6 +114,7 @@ var _lesson_screen: LessonScreen
 var _practice_ask: PracticeAsk   # the hub's mirror, before you ever practiced
 var _class_screen: ClassScreen    # the hub's mirror
 var _opal_screen: OpalScreen      # the hub's pool
+var _unlock_popup: UnlockPopup    # the skill tree or a class just opened
 var _run_log: RunLogScreen        # past runs, from the end screen
 var _sandbox_ui: SandboxUI = null
 var _menu_open := false
@@ -238,14 +240,15 @@ func _ready() -> void:
 	_on_coins(Game.coins)
 	_on_xp(Game.xp, Game.xp_need(), Game.level)
 	_on_potions(Game.potions)
-	if Game.level_screen and not Game.tree_open():      # (a save's first run: the levels, but no tree yet)
+	var news := Game.take_news()
+	if not news.is_empty():
+		_say_news.call_deferred(news)
+	elif Game.level_screen and not Game.tree_open():      # (a save's first run: the levels, but no tree yet)
 		Game.level_screen = false
 		_say_levels.call_deferred()
 	elif Game.level_screen:
-		show_level_screen.call_deferred(Game.tree_is_new())
-	elif Game.tree_is_new():
-		_show_growth.call_deferred(true)
-	elif Game.hub and not Game.tree_growth().is_empty():      # (a class)
+		show_level_screen.call_deferred()
+	elif Game.hub and not Game.tree_growth().is_empty():
 		_show_growth.call_deferred()
 
 
@@ -1139,10 +1142,29 @@ func show_skills(says: String = "") -> void:
 
 ## What has been unlocked grows into the tree, or (`first`) all of it (Drayton, Dec 29 2026: "it could actually expand as unlocks happen").
 func _show_growth(first: bool = false) -> void:
+	var before = null if first else Game.tree_before()
 	var ids: Array = Game.tree.nodes.keys() if first else Game.tree_growth()
 	show_skills("Unlocked. Levels give points to spend." if first else "")
-	_skill_panel.view.grow(ids)
+	_skill_panel.view.grow(ids, before)
 	Sfx.play("skill_unlock")
+
+
+## What this save has just opened, before anything else; then the level screen if there is one.
+func _say_news(news: Array) -> void:
+	_unlock_popup = UnlockPopup.new()
+	add_child(_unlock_popup)
+	_unlock_popup.done.connect(func(see: bool):
+		_close_pause()
+		if "tree" in news:
+			Game.tree_seen()
+		if Game.level_screen and Game.tree_open():
+			show_level_screen("tree" in news)
+		elif Game.level_screen:
+			Game.level_screen = false
+			_say_levels()
+		elif see:
+			_show_growth(true))
+	_open_page(_unlock_popup.open.bind(news))
 
 
 func _say_levels() -> void:
