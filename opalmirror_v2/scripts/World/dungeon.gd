@@ -3029,11 +3029,12 @@ func _ruin_enemies() -> void:
 				placed += 1
 
 
-## Sandstone's fights are dealt as cards, a mix of enemies and how it starts (fight_deck.gd; Drayton, Dec 29 2026). There
-## are more enemies than before so that they can share rooms: their loot shrinks to match (loot_share).
-const DEALT_LOOT := 8.2          # enemies floors 1 and 2 held before this, which their loot was set for
+## Fights are dealt as cards, a mix of enemies and how it starts (fight_deck.gd; Drayton, Dec 29 2026). Floors 1 and 2 hold more
+## enemies than before so that they can share rooms, and their loot shrinks to match (loot_share).
+const DEALT_LOOT := {1: 8.2, 2: 8.2, 3: 9.0, 4: 11.0, 5: 13.0, 6: 15.0}      # enemies a floor held before this, which its loot was set for
 const DEALT_ELITES := 1.4        # floor 1 used to promise an elite in some rooms: this comes to as many
-const QUIET_CHANCE := 0.55       # how often one room is left empty (as often as before)
+const QUIET_CHANCE := 0.55       # how often floors 1 and 2 leave a room empty (as often as before)...
+const QUIET_LATER := 0.08        # ... and the floors after them
 var loot_share := 1.0            # Enemy._drop_loot
 
 func _deal_fights() -> void:
@@ -3046,7 +3047,7 @@ func _deal_fights() -> void:
 		_spawn_boss()
 	rooms.shuffle()
 	var small := func(r: int) -> bool: return ruin.spaces[r].purpose == "passage"
-	if randf() < QUIET_CHANCE:                     # never next to the start; a chamber on a hallway if there is one
+	if randf() < (QUIET_CHANCE if Game.floor_num <= 2 else QUIET_LATER):                     # never next to the start; a chamber on a hallway if there is one
 		var can: Array = rooms.filter(func(r) -> bool: return int(depth.get(r, 1)) > 1)
 		can.sort_custom(func(a, b) -> bool: return small.call(a) and not small.call(b))
 		if not can.is_empty():
@@ -3058,23 +3059,25 @@ func _deal_fights() -> void:
 				"wave": String(ruin.spaces[r].kind) in SURPRISE_ROOMS + WAVE_ROOMS}),
 		Game.fights_seen(ruin.biome), Game.fights_run)
 	Game.fights_dealt(ruin.biome, cards.map(func(c) -> String: return c.id))
-	var champion: bool = cards.any(func(c) -> bool: return c.start == "champion")      # (then the floor's other fights have no elite)
+	# as many elites as before: a champion is the only one on floor 2, and one of several from floor 3
+	var champion: bool = cards.any(func(c) -> bool: return c.start == "champion")
+	var elites := Game.elite_chance() * (DEALT_ELITES if Game.floor_num <= 2 else 1.0) * (0.0 if champion and Game.floor_num <= 2 else 1.0)
 	var used := 0
 	for i in rooms.size():
-		used += _set_fight(rooms[i], cards[i], depth, not champion)
-	loot_share = minf(DEALT_LOOT / maxf(used, 1.0), 1.0)
+		used += _set_fight(rooms[i], cards[i], depth, elites)
+	loot_share = minf(float(DEALT_LOOT[Game.floor_num]) / maxf(used, 1.0), 1.0)
 	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
 	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
 	_par_enemies = used
 
 
 ## Puts a card's enemies in room `ri`. Returns how many there are, those still under the floor included.
-func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := true) -> int:
+func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := 0.0) -> int:
 	var up: Array = []                             # standing there
 	var under: Array = []                          # [kind, how many] still to burst out
 	for g: Array in card.groups:
 		var n: int = mini(int(g[1]), CHAMBER_MOST) if ruin.spaces[ri].purpose == "passage" else int(g[1])
-		if card.start == "ambush" and not g[0] in SPAWN_ROOTED or card.start == "wave" and is_same(g, card.groups[-1]):
+		if card.start == "ambush" and not g[0] in FightDeck.DOZES or card.start == "wave" and is_same(g, card.groups[-1]):
 			under.append([g[0], n])
 			continue
 		for _j in n:
@@ -3089,13 +3092,15 @@ func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := true) ->
 			up.append(e)
 			if card.start == "ambush":
 				e.doze()
-	if card.start == "champion":                   # the biggest of them: a Burrower, else a Sentry
-		var best: Array = up.filter(func(e) -> bool: return kind_of(e) != "scarab")
+	if card.start == "champion":                   # the last of them that isn't a small one of a pair or pack
+		var best: Array = up.filter(func(e) -> bool: return not kind_of(e) in ["scarab", "wisp"])
+		if best.is_empty():
+			best = up
 		if not best.is_empty():
 			best[-1].make_elite(_roll_elite_traits())
-	elif elites:
+	else:
 		for e: Enemy in up:
-			if not e.asleep and randf() < Game.elite_chance() * DEALT_ELITES:
+			if not e.asleep and randf() < elites:
 				e.make_elite(_roll_elite_traits())
 	if under.is_empty():
 		for e: Enemy in up:
@@ -3104,6 +3109,10 @@ func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := true) ->
 		return up.size()
 	var s := _bury(ri, under, "wave" if card.start == "wave" else "buried")
 	s.others = up
+	if Game.floor_num > 2:                         # (floors 1 and 2: only those you can see)
+		for row: Array in s.enemies:
+			if randf() < elites:
+				row.append(_roll_elite_traits())
 	return up.size() + s.enemies.size()
 
 
@@ -3189,7 +3198,7 @@ func _surprise(ri: int, kind: String) -> RoomSurprise:
 	s.room = ri
 	s.kind = kind
 	if ruin.biome != "sandstone":
-		s.dust = Color(0.5, 0.48, 0.5)
+		s.dust = Color(0.36, 0.42, 0.3) if ruin.biome == "grotto" else Color(0.5, 0.42, 0.56)
 	entities.add_child(s)
 	s.global_position = ruin.spaces[ri].center
 	s.add_to_group("Surprise")
