@@ -209,9 +209,10 @@ func _play(s: Node) -> void:
 	if struck < 60:
 		_problem("their first attack started after %.1f s (%s, %s)" % [struck / 60.0, s.kind, _d.ruin.spaces[s.room].kind])
 	var paid: bool = false
+	var halves: int = 2 * fresh.filter(func(e) -> bool: return "splitting" in e.elite_traits).size()      # (two copies each)
 	for e in fresh:
 		if is_instance_valid(e) and not e.is_dead:
 			e.on_death()
 	await _frames(5)
-	if _d._enemies_alive != was - (due if s.kind != "chest" else 0):
+	if _d._enemies_alive != was - (due if s.kind != "chest" else 0) + halves:
 		_problem("%d left once they're dead, not %d" % [_d._enemies_alive, was - (due if s.kind != "chest" else 0)])

@@ -16,11 +16,14 @@ const RING := Vector2(4.0, 8.5)  # m from you that they come up
 const WAVE_AT := 0.5             # share of the others' health left when the second wave comes
 const FIRST_ATTACK := 1.3        # s before the first of them may start an attack, and between each
 const STAGGER := 0.5
+const HEAVE := 0.35              # s a big one takes to come up
+const WISP_Y := 1.3              # m up, where a Wisp hovers
+const WISP_LIGHT := Color(1.0, 0.6, 0.9)
 
 var dungeon: Node                # Dungeon
 var room := -1
 var kind := "buried"
-var enemies: Array = []          # [[enemy kind, where on the floor]]
+var enemies: Array = []          # [[enemy kind, where on the floor, elite traits if any]]
 var sleeper: Node3D = null       # dozing: the Sentry
 var others: Array = []           # wave: who is fighting already; buried: Sentries dozing over them, which wake with them
 var chest: Node3D = null
@@ -82,15 +85,20 @@ func spring() -> void:
 	left = enemies.size()
 	var p = dungeon.player
 	for row: Array in enemies:
-		var near := _round_you(p.global_position)
+		var near := _round_you(p.global_position, maxf(dungeon.SPAWN_ROOM.get(row[0], 0.8), 0.8))
+		if near == Vector3.INF and row[1].distance_to(p.global_position) < RING.x:      # (you stand where it lies: tighter will do)
+			near = _round_you(p.global_position, 0.8)
 		if near != Vector3.INF:
 			row[1] = near
 	var mid := Vector3.ZERO
 	for row: Array in enemies:
 		mid += row[1] / enemies.size()
-	Sfx.play_at("sand_blast", mid + Vector3.UP * 0.5)
+	Sfx.play_at("wisp_glint" if enemies.all(func(r) -> bool: return r[0] == "wisp") else "sand_blast", mid + Vector3.UP * 0.5)
 	for k in 5:
 		for row: Array in enemies:
+			if row[0] == "wisp":                     # it blinks in: light gathers where it will be
+				FX.burst(dungeon.entities, row[1] + Vector3.UP * WISP_Y, WISP_LIGHT, 3 + 2 * k, 1.5)
+				continue
 			FX.puffs(dungeon.entities, row[1] + Vector3.UP * 0.1, dust, 3 + k, 0.8 + 0.3 * k)
 			if k > 1:
 				FX.debris(dungeon.entities, row[1] + Vector3.UP * 0.1, dust, 3 + k, 1.2 + 0.4 * k)
@@ -101,14 +109,14 @@ func spring() -> void:
 		if is_instance_valid(e) and not e.is_dead:
 			e.wake()
 	for i in enemies.size():
-		_burst(enemies[i][0], enemies[i][1], i)
+		_burst(enemies[i], i)
 	if kind == "chest":
 		dungeon.hud.show_message("AMBUSH!")
 
 
 ## Open floor of the room RING m from you and in sight of you, on your level or on its main floor; Vector3.INF if there's
 ## none (they come up where they were laid, then).
-func _round_you(you: Vector3) -> Vector3:
+func _round_you(you: Vector3, clear: float) -> Vector3:
 	var sp: Dictionary = dungeon.ruin.spaces[room]
 	var space := get_world_3d().direct_space_state
 	for tries in 60:
@@ -117,14 +125,16 @@ func _round_you(you: Vector3) -> Vector3:
 		var at := Vector3(you.x + o.x, level, you.z + o.z)
 		if not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), sp.poly):
 			continue
-		var g: Vector3 = dungeon._enemy_floor(at, 0.8)
+		var g: Vector3 = dungeon._enemy_floor(at, clear)
 		if g != Vector3.INF and space.intersect_ray(PhysicsRayQueryParameters3D.create(you, g + Vector3.UP * 1.2, 1)).is_empty():
 			dungeon._taken.append(g)
 			return g
 	return Vector3.INF
 
 
-func _burst(what: String, at: Vector3, i: int) -> void:
+func _burst(row: Array, i: int) -> void:
+	var what: String = row[0]
+	var at: Vector3 = row[1]
 	var e = dungeon.ENEMY_SCENES[what].instantiate()
 	dungeon.entities.add_child(e)
 	e.global_position = at + Vector3.UP * 0.1
@@ -138,13 +148,27 @@ func _burst(what: String, at: Vector3, i: int) -> void:
 			dungeon._par += dungeon.PAR_PER_ENEMY
 		e.killed.connect(_on_killed)
 	dungeon.register_enemy(e, true)
+	if row.size() > 2:
+		e.make_elite(row[2])
 	e.attack_timer = FIRST_ATTACK + STAGGER * i
 	_alert(e)
+	if what == "wisp":
+		e.global_position = at + Vector3.UP * WISP_Y
+		e.play_anim("blink_in", 1.0, true)
+		Sfx.play_at("wisp_blink", e.global_position)
+		FX.burst(dungeon.entities, e.global_position, WISP_LIGHT, 14, 3.0)
+		return
 	if e.flying:
 		if e.anims.has("rise"):
 			e.play_anim("rise", 1.0, true)
 	else:
 		e.launch(4.0)
+	if e.model and dungeon.SPAWN_ROOM.get(what, 0.0) > 1.2 and what != "burrower":      # a big one heaves up out of the ground, not all at once
+		e.model.raise = -e.body_height
+		e.model.create_tween().tween_property(e.model, "raise", 0.0, HEAVE).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		FX.debris(dungeon.entities, at + Vector3.UP * 0.2, dust, 30, 6.5)
+		if e.distance_to_player() < 10.0:
+			dungeon.player.add_shake(0.2)
 	FX.debris(dungeon.entities, at + Vector3.UP * 0.2, dust, 26, 4.5)
 	FX.puffs(dungeon.entities, at + Vector3.UP * 0.2, dust, 14, 2.4)
 	FX.dust_ring(dungeon.entities, at + Vector3.UP * 0.05, 1.3, dust)

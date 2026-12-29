@@ -2,7 +2,8 @@ extends SceneTree
 ## The boss pit's gates slam shut once the boss fights and you're inside, and rise when it dies (Dungeon._watch_pit,
 ## PitGate.slam). On real boss floors: shut to the hallway's enemies, open; the boss woken from the hallway: still open;
 ## you in the doorway: still open; one step onto the landing: shut, and you can't push out; put outside: open again
-## (nobody is locked out); back in: shut; the boss dead: open.
+## (nobody is locked out); back in: shut; the boss waiting again and struck from the hallway: you're brought in and they shut;
+## the boss dead: open.
 ## Usage: godot --headless --fixed-fps 60 --path . -s tools/qa/pit_shut_test.gd [-- floor=2 seeds=1,2,3]
 var _floor := 2
 var _seeds := [1, 2, 3]
@@ -69,7 +70,7 @@ func _physics_process(_d: float) -> bool:
 	if game == null or _f < 3:
 		return false
 	_t += 1
-	if _k < 0 or _t > 1290:
+	if _k < 0 or _t > 1480:
 		_k += 1
 		_t = 0
 		if _k >= _seeds.size():
@@ -146,10 +147,19 @@ func _physics_process(_d: float) -> bool:
 		900:
 			_check(_shut(), "back in: shut again")
 			_p.global_position = _dg.ruin.spaces[_dg.ruin.exit].center + Vector3(8, 1.1, 0)
-		1000:
-			_check(_shut(), "still shut on the pit floor")
+		950:
+			boss.state_machine.transition_to("EnemyWander")
+			_dg._shut_pit(false)
+			_put(-3.0)
+		1100:                                         # (risen again)
+			_check(_open(), "the boss waits: open")
+			boss.health_component.clear_invuln()
+			boss.take_hit(Attack.new(1.0, _p, 0.0))
+			_check(boss.state_machine.current_state.name != &"EnemyWander", "a hit from the hallway starts the fight")
+		1160:
+			_check(_shut() and _dg._in_pit(_p.global_position), "and you're inside with the gates shut")
 			_kill(boss)
-		1200:
+		1390:
 			_check(_open(), "the boss dead: they rise")
 			_check(_dg._portal != null, "the mirror is there")
 			_ran += 1

@@ -51,6 +51,9 @@ func process(delta: float):
 		_dir = enemy.path_direction_to_player()
 		_hold = false
 		_blind = enemy.boss and not enemy.can_see_player()
+		if _blind and enemy.height_gap() > EnemyWander.BOSS_WAKE_GAP + 1.0:
+			_dir = -enemy.direction_to_player()   # right under the ledge you're up on: out from under it, to where it sees you
+			_hold = true
 		if keep_max > 0.0:
 			var dist := enemy.distance_to_player()
 			var to := enemy.direction_to_player()

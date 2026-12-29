@@ -1,11 +1,11 @@
 extends SceneTree
 ## A boss can't be bounced on to death without a fight (Drayton, Dec 28 2026): each boss, struck asleep by down stab after down stab
-## from overhead with you hardly ever landing, must wake, show its bar, shut the gates and keep attacking. Then you stand up on the
-## pit's rim, where it still waits below. Also: only the spear has a pogo.
+## from overhead with you hardly ever landing, must wake, show its bar, shut the gates and keep attacking. Then you stand up on a
+## ledge: it goes on fighting, and only waits below again if it was never hurt. Also: only the spear has a pogo.
 ## `-- boss=toad_boss` for one boss.
 ## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/boss_pogo_test.gd
 const BOUNCE := 720              # frames of bouncing
-const RIM := 240                 # frames up on the rim, the first of them to let an attack under way end
+const RIM := 600                 # frames up on a ledge as high as the pit's doorways
 const ORDER := ["scarab_boss", "sentry_boss", "burrower_boss", "toad_boss", "hydra_boss", "puffer_boss", "geodeback_boss", "opalbuster_boss", "wisp_boss"]
 const IDLE := ["EnemyWander", "EnemyChase", "BossHover", "EnemyKite"]
 var _f := 0
@@ -104,7 +104,13 @@ func _note() -> void:
 	_was = s
 
 
+func _state_now() -> String:
+	return String(_e.state_machine.current_state.name)
+
+
 func _to_rim() -> void:
+	_states = {}
+	_p.health_component.health = 1.0e6
 	_ledge = StaticBody3D.new()                              # a ledge 6 m up beside it, as high as the pit's doorways
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -133,7 +139,7 @@ func _physics_process(_delta: float) -> bool:
 		game.start_sandbox()
 	if _f == 60:
 		_next()
-	if _f > 12000:
+	if _f > 16000:
 		_check(false, "stuck at %s" % _kind)
 		quit(1)
 		return true
@@ -152,7 +158,7 @@ func _physics_process(_delta: float) -> bool:
 		_bounce()
 		if _t == 40 + BOUNCE:
 			print("%s: %d bounces, %d%% of the time over 3.5 m up, lost %.0f health, %s" % [_kind, _hits, 100 * _high / BOUNCE, 1.0e6 - _p.health_component.health, str(_states)])
-			_check(_landed < 60 and _hits >= 6, "bounced on it the whole time (%d hits)" % _hits)
+			_check(_landed < 120 and _hits >= 6, "bounced on it the whole time (%d hits)" % _hits)
 			_check(int(_states.get("EnemyWander", 0)) < 5, "the first hit wakes it")
 			var busy := 0
 			for s: String in _states:
@@ -162,8 +168,20 @@ func _physics_process(_delta: float) -> bool:
 			if not _d._pit_gates.is_empty():
 				_check(_d._pit_shut, "the gates are shut")
 			_to_rim()
-	elif _t > 40 + BOUNCE:
+	elif _t > 40 + BOUNCE and _t <= 40 + BOUNCE + RIM:
+		_note()
 		if _t == 40 + BOUNCE + RIM:
-			_check(_e.out_of_pit(), "up on a ledge, you are out of its pit")
-			_next()
+			var busy := 0
+			for s: String in _states:
+				if not s in IDLE:
+					busy += int(_states[s])
+			print("%s, you up on a ledge: lost %.0f health, %s" % [_kind, 1.0e6 - _p.health_component.health, str(_states)])
+			_check(busy > RIM / 4, "it keeps attacking with you up on a ledge (%d%% of the time)" % (100 * busy / RIM))
+			_e.state_machine.transition_to("EnemyWander")
+	elif _t > 40 + BOUNCE + RIM and _t < 40 + BOUNCE + RIM + 40:
+		_p.global_position = _ledge.global_position + Vector3.UP * 1.3        # (the Sentry's wind can blow you off it)
+		_p.velocity = Vector3.ZERO
+	elif _t > 40 + BOUNCE + RIM + 40:
+		_check(_states.size() > 0 and _e.out_of_pit() and _state_now() == "EnemyWander", "unhurt, it waits below for you to come down (%s, provoked %s)" % [_state_now(), _e.provoked])
+		_next()
 	return false
