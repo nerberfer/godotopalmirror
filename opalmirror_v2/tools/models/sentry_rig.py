@@ -211,40 +211,61 @@ def pose(t, hit, joints, lift=None):
     return out
 
 
-def charge_bolt(t):                # 1.2 s, fires at 0.7: hauls its top back over one side like a throwing arm, every eye on you, then whips it over
-    rest = (0, 0, 0)
-    # it is back over its foot (`mid`) before the shot leaves the top eye: whipping in on the last frame sent the shot off half a metre to the side
-    cock = lambda dip, x, y, z, mid, hit, end: [(0, rest, ''), (0.12, (3, 0, -dip), 'ease'), (0.44, (x, y, z), 'ease'), (0.565, (x * 1.12, y * 1.15, z * 1.2), 'ease'),
-                                               (0.635, mid, 'blow'), (0.7, hit, 'blow'), (0.8, end, 'out'), (1.2, rest, 'ease')]
-    out = pose(t, 0.7, {'J1': cock(1.5, -4, 4, 5, (-7, 6, 0), (7, -2, 0), (8, -2, -2)), 'J2': cock(2, -5, 7, 9, (-8, 9, 0), (8, -3, 0), (9, -3, -3)),
-                        'J3': cock(2.5, -6, -6, 12, (-9, -7, 0), (9, 3, 0), (10, 3, -4)), 'J4': cock(3, -7, -7, 14, (-10, -8, 0), (12, 2, 0), (13, 2, -5))})
-    for n, j in enumerate(JOINTS):
-        x, y, z = out[j]['r']
-        out[j]['r'] = (x + shudder(t, 0.72, 2.0 + n), y, z + shudder(t, 0.74, 1.5))
+def stone(t, steps, take=2.0):
+    """Rock doesn't flow (Drayton): [(frame, value)] at 30 a second. Each value is reached in one shove that speeds up until the
+    block knocks home on its frame, gives back a little and then stands dead still until the next. `take`: frames a shove lasts."""
+    f = t * 30.0
+    v = np.array(steps[0][1], float)
+    for at, to, *how in steps[1:]:
+        n = how[0] if how else take
+        to = np.array(to, float)
+        if f < at - n:
+            break
+        if f < at:
+            return v + (to - v) * ((f - at + n) / n) ** 2
+        v, kick = to, (to - v) * -0.09 * math.exp(-(f - at) / 0.8) * math.sin(min((f - at) * math.pi / 1.5, math.pi))
+        if f < at + 1.5:
+            v = v + kick
+            break
+    return v
+
+
+def storeys(t, turns, slides):
+    return {j: {'r': tuple(stone(t, turns[j])), 't': tuple(stone(t, slides.get(j, [(0, (0, 0, 0))])))} for j in JOINTS}
+
+
+def charge_bolt(t):                # 1.2 s, fires at 0.7 (frame 21): its slabs shove over to one side one after the other, each knocking home, then it slams upright
+    o = (0, 0, 0)                  # and pitches forward. It is over its foot on frame 19, before the shot leaves the top eye, or the shot starts to one side
+    out = storeys(t, {
+        'J1': [(0, o), (4, (-3, 0, 3)), (19, (-7, 3, 0)), (21, (7, 0, 0)), (28, o)],
+        'J2': [(0, o), (7, (-4, 7, 9)), (19, (-8, 5, 0)), (21, (8, 0, 0)), (30, o)],
+        'J3': [(0, o), (10, (-5, -4, 0)), (19, (-9, -4, 0)), (21, (9, 0, 0)), (32, o)],
+        'J4': [(0, o), (13, (-4, -4, 12)), (16, (-7, -7, 25)), (19, (-10, -4, 0)), (21, (12, 0, 0)), (24, (14, 0, 0)), (34, o)]},
+        {'J2': [(0, o), (7, (-0.07, 0, 0)), (19, o)], 'J3': [(0, o), (10, (-0.13, 0, 0)), (19, o)], 'J4': [(0, o), (13, (-0.1, 0, 0)), (19, o)]})
     lids(out, '0123', -smooth((t - 0.1) / 0.35) * (1 - smooth((t - 0.95) / 0.25)) + 1.6 * bump(t, 0.76, 0.1))
     turn = -sum(out[j]['r'][1] for j in JOINTS)
     look = smooth(t / 0.2) * (1 - smooth((t - 0.9) / 0.3))
-    for i, share in (('3', 0.25), ('2', 0.6), ('1', 0.8), ('0', 1.0)):          # the eyes stay on you as the tower winds round
+    for i, share in (('3', 0.25), ('2', 0.6), ('1', 0.8), ('0', 1.0)):          # only the eyes are alive: they stay on you as it turns
         out['Eye' + i] = {'r': (0, turn * share * look, 0)}
     return out
 
 
-HUNCH = {'BlockLeft': (-1, 0.25, 0.3), 'BlockRight': (1, 0.3, 0.35), 'BlockLow': (0.55, 0, 0.3), 'BlockHeel': (-0.8, 0, 0.2), 'BlockBack': (0, 0.5, -0.4)}
+HUNCH = {'BlockLeft': (12, 22, (-0.2, 0.05, 0.06), 14), 'BlockRight': (15, 25, (0.2, 0.06, 0.07), -14), 'BlockLow': (18, 28, (0.12, 0, 0.06), -6),
+         'BlockHeel': (18, 28, (-0.16, 0, 0.04), 6)}               # frames its two shoves land on, where the second leaves it, its tilt
 
 
-def laser(t):                      # 1.8 s, fires at 1.1: folds down short and wide over its top eye, squeezed shut, then rears up and it flies open
-    rest = (0, 0, 0)
-    fold = lambda a, b, c, tw: [(0, rest, ''), (0.12, (-4, 0, 0), 'ease'), (0.5, (a, tw, 0), 'ease'), (1.0, (a + b, tw * 1.3, 0), 'ease'),
-                                (1.1, (c, 0, 0), 'blow'), (1.2, (c * 1.2, 0, 0), 'out'), (1.45, (c * 0.9, 0, 0), 'ease'), (1.8, rest, 'ease')]
-    out = pose(t, 1.1, {'J1': fold(5, 2, -4, 3), 'J2': fold(13, 3, -5, -5), 'J3': fold(20, 4, -5, 5), 'J4': fold(20, 5, -3, -4)},
-               [(0, (0,), ''), (0.12, (0.015,), 'ease'), (0.5, (-0.075,), 'ease'), (1.0, (-0.1,), 'ease'), (1.1, (0.03,), 'blow'), (1.8, (0,), 'ease')])
-    wide = float(track(t, [(0, (0,), ''), (0.14, (-0.02,), 'ease'), (0.56, (0.2,), 'ease'), (1.0, (0.25,), 'ease'), (1.1, (0.02,), 'blow'), (1.2, (0,), 'out')])[0])
-    for nm, d in HUNCH.items():                                                    # its slabs heave out like shoulders
-        out[nm] = {'t': tuple(wide * np.array(d)), 'r': (0, 0, -70 * wide * d[0])}
-    strain = smooth((t - 0.5) / 0.5) * (t < 1.1)
-    for n, j in enumerate(JOINTS):                                                 # it trembles harder as the light builds
-        x, y, z = out[j]['r']
-        out[j]['r'] = (x + shudder(t, 1.12, 1.5), y, z + strain * 0.9 * math.sin(math.tau * 9 * t + n * 1.3))
+def laser(t):                      # 1.8 s, fires at 1.1 (frame 33): drops storey by storey, short and wide, over its shut top eye, then heaves up and it flies open
+    o = (0, 0, 0)
+    out = storeys(t, {
+        'J1': [(0, o), (4, (5, 0, 0)), (20, (7, 2, 0)), (33, (-4, 0, 0), 3), (46, o)],
+        'J2': [(0, o), (7, (16, -3, 0)), (33, (-5, 0, 0), 3), (48, o)],
+        'J3': [(0, o), (10, (10, 3, 0)), (23, (22, 4, 0)), (33, (-5, 0, 0), 3), (50, o)],
+        'J4': [(0, o), (13, (18, -3, 0)), (27, (27, -5, 0)), (33, (-3, 0, 0), 3), (52, o)]},
+        {'J2': [(0, o), (7, (0, -0.08, 0)), (33, (0, 0.03, 0), 3), (48, o)], 'J3': [(0, o), (10, (0, -0.07, 0)), (23, (0, -0.13, 0)), (33, (0, 0.03, 0), 3), (50, o)],
+         'J4': [(0, o), (13, (0, -0.06, 0)), (27, (0, -0.11, 0)), (33, (0, 0.03, 0), 3), (52, o)]})
+    for nm, (a, b, d, roll) in HUNCH.items():                                      # its slabs shoved out like shoulders, one at a time
+        d = np.array(d)
+        out[nm] = {'t': tuple(stone(t, [(0, o), (a, d * 0.6), (b, d), (33, o, 3)])), 'r': (0, 0, float(stone(t, [(0, (0,)), (a, (roll * 0.6,)), (b, (roll,)), (33, (0,), 3)])[0]))}
     top = [(0, (0,), ''), (0.4, (1,), 'ease'), (1.02, (1,), 'ease'), (1.1, (-1,), 'blow'), (1.45, (-1,), 'ease'), (1.8, (0,), 'ease')]
     lids(out, '0', float(track(t, top)[0]))
     for i, d in (('1', 0.05), ('2', 0.1), ('3', 0.15)):
