@@ -29,8 +29,8 @@ const LIST := [
 		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
 		"how": "{block} while a swing lands. Then {attack} to go on", "foes": ["dummy"], "lesson": true, "cls": "arcanist"},
-	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 in one combo", "n": 3, "pic": "move",
-		"how": "Hits fill the score on the right. Dash, jump or slide to the next one before it drains", "says": "Dash between them", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
+	{"id": "chain", "name": "Keep It Alive", "goal": "Hit all 3 dummies in one combo", "n": 3, "pic": "move",
+		"how": "Dash, jump or slide to the next dummy before the score on the right drains", "says": "Hit all 3 dummies", "foes": ["dummy", "dummy", "dummy"], "lesson": true},
 	{"id": "flawless", "name": "Flawless", "goal": "Land 3 Flawless hits", "n": 3, "pic": "flawless",
 		"how": "Don't stand too close. {attack} just as the ring meets the circle", "says": "Each makes the combo last longer", "foes": ["dummy"], "lesson": true},
 	{"id": "dodge", "name": "Dodge and Counter", "goal": "Land 2 counters", "n": 2, "pic": "strike",
@@ -215,7 +215,7 @@ func _coach() -> Array:
 	var ring := m.ring_state()
 	var mode := String(ring.mode)
 	if mode == "armed" and def.id in ["dash", "jump", "slide", "mix", "chain"] and _to_next() > float(Game.stats.reach) + NEAR:
-		return ["Get close to the next one first" if def.id == "chain" else "Get closer first", false]      # (a strike that falls short loses the combo)
+		return ["Get close to the next dummy first" if def.id == "chain" else "Get closer first", false]      # (a strike that falls short loses the combo)
 	if mode == "armed" and def.id == "jump" and _over_it():
 		return ["Look down at the dummy", false]
 	if mode == "armed":
@@ -229,7 +229,7 @@ func _coach() -> Array:
 		return _coach_alone(now)
 	if m.phase in ["", "glance"]:
 		if def.id == "chain" and m.running() and not _hit.is_empty():
-			return ["To the next one: dash ({dash}), jump ({jump}) or slide ({slide})", true]
+			return ["Dash ({dash}), jump ({jump}) or slide ({slide}) to the next dummy", true]
 		if def.id == "hook":
 			return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
 		return ["{attack} to swing" if _apart() < FAR else "Walk up to the dummy", false]
@@ -240,7 +240,7 @@ func _coach() -> Array:
 			var want := ["dash", "jump", "slide"].filter(func(k): return not _kinds.has(k)).map(func(k): return "%s ({%s})" % [k, k])
 			return ["As the ring closes: " + " or ".join([", ".join(want.slice(0, -1)), want[-1]] if want.size() > 1 else want), now]
 		"chain":
-			return ["To the next one: dash ({dash}), jump ({jump}) or slide ({slide})", now]
+			return ["Dash ({dash}), jump ({jump}) or slide ({slide}) to the next dummy", now]
 		"flawless":
 			return [FLAWS.get(_flaw, "{attack} as the ring meets the circle"), mode == "glow"]
 		"cast":
