@@ -76,12 +76,13 @@ func _run() -> void:
 		var stay: Vector3 = p.global_position
 		await _frames(150)
 		_check("it blows while nobody is after you", w._gusts.size() > 0 and w.target != null, "%d gusts" % w._gusts.size())
+		_check("...and you hear it", w._air.playing and w._air.volume_db > -20.0, "%.1f dB" % w._air.volume_db)
 		var e = w.target
 		_check("...the way it says is walkable to them", w._length(w.way) >= stay.distance_to(e.global_position) - 1.5, "%.1f m" % w._length(w.way))
 		e.global_position = p.global_position + Vector3(3, 0, 0)
 		e.set("provoked", true)
 		await _frames(200)
-		_check("...and is still in a fight", w._gusts.is_empty(), "%d" % w._gusts.size())
+		_check("...and is still and silent in a fight", w._gusts.is_empty() and not w._air.playing, "%d" % w._gusts.size())
 		game.guide_wind = false
 		e.queue_free()
 		await _frames(150)

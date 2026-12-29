@@ -13,16 +13,53 @@ const STRANDS := 7
 const FLECKS := 9              # bits of dust or leaf carried along
 const TINTS := {"sandstone": Color(1.0, 0.9, 0.7), "grotto": Color(0.8, 1.0, 0.82), "amethyst": Color(0.88, 0.82, 1.0)}
 const STRENGTH := 0.42
+const SOUND := preload("res://audio/sfx/world/guide_wind.wav")
+const LOUD := -10.0            # dB at a gust's height: about as loud as the floor's own ambience
+const LULL := 0.4              # how much of it stays between gusts
 
 var dungeon: Node              # Dungeon
 var target: Node3D             # what it leads to, null while it is still
 var way := PackedVector3Array()
 var _t := CALM
 var _gusts: Array = []         # [MeshInstance3D, m blown, m to blow]
+var _air: AudioStreamPlayer3D  # one breeze all along: gusts swell it and carry it past you, nothing restarts
+var _swell := 0.0
+var _heading := Vector3.FORWARD
 var _shader: Shader = preload("res://shaders/world/guide_wind.gdshader")
 
 
+func _ready() -> void:
+	_air = AudioStreamPlayer3D.new()
+	_air.stream = SOUND
+	_air.bus = "Ambience"
+	_air.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
+	_air.panning_strength = 0.8
+	_air.volume_db = -80.0
+	add_child(_air)
+
+
+## It rises with a gust, sinks to a breath between them and dies away in a fight.
+func _breathe(delta: float) -> void:
+	var on := target != null and Game.guide_wind
+	var gone: float = _gusts[-1][1] if not _gusts.is_empty() else 99.0
+	var want := 0.0
+	if on:
+		want = 1.0 if gone < SPEED * 0.9 else LULL
+	_swell = move_toward(_swell, want, delta * (1.3 if want > _swell else 0.55 if on else 0.9))
+	if _swell <= 0.001:
+		if _air.playing:
+			_air.stop()
+		return
+	if not _air.playing:
+		_air.play(randf() * SOUND.get_length())
+	_air.volume_db = LOUD + linear_to_db(_swell * _swell)
+	var p: Player = dungeon.player
+	if p:                                            # (from a little upwind to well down the way)
+		_air.global_position = p.camera.global_position + _heading * clampf(gone - 5.0, -3.0, 6.0)
+
+
 func _process(delta: float) -> void:
+	_breathe(delta)
 	for g: Array in _gusts.duplicate():
 		g[1] += SPEED * delta
 		(g[0].material_override as ShaderMaterial).set_shader_parameter("gone", g[1])
@@ -167,6 +204,7 @@ func _blow(p: Player) -> void:
 	var dir := line[mini(5, line.size() - 1)] - line[0]
 	dir.y = 0.0
 	dir = dir.normalized()
+	_heading = dir
 	var look: Vector3 = -p.camera.global_basis.z
 	look.y = 0.0
 	look = look.normalized()

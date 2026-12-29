@@ -17,6 +17,8 @@ var _p = null
 var _m = null
 var _e = null
 var _b = null
+const Setup := preload("res://tools/qa/bot_setup.gd")     # BOT_GEAR, BOT_COMBO (with QA_BOT=kill)
+var _typical := false
 var _bot := ""
 var _fails := 0
 var _hold := {}                   # input action -> frames left
@@ -93,15 +95,19 @@ func _physics_process(delta: float) -> bool:
 		_bot = _env("QA_BOT")
 		_game.player_class = _env("QA_CLASS") if _env("QA_CLASS") != "" else "guardian"
 		_game.sandbox_ruin = true
-		_game.start_sandbox()
+		_typical = Setup.begin(_game, "puffer_boss", int(OS.get_environment("QA_SEED")))
+		if not _typical:
+			_game.start_sandbox()
 		return false
 	if _f == 90:
-		get_first_node_in_group("Dungeon").sandbox_boss_pit("puffer_boss")
+		if not _typical:
+			get_first_node_in_group("Dungeon").sandbox_boss_pit("puffer_boss")
 		if _env("QA_CARRY") != "":
 			_give.call_deferred()
 		_p = get_first_node_in_group("Player")
 		_m = _p.melee
 		_game.god = false
+		Setup.arrive(_p)
 		if _env("QA_HEAD") != "":
 			_game.equip_item(load("res://scripts/Items/item_db.gd").make_item("head", _env("QA_HEAD"), 0, 1))
 		_p.health_component.MaxHealth = 1.0e6
