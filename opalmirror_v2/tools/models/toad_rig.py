@@ -15,10 +15,10 @@ Writes toad_leaper.glb (default: assets/models/enemies/). Faces +Z, origin on th
         ArmR > ForeR > HandR (and L)
 
 Clips (game names in brackets): idle, walk, tongue [tongue] strike 1.0, hop_windup [charge_windup] leaves the ground 1.0,
-hop_air [charge], land [land], swipe [swipe] strike 1.2, stunned, die (bursts at 2.5). Drayton, Dec 18 2026: the tongue's
-wind-up is only the toad stopping and opening its mouth. His jaw hangs a little open even at rest (HANG).
+hop_air [charge], land [land], swipe [swipe] strike 1.2, stunned, die (bursts at 2.5). The tongue's
+wind-up rears him up on his hind legs, mouth open at your head's height (Drayton, Dec 29 2026: low, it looked like a jump). His jaw hangs a little open even at rest (HANG).
 He rests with his belly on the floor, so he has no height to crouch from: the belly flattens as he sinks (`grounded`), and
-the wind-ups read by what they lift: the front for the tongue, the throat for the hop, one arm for the swipe.
+the wind-ups read by what they lift: the whole toad for the tongue, the throat for the hop, one arm for the swipe.
 """
 import math
 import os
@@ -286,17 +286,23 @@ def walk(t):
                 foot_r=foot('R', fr), foot_l=foot('L', fl), heel_r=heel(u + 0.56), heel_l=heel(u + 0.06))
 
 
-tongue = keyed([              # strikes at 1.0: it stops, pushes its front up off the floor, and the mouth opens wide
+REAR = dict(body=(0, 0.62, 0.1), body_r=(-54, 0, 0), chest=(-12, 0, 0), head=(50, 0, 0), jaw=44, throat=1.0, belly=0.04,
+            hand_r=(-0.1, 0.95, -0.25), hand_l=(0.1, 1.02, -0.28), grip_r=0.0, grip_l=0.0)       # up on its hind legs, claws hanging
+tongue = keyed([              # strikes at 1.0: it dips, then rears up as tall as you, and the mouth opens at your head's height: duck
     (0.0, {}, 'ease'),
-    (0.18, {'body': (0, -0.05, 0.03), 'body_r': (2, 0, 0), 'chest': (3, 0, 0), 'head': (3, 0, 0), 'jaw': 0.0, 'eyes': 0.4}, 'ease'),
-    (0.55, {'body': (0, 0.03, -0.06), 'body_r': (-8, 0, 1), 'chest': (-5, 0, 0), 'head': (-5, 0, 0), 'jaw': 26, 'throat': 0.6, 'eyes': 0.0}, 'flow'),
-    (0.93, {'body': (0, 0.06, -0.12), 'body_r': (-13, 0, 0), 'chest': (-9, 0, 0), 'head': (-9, 0, 0), 'jaw': 44, 'throat': 1.0, 'belly': 0.05}, 'ease'),
-    (1.0, {'body': (0, 0.07, 0.12), 'body_r': (-6, 0, 0), 'chest': (-1, 0, 0), 'head': (-13, 0, 0), 'jaw': 52, 'throat': 0.1, 'belly': 0.0}, 'snap'),
+    (0.16, {'body': (0, -0.06, 0.05), 'body_r': (4, 0, 0), 'chest': (5, 0, 0), 'head': (4, 0, 0), 'jaw': 0.0, 'eyes': 0.4}, 'ease'),
+    (0.34, {'body': (0, 0.2, 0.04), 'body_r': (-22, 0, 2), 'chest': (-8, 0, 0), 'head': (18, 0, 0), 'jaw': 12, 'eyes': 0.0,
+            'hand_r': (0, 0.3, 0.05), 'hand_l': (0, 0.14, 0.05), 'grip_r': 0.4, 'grip_l': 0.7}, 'flow'),
+    (0.6, dict(REAR, body=(0, 0.58, 0.06), body_r=(-52, 0, 0), head=(47, 0, 0), jaw=30, throat=0.6), 'flow'),
+    (0.93, dict(REAR, body=(0, 0.66, 0.0), body_r=(-59, 0, 0), chest=(-15, 0, 0), head=(56, 0, 0)), 'ease'),
+    (1.0, dict(REAR, body_r=(-48, 0, 0), chest=(-6, 0, 0), head=(38, 0, 0), jaw=52, throat=0.1, belly=0.0,
+               hand_r=(0.0, 0.85, -0.05), hand_l=(0.0, 0.95, -0.08)), 'snap'),
     (1.07, {}, 'hold'),
-    (1.36, {'body': (0, 0.05, 0.07), 'body_r': (-7, 0, 0), 'chest': (-3, 0, 0), 'head': (-11, 0, 0), 'jaw': 48}, 'ease'),
-    (1.48, {'head': (6, 0, 0), 'jaw': 0.0, 'eyes': 1.0, 'throat': 0.8, 'body': (0, -0.04, -0.02), 'body_r': (-1, 0, 0), 'chest': (1, 0, 0)}, 'snap'),     # the gulp
-    (1.6, {'head': (0, 0, 0), 'jaw': 1.0, 'eyes': 0.0, 'throat': 0.2, 'body': (0, 0, 0), 'body_r': (0, 0, 0), 'chest': (0, 0, 0)}, 'ease')],
-    hits=(1.0,), jolts=((1.0, 0.5),))
+    (1.46, {'body': (0, 0.6, 0.06), 'body_r': (-51, 0, 0), 'chest': (-8, 0, 0), 'head': (43, 0, 0), 'jaw': 48}, 'ease'),
+    (1.68, {'body': (0, -0.08, 0.04), 'body_r': (3, 0, 0), 'chest': (5, 0, 0), 'head': (6, 0, 0), 'jaw': 0.0, 'eyes': 1.0, 'throat': 0.8,
+            'hand_r': (0, 0, 0), 'hand_l': (0, 0, 0), 'grip_r': 1.0, 'grip_l': 1.0}, 'snap'),     # the tongue is in: down on its hands, and the gulp
+    (1.9, {'head': (0, 0, 0), 'jaw': 1.0, 'eyes': 0.0, 'throat': 0.2, 'body': (0, 0, 0), 'chest': (0, 0, 0), 'body_r': (0, 0, 0)}, 'ease')],
+    hits=(1.0, 1.68), jolts=((1.0, 0.5), (1.68, 0.5)))
 
 AIR = dict(body=(0, 0.55, 0.2), body_r=(4, 0, 0), chest=(-6, 0, 0), head=(-8, 0, 0), jaw=14, throat=0.0,
            hand_r=(0.18, 0.62, 0.42), hand_l=(-0.18, 0.7, 0.36), grip_r=0.35, grip_l=0.35,
@@ -401,7 +407,7 @@ def die(t):
     return p
 
 
-CLIPS = [('idle', IDLE_T, idle, True), ('walk', WALK_T, walk, True), ('tongue', 1.6, tongue, False), ('hop_windup', 1.1, hop_windup, False),
+CLIPS = [('idle', IDLE_T, idle, True), ('walk', WALK_T, walk, True), ('tongue', 1.9, tongue, False), ('hop_windup', 1.1, hop_windup, False),
          ('hop_air', 0.6, hop_air, True), ('land', 0.7, land, False), ('swipe', 2.0, swipe, False), ('stunned', STUN_T, stunned, True),
          ('die', 2.6, die, False)]
 

@@ -1,11 +1,13 @@
 extends AbSnare
 class_name AbTongue
 ## TOAD LEAPER - Tongue (Drayton, Dec 13 2026: Grotto asks you to combine moves).
-##   A wet slurp (toad_slurp) and a WIND_STD wind-up: the toad stops and opens its mouth, nothing else
-##   (Drayton, Dec 18 2026: no aim bar; it still turns its aim with you until lock_time before it fires).
+##   A wet slurp (toad_slurp) and a WIND_STD wind-up: the toad rears up on its hind legs, as tall as you, and opens
+##   its mouth at your head's height (Drayton, Dec 29 2026: it "looks just as much like you could jump over it"; the
+##   Mossback lies flat, so the tongue came from knee height and crossed the floor below your crosshair).
+##   No aim bar (Drayton, Dec 18 2026); it still turns its aim with you until lock_time before it fires.
 ##   Then a high sideways lash (Drayton, Dec 18 2026: a straight shot at your face read as "dash it",
-##   not "duck it"): the tongue shoots out to one side (LASH_OUT), level at head height (HEIGHT above
-##   its feet), and whips across to the other side (LASH_ARC either side of you, over LASH_SWEEP). A
+##   not "duck it"): the tongue shoots out to one side (LASH_OUT), level with your eyes (HEIGHT above
+##   the floor you stand on), and whips across to the other side (LASH_ARC either side of you, over LASH_SWEEP). A
 ##   sideways dash can't beat a sweep, so you go under: sliding or crouching as it passes is a
 ##   counter. Standing in it (a dash included) you're caught, the tongue sticks to you and yanks you
 ##   to the toad. It pairs with the swipe: a low edge means jump, a high tongue means duck.
@@ -15,10 +17,11 @@ class_name AbTongue
 ## straight into a committed Hop (AbHop.chained), so you slide and then jump: the second dodge
 ## chains onto the first counter (MeleeCombo chained dodges). Without holds only when it is alone with you: in a group two in a row eat
 ## the breather (Enemy._my_turn). Without the hop, its throat opens now.
-const HEIGHT := 1.6
+const HEIGHT := 2.05               # m over your floor: your eyes are at 2.15, the top of your head at 2.3, a slide's at 1.3
+const STEP := 1.0                  # m your floor may be over or under its own for the tongue to keep to yours
 const THROAT_OPEN := 1.5           # s the throat sac stays open (weak spot) after the sequence
 const PAST := 3.0                  # m the tongue reaches beyond its max range: backing off won't clear it
-const AIM_W := 0.07                # aim line radius: a thick bar at chest height reads as "go under"
+const AIM_W := 0.07                # aim line radius (not shown: show_aim)
 @export var chain_chance := 0.5
 
 const LASH_OUT := 0.16             # s the tongue takes to shoot out to the side
@@ -38,7 +41,7 @@ const T_MOUTH := Vector3(0.0, -0.06, 0.3)       # inside the open mouth, from th
 var _tongue: ToadTongue
 var _skel: Skeleton3D
 var _jaw := -1
-var _chest := -1
+var _head := -1
 
 
 func _init() -> void:
@@ -61,6 +64,7 @@ func _init() -> void:
 
 func enter():
 	_under = false
+	origin_height = HEIGHT
 	super()
 	if is_instance_valid(_vine):
 		_vine.mesh = null                            # the beam's place is taken by the drawn tongue
@@ -71,7 +75,7 @@ func enter():
 		if found.size() > 0:
 			_skel = found[0] as Skeleton3D
 			_jaw = _skel.find_bone("Jaw")
-			_chest = _skel.find_bone("Chest")
+			_head = _skel.find_bone("Head")
 
 
 func process(delta: float):
@@ -156,7 +160,7 @@ func _place(mi: MeshInstance3D, radius: float, length: float) -> void:
 ## Where the tongue leaves the toad: inside its open mouth (the model's Jaw joint), else the hit line's start.
 func _mouth() -> Vector3:
 	if _skel != null and is_instance_valid(_skel) and _jaw >= 0:
-		var b := (_skel.global_transform * _skel.get_bone_global_pose(_chest if _chest >= 0 else _jaw)).basis.orthonormalized()
+		var b := (_skel.global_transform * _skel.get_bone_global_pose(_head if _head >= 0 else _jaw)).basis.orthonormalized()
 		var at := (_skel.global_transform * _skel.get_bone_global_pose(_jaw)).origin
 		return at + b * T_MOUTH
 	return _origin()
@@ -176,7 +180,7 @@ func _draw_tongue(length: float) -> void:
 			to_me.y = 0.0
 			tip = p.global_position + to_me.normalized() * 0.45 + Vector3.UP * 0.15
 			tip = root.lerp(tip, clampf(_t / 0.3 * 2.0, 0.0, 1.0))
-	_tongue.stretch(root, tip if length > 0.05 else root, slack, -_side * _bow * LASH_BOW)
+	_tongue.stretch(root, tip if length > 0.05 else root, slack, -_side * _bow * LASH_BOW, NAN, not (_phase == Phase.RETRACT and _hit))
 
 
 ## Aim level, at HEIGHT: the line runs flat toward you, to max range or the first wall.
@@ -189,6 +193,10 @@ func _track() -> void:
 	if flat.length() < 0.01:
 		return
 	_dir = flat.normalized()
+	if p.is_on_floor():                              # level with your eyes on a step or a slope too, not with its own
+		var body := p.get_node("CollisionShape3D") as CollisionShape3D
+		var feet := body.global_position.y - (body.shape as CapsuleShape3D).height * 0.5
+		origin_height = HEIGHT + clampf(feet - enemy.global_position.y, -STEP, STEP)
 	var from := _origin()
 	var q := PhysicsRayQueryParameters3D.create(from, from + _dir * (max_range + PAST), 1)
 	var hit := enemy.get_world_3d().direct_space_state.intersect_ray(q)

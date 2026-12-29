@@ -27,7 +27,8 @@ func _ready() -> void:
 
 ## From `root` to `tip`. `slack` 0..1: it sags and wobbles. `bow` m: how far its middle trails behind to its right (left if negative).
 ## `lie`: the floor's height, for a tongue that hangs out of the mouth and lies on it (NAN: none).
-func stretch(root: Vector3, tip: Vector3, slack: float = 0.0, bow: float = 0.0, lie: float = NAN) -> void:
+## `level`: it climbs to the tip's height close to the mouth and runs level from there, so it reads as one high line, not a ramp.
+func stretch(root: Vector3, tip: Vector3, slack: float = 0.0, bow: float = 0.0, lie: float = NAN, level: bool = false) -> void:
 	var im := mesh as ImmediateMesh
 	im.clear_surfaces()
 	var span := tip - root
@@ -58,6 +59,9 @@ func stretch(root: Vector3, tip: Vector3, slack: float = 0.0, bow: float = 0.0, 
 		var p := root + span * u - up * arch * (0.05 + 0.3 * slack) * minf(total, 3.0) / 3.0 \
 				+ side * sin(u * TAU * 1.5 + now * 30.0) * arch * 0.12 * slack
 		p += side * arch * bow * minf(total, 6.0) / 6.0    # the middle trails the whip
+		if level:
+			var climb := 1.0 - minf(u * total / 2.6, 1.0)      # up to it within 2.6 m, easing off: no elbow
+			p.y += (1.0 - climb * climb - u) * span.y
 		# thick in the mouth, thin along its length, a sticky bulb on the end
 		var r := lerpf(0.2, 0.11, smoothstep(0.0, 0.5, u))
 		var bulb_from := 1.0 - minf(0.5 * thick / total, 0.5)

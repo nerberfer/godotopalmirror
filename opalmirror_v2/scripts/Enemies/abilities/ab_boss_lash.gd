@@ -4,7 +4,8 @@ class_name AbBossLash
 ## gulp tongue should just dart straight at you". So the two look nothing alike: here its jaws stay shut, one cheek swells up to the size of
 ## its head and the head cocks over it. Then the tongue shoots out on that side and whips across the pit at head height to the other: slide
 ## or duck under it as it passes. `again`: it stays out and whips back.
-const HEIGHT := 1.6              # m over the floor: over a slide or a crouch, level with your head standing
+const HEIGHT := AbTongue.HEIGHT  # m over the floor: level with your eyes, so it reads as one to go under (at 1.6 it sloped down
+                                 # below your crosshair and looked like a jump; Dec 29 2026, with the Toad Leaper's)
 const REACH := 16.0
 const OUT := 0.16                # s to shoot out
 const SWEEP := 0.42              # s to whip across...
@@ -109,7 +110,7 @@ func process(delta: float):
 		slack = 0.35
 	var root := mouth_of(enemy)
 	var tip := _tip()
-	_tongue.stretch(root, root.lerp(tip, out), slack, -bow * BOW)
+	_tongue.stretch(root, root.lerp(tip, out), slack, -bow * BOW, NAN, true)
 	if k > 0.0 and t - delta <= start + SWEEP and not _passed[n]:
 		_check(n, prev if t - delta > start else from * arc, _ang)
 	if t > end + RETRACT + 0.35:

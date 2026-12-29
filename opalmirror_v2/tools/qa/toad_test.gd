@@ -3,8 +3,8 @@ extends SceneTree
 ## Usage: godot --headless --path . -s tools/qa/toad_test.gd
 ##   setup:     wind-ups, dodges, poise 3, a hidden throat weak spot
 ##   committed: a combo hold doesn't cut the tongue's wind-up; it does cut the swipe's
-##   tongue:    a sideways lash at head height: standing you're hit and pulled, a sidestep doesn't
-##              clear it, sliding (crouched) under it is a counter
+##   tongue:    a sideways lash level with your eyes: standing you're hit and pulled, a sidestep or a jump
+##              doesn't clear it, sliding (crouched) under it is a counter
 ##   chain:     after the tongue it can go straight into a committed hop; without it the throat opens
 ##   swipe:     a marker from the start; a step back doesn't clear it; jumping it counters, then
 ##              it skips back; dashing out of the marker is an evade
@@ -174,6 +174,22 @@ func _physics_process(_delta: float) -> bool:
 		_check("sliding under the tongue: a counter", _p.health_component.health == hp0 and _m._counter_kind == "slide" and _m.armed,
 				"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 		_p._set_low(false)
+		# it is level with your eyes: a jump doesn't clear it (feet 1.1 m up), nor does a floor 0.6 m lower
+		for case in [["a jump doesn't clear the tongue", 1.1], ["a lower floor doesn't clear the tongue", 0.0]]:
+			_reset()
+			_place(4.0)
+			tongue.exit()
+			tongue.enter()
+			tongue.process(1.1)
+			tongue.process(0.3)
+			_p.global_position.y += case[1]
+			if case[1] == 0.0:
+				_e.global_position.y += 0.6
+				tongue.origin_height = tongue.HEIGHT - 0.6     # what _track sets when you stand 0.6 m under it
+			hp0 = _p.health_component.health
+			_lash(tongue, false)
+			_check(case[0], _p.health_component.health < hp0, "damage %.1f" % (hp0 - _p.health_component.health))
+			_p.global_position.y -= case[1]
 		# chained into the hop
 		_reset()
 		tongue.chain_chance = 1.0
