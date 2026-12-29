@@ -79,7 +79,7 @@ const SOUNDS := {
 	"groove_stab": [[F + "combat/groove_stab.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
-	"flawless": [[F + "combat/flawless.wav"], -5.0, 0.0],             # a Flawless hit's own note (Sfx.flawless)
+	"flawless": [[F + "combat/flawless.wav"], -13.0, 0.0],             # a Flawless hit's own note (Sfx.flawless)
 	"combo_heart": [[F + "combat/combo_heart.wav"], -4.0, 0.0],      # the combo timer's last seconds
 	"combo_over": [[F + "combat/combo_over.wav"], -9.0, 0.0],        # a combo of 3 or more was lost: a soft falling note
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
@@ -449,13 +449,18 @@ func play(sname: String, vol_db: float = 0.0, pitch: float = 1.0) -> AudioStream
 	return p
 
 
-## A Flawless hit's note, a step higher for each in a row (`run`); from the third on with its octave over it.
-const FLAWLESS_MIDI := 79                   # the note the file rings
-func flawless(run: int) -> void:
-	var at := pow(2.0, (layers.flawless_note(run) - FLAWLESS_MIDI) / 12.0)
-	play("flawless", 0.0, at)
-	if run >= 3:
-		play("flawless", -9.0, at * 2.0)
+## A Flawless hit's note, a step up for each (`n`) this combo. Like the ticks' Shepard climb it sounds in several octaves under one
+## fixed loudness curve, so it goes on rising however long the combo is without ever getting shrill (Drayton, Dec 28 2026).
+const FLAWLESS_MIDI := 72                   # the note the file rings
+const FLAWLESS_OCTAVES := Vector2i(52, 88)  # midi: the lowest and highest it sounds at
+const FLAWLESS_MID := 68.0                  # ...loudest here, FLAWLESS_FALL dB down an octave away, four times that at two
+const FLAWLESS_FALL := 7.0
+func flawless(n: int) -> void:
+	var note: int = layers.flawless_note(n)
+	var m := FLAWLESS_OCTAVES.x + posmod(note - FLAWLESS_OCTAVES.x, 12)
+	while m < FLAWLESS_OCTAVES.y:
+		play("flawless", -FLAWLESS_FALL * pow((m - FLAWLESS_MID) / 12.0, 2.0), pow(2.0, (m - FLAWLESS_MIDI) / 12.0))
+		m += 12
 
 
 ## A sound out in the world. Falls off with distance and pans.

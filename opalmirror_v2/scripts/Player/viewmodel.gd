@@ -892,11 +892,11 @@ func combo_trail(on: bool, perfect: bool = false, special: bool = false, milesto
 		_trail.life = SwingTrail.LIFE * (1.6 if special or charged else 1.0)
 
 
-## A Flawless hit (the `run`th in a row): opal flares over the weapon's head and fills the whole arc it just cut.
+## A Flawless hit (the `run`th this combo): opal flares over the weapon's head and fills the whole arc it just cut.
 func flawless(run: int) -> void:
-	_trail.flawless = minf(0.7 + 0.1 * run, 1.2)
-	_trail.life = SwingTrail.LIFE * minf(2.4 + 0.5 * run, 5.0)
-	_w3d.flash(minf(0.8 + 0.1 * run, 1.2))
+	_trail.flawless = minf(0.75 + 0.04 * run, 1.2)
+	_trail.life = SwingTrail.LIFE * minf(2.5 + 0.2 * run, 5.0)
+	_w3d.flash(minf(0.85 + 0.03 * run, 1.2))
 
 
 func _sample_trail(delta: float) -> void:

@@ -232,7 +232,7 @@ func _whiff() -> void:
 		player.get_tree().call_group("HUD", "combo_string_start")
 		player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
-var flawless_run := 0            # Flawless hits in a row (_judge)
+var flawless_count := 0          # Flawless hits in this combo (_judge)
 var _true := false               # this step was called for with a true click...
 var _true_next := false          # ...the next one is
 var _off := 0.0                  # how far off the click for this step was (s, - early)...
@@ -635,6 +635,7 @@ func live_count() -> int:
 
 func _clear_count() -> void:
 	combo = 0
+	flawless_count = 0
 	_spent = false
 	_string_hits = 0
 	_milestones = 0
@@ -678,7 +679,6 @@ func lose_combo() -> void:
 	_quality = 0.0
 	_carried = false
 	string_damage = 0.0
-	flawless_run = 0
 	_specials.clear()
 	_clear_count()
 	player.get_tree().call_group("HUD", "combo_string_start")
@@ -692,7 +692,7 @@ func hurt() -> void:
 
 
 ## The combo for the next floor (Game.next_floor), and taking it up there with a full timer.
-const KEPT := ["combo", "streak", "_quality", "string_damage", "_milestones", "_finishers", "_string_serial", "_string_hits", "_tick_n", "_tick_streak", "_tick_serial", "flawless_run"]
+const KEPT := ["combo", "streak", "_quality", "string_damage", "_milestones", "_finishers", "_string_serial", "_string_hits", "_tick_n", "_tick_streak", "_tick_serial", "flawless_count"]
 
 func keep() -> Dictionary:
 	var out := {"skills": player.skill_fx.keep()}
@@ -1073,17 +1073,13 @@ func _is_true(off: float) -> bool:
 	return off >= -TRUE_EARLY and off <= TRUE_LATE
 
 
-## The grade of the strike that just landed, `spacing` its best one by distance and arc alone, and the run of Flawless ones (a swing from
-## rest or a counter off an earlier dodge can't be one, so it leaves the run alone).
+## The grade of the strike that just landed, `spacing` its best one by distance and arc alone, and the count of Flawless ones this combo.
 func _judge(spacing: int) -> int:
 	if not Game.flawless_timing:
-		flawless_run = 0
 		return spacing
 	var out := 2 if _sure else (mini(spacing, 1) if not _true else spacing)
 	if out == 2:
-		flawless_run += 1
-	elif _perfect and not _step_counter or _sloppy:
-		flawless_run = 0
+		flawless_count += 1
 	return out
 
 
@@ -2517,7 +2513,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	var first_dmg := -1.0                            # the first enemy's hit, for the shock gem trigger
 	var hit_exposed := false
 	if _hits == 0 and not landed_now.is_empty() and Game.music_v2 and Sfx.groove.has_method("strike"):
-		Sfx.groove.strike(_finisher, _step_grade == 2 or not Game.flawless_timing)     # music 2.0: a harp chord when a swing first lands
+		Sfx.groove.strike(_finisher)                 # music 2.0: a harp chord when a swing first lands
 	for enemy in landed_now:
 		var fall: float = 1.0 if pierce else float(EXTRA_TARGET[mini(_hits, EXTRA_TARGET.size() - 1)])
 		var mult: float = float(_step.dmg) * fall * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k)
@@ -2544,7 +2540,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		player.melee_bonus = _bonus_mult()
 		# the hit mark: size, impact and colour from the running multiplier (Forge to opal)
 		player.melee_slash = {"timed": _perfect and not _sloppy, "grade": _step_grade,
-				"finisher": _finisher, "mult": _run_mult(), "dir": slash_dir, "run": flawless_run if _step_grade == 2 else 0,
+				"finisher": _finisher, "mult": _run_mult(), "dir": slash_dir, "run": flawless_count if _step_grade == 2 else 0,
 				"style": WeaponMovesets.mark_for(_head(), str(_step.get("shape", "")))}
 		var gb := 0.6 if _step_grade == 0 else (1.5 if _step_grade == 2 else 1.0)
 		var hp_was: float = enemy.health_component.health
@@ -2610,10 +2606,10 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			hs *= FLAWLESS_STOP
 			player.add_shake(0.35)
 			player._fov_kick = maxf(player._fov_kick, 4.0)
-			Sfx.play("hit_heavy", 2.0, 0.62)
-			if Game.flawless_timing:                 # its own note, one up for each in a row, and opal on the blade
-				Sfx.flawless(flawless_run)
-				viewmodel.flawless(flawless_run)
+			Sfx.play("hit_heavy", -2.0 if Game.flawless_timing else 2.0, 0.62)
+			if Game.flawless_timing:                 # its own note, one up for each this combo, and opal on the blade
+				Sfx.flawless(flawless_count)
+				viewmodel.flawless(flawless_count)
 			else:
 				Sfx.play("crit_hit", -4.0, 0.7)
 			viewmodel.kick(0.6)
