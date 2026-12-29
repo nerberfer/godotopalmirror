@@ -445,7 +445,10 @@ func height_gap() -> float:
 ## You've climbed out of this boss's pit (or stand well up over its floor): it waits below. In the air it goes by the ground
 ## under you, not your feet: bouncing on a boss's head with down stabs counted as having left, and it stood there until it died
 ## (Drayton, Dec 28 2026).
+## Once you've struck it, it fights wherever you are (provoke).
 func out_of_pit() -> bool:
+	if provoked:
+		return false
 	const GAP := EnemyWander.BOSS_WAKE_GAP + 1.0
 	var gap := height_gap()
 	if player == null or absf(gap) <= GAP:
@@ -542,6 +545,8 @@ func pick_ability(allowed: Array[String] = []) -> String:
 			options.append(ab)
 			total += ab.weight
 	if options.is_empty():
+		if boss and height_gap() > EnemyWander.BOSS_WAKE_GAP + 1.0:
+			_seq.clear()                         # you're up out of that one's reach: try another sequence
 		return ""
 	if _claim > 0.0:                             # it is waiting its turn: for that attack, not another
 		var waiting := options.filter(func(o: EnemyAbility) -> bool: return o.alone)
@@ -1036,10 +1041,23 @@ func exposure_damage_multiplier(blow: bool = false) -> float:
 
 ## Use this (not health_component.damage) so armour multipliers apply.
 ## Returns true if the hit drew blood (false when dead already or a shield soaked it).
+## Any hit on a boss starts its fight, from wherever you landed it (Drayton, Dec 28 2026: "can we just make damaging the boss
+## start the fight?"): it no longer waits for you to come down, and Dungeon brings you into its pit and shuts the gates.
+var provoked := false            # until it goes back to waiting (EnemyWander.enter)
+
+func provoke() -> void:
+	provoked = true
+	var cur := state_machine.current_state
+	if cur is EnemyWander:
+		state_machine.transition_to((cur as EnemyWander).alert_state)
+
+
 func take_hit(attack: Attack) -> bool:
 	if is_dead:
 		return false
 	wake()
+	if boss and not dummy:
+		provoke()
 	if not attack.status_tick and sealed_here():
 		var spot := part_struck()
 		DamageNumber.spawn(get_parent(), spot + Vector3.UP * 0.7, "BLOCK", DamageNumber.BLOCK_COLOR)

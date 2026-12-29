@@ -1477,12 +1477,28 @@ func _watch_pit(delta: float) -> void:
 	var up := is_instance_valid(_pit_boss) and not _pit_boss.is_dead
 	if not _pit_shut:
 		if up and player.alive and _pit_boss.state_machine.current_state != null \
-				and _pit_boss.state_machine.current_state.name != &"EnemyWander" and _in_pit(player.global_position):
-			_shut_pit(true)
+				and _pit_boss.state_machine.current_state.name != &"EnemyWander":
+			if _in_pit(player.global_position):
+				_shut_pit(true)
+			elif _pit_boss.provoked:
+				_haul_in(delta)
 		return
 	_pit_out_t = 0.0 if _in_pit(player.global_position, false) else _pit_out_t + delta
 	if not up or _pit_out_t > PIT_OUT:
 		_shut_pit(false)
+
+
+## You struck the boss from a doorway or the hallway: in you go, through the nearest gate, before they slam shut.
+func _haul_in(delta: float) -> void:
+	var to := Vector3.INF
+	for g: PitGate in _pit_gates:
+		var c: Vector3 = ruin.spaces[ruin.exit].center
+		var way := g.global_basis.z * signf(g.global_basis.z.dot(c - g.global_position))
+		var at := g.global_position + way * HAUL_IN + Vector3.UP * 1.05
+		if player.global_position.distance_to(at) < player.global_position.distance_to(to):
+			to = at
+	player.velocity = Vector3.ZERO
+	player.global_position = player.global_position.move_toward(to, HAUL_SPEED * delta)
 
 
 func _shut_pit(shut: bool) -> void:
@@ -2100,6 +2116,8 @@ var _pit_boss: Enemy = null    # who fights in it (in the sandbox too)
 var _pit_shut := false         # ... and they're down again for that fight (_watch_pit)
 var _pit_out_t := 0.0          # how long you've been outside it meanwhile (s)
 const PIT_OUT := 1.0           # outside this long, they rise again
+const HAUL_IN := 1.6           # how far inside the gate you're put when you strike the boss from outside (m)
+const HAUL_SPEED := 30.0       # ... and how fast (m/s)
 var ruin_builder: RuinBuilder = null
 var ruin_props: RuinProps = null
 

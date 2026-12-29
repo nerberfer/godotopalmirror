@@ -20,6 +20,7 @@ func randomize_variables():
 		wander_direction = Vector3.ZERO
 
 func enter():
+	enemy.provoked = false
 	randomize_variables()
 	enemy.play_anim(enemy.idle_anim, 0.6)
 
