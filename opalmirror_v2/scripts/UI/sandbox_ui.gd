@@ -692,7 +692,7 @@ func _build_player() -> void:
 			Game.flawless_timing = opt[1]
 			for c in ways:
 				c.set_pressed_no_signal(c == b))
-		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Flawless[/b]\nTiming + spacing: click right as the ring meets the circle, at a good distance. Its own soft note climbs with each one this combo, with opal on the blade. A last-moment dodge or a perfect block gives a Flawless counter.\nSpacing: as it was."))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]Flawless[/b]\nTiming + spacing: click right as the ring meets the circle, at a good distance, for +15% damage. Its own soft note climbs with each one this combo, with opal on the blade. A last-moment dodge or a perfect block gives a Flawless counter.\nSpacing: as it was."))
 		fl.add_child(b)
 		ways.append(b)
 
