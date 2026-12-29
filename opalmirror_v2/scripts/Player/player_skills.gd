@@ -91,6 +91,16 @@ var _stomp_cd := 0.0
 var _timed := 0                  # timed steps in a row (Lucky Seven)
 var _steady_in := 0              # the string whose one slip is spent (Steady Hands)
 var _crits := [0, 0]             # [string, crits in it] (Killer Instinct)
+## What belongs to the combo, for the next floor (MeleeCombo.keep).
+func keep() -> Dictionary:
+	return {"steady": _steady_in, "rushes": _rushes}
+
+
+func take_up(kept: Dictionary) -> void:
+	_steady_in = kept.steady
+	_rushes = kept.rushes
+
+
 var _rushes := [0, 0]            # [string, dash strikes landed in it] (Blade Rush)
 var _wreck := {}                 # Wrecking Ball: {"ball": the pulled enemy, or null for you, "t", "hit"}
 var _rime := {}                  # enemy id -> cooldown left

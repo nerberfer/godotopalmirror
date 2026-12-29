@@ -53,6 +53,8 @@ const POOL := 10                           # one-shot players (harp notes, caden
 var primed := false                        # set by MeleeCombo every frame: a move is primed
 var alive := false                         # set by MeleeCombo every frame: a swing plays or a move is primed
 
+var held := false                          # set by MeleeCombo every frame: a combo timer runs, and not on its last seconds
+
 var _data := {}
 var _beat := 0.909
 var _bar := 3.636
@@ -157,6 +159,7 @@ func halt() -> void:
 ## Leaving a floor or the run: forget the combo and the fight; the bed keeps going.
 func stop() -> void:
 	alive = false
+	held = false
 	primed = false
 	_rung = 0
 	_top = 0
@@ -270,6 +273,8 @@ func _fight_step(delta: float) -> void:
 		_hurt = _hurt.filter(func(t): return t == 0.0)   # keep a hit that started this fight
 		_tag_fade = false
 		_tag_at = -1.0
+	elif was and not _fighting and held:
+		_top = 0                                    # (no cadence: the combo, and its music, go on to the next fight)
 	elif was and not _fighting:
 		# the cadence lands on the next half bar (at most 1.8 s; a whole bar read as lag)
 		var half := 2.0 * _beat
@@ -290,7 +295,7 @@ func _tension() -> int:
 
 
 func _layers(delta: float) -> void:
-	var live := playing()
+	var live := playing() or held
 	var from: Dictionary = _data["stem_from"]
 	var want := {}
 	for k in STEMS:

@@ -371,6 +371,8 @@ func _apply_settings() -> void:
 
 
 func new_run() -> void:
+	_kept = {}
+	carried = false
 	floor_num = 1
 	island = false
 	hub = false
@@ -1282,6 +1284,27 @@ func last_floor() -> bool:
 	return island or floor_num >= LevelTheme.ROUTE_FLOORS
 
 
+## A combo goes through the mirror with you, its timer full (Drayton, Dec 28 2026: "make sure you can carry the combo from floor to
+## floor"): {"melee", "hud"}, each taken once by the new floor's own.
+var _kept := {}
+var carried := false                # ...and its music, until the new floor's has started (Sfx.play_ambience)
+
+func _keep_combo() -> void:
+	_kept = {}
+	carried = false
+	var p := get_tree().get_first_node_in_group("Player")
+	var hud := get_tree().get_first_node_in_group("HUD")
+	if p and hud and p.melee.running():
+		carried = true
+		_kept = {"melee": p.melee.keep(), "hud": hud.kept_combo()}
+
+
+func take_kept(who: String) -> Dictionary:
+	var k: Dictionary = _kept.get(who, {})
+	_kept.erase(who)
+	return k
+
+
 func next_floor() -> void:
 	if not sandbox and last_floor():
 		_mirror_levels()                                   # the last mirror still applies the banked XP
@@ -1291,6 +1314,7 @@ func next_floor() -> void:
 		get_tree().call_group("HUD", "show_victory")      # the end of the run
 		return
 	_mirror_levels()
+	_keep_combo()
 	floor_hurt = false
 	if not sandbox and floor_num == LevelTheme.LAST_FLOOR:
 		island = true                                      # on to the last boss, still on this floor's count

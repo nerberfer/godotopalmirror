@@ -3,7 +3,7 @@ extends Control
 ## (crosshair_arcs.gd), or the enemy to watch. No class_name on purpose: the lesson screen preloads it.
 
 const Arcs := preload("res://scripts/UI/crosshair_arcs.gd")
-const Bar := preload("res://scripts/UI/combo_bar.gd")
+const Art := preload("res://scripts/UI/hud_art.gd")
 const FOE := preload("res://assets/ui/portraits/sentry.png")
 const SIZE := 34.0
 const LOOP := 1.9                # s
@@ -31,11 +31,18 @@ func _hoop(r: float, c: Color, w := 1.0, part := 1.0) -> void:
 	draw_arc(Vector2.ONE * SIZE * 0.5, r, -PI * 0.5, -PI * 0.5 + TAU * part, 40, c, w, false)
 
 
-## The combo timer: it runs down, and a hit (`hit` over 0) fills it.
+## The combo timer: the score drains, and a hit (`hit` over 0) fills it (style_panel.gd).
+var _score: Label
 func _timer(hit: float) -> void:
-	var w := 24.0 * (1.0 if hit > 0.0 else 1.0 - 0.5 * _t / LAND)
-	draw_rect(Rect2(SIZE * 0.5 - 12.0, SIZE - 4.0, 24.0, 2.0), Color(Bar.C_FULL, 0.22))
-	draw_rect(Rect2(SIZE * 0.5 - w * 0.5, SIZE - 4.0, w, 2.0), Bar.C_FULL)
+	if _score == null:
+		_score = Art.heading(Game.FONT_SMALL)
+		_score.material = ShaderMaterial.new()
+		_score.material.shader = StylePanel.FILL
+		add_child(_score)
+	var foot := Game.ui_font.get_ascent(Game.FONT_SMALL)
+	Art.set_heading(_score, "90" if hit > 0.0 else "60", SIZE - 3.0, SIZE - 3.0, 1.0)
+	for pair: Array in [["top", foot - 7.0], ["foot", foot], ["level", 1.0 if hit > 0.0 else 1.0 - 0.8 * _t / LAND], ["clock", _t]]:
+		_score.material.set_shader_parameter(pair[0], pair[1])
 
 
 func _draw() -> void:

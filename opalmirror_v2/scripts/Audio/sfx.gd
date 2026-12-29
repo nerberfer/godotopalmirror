@@ -79,6 +79,7 @@ const SOUNDS := {
 	"groove_stab": [[F + "combat/groove_stab.wav"], -15.0, 0.0],
 	"combo_on_beat": [[F + "combat/combo_on_beat.wav"], -10.0, 0.0],  # padded knock: a timed click or a move on the beat
 	"combo_miss": [[F + "combat/combo_miss.wav"], -5.0, 0.04],       # a mistimed click
+	"combo_heart": [[F + "combat/combo_heart.wav"], -4.0, 0.0],      # the combo timer's last seconds
 	"combo_over": [[F + "combat/combo_over.wav"], -9.0, 0.0],        # a combo of 3 or more was lost: a soft falling note
 	"guard_break": [[F + "combat/guard_break.wav"], 0.0, 0.03],
 	"shield_bash": [[F + "combat/shield_bash.wav"], -1.0, 0.05],
@@ -494,8 +495,9 @@ func hit_sound(enemy: Node) -> String:
 ## Crossfade to a LevelTheme's ambience loop ("" = the generic drone).
 func play_ambience(theme_id: String, fresh := true) -> void:
 	_amb_theme = theme_id
-	if fresh:
-		groove.stop()                               # a new floor or run: no beat carries over
+	if fresh and not Game.carried:
+		groove.stop()                               # a new floor or run: no beat carries over (but with a combo)
+	Game.carried = false
 	if Game.music_v2:
 		# music 2.0 plays its own synced bed and layers in place of the floor's ambience loop
 		_quiet_classic()

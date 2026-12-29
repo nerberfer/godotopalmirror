@@ -335,6 +335,7 @@ func setup(p: Player, vm: Viewmodel) -> void:
 	player = p
 	viewmodel = vm
 	_last_head = _head()
+	_take_up(Game.take_kept("melee"))
 
 
 var _last_head := ""             # the head the live string belongs to (head_changed)
@@ -665,6 +666,26 @@ func lose_combo() -> void:
 func hurt() -> void:
 	if running() and not player.skill_fx.steady_hit(self):
 		lose_combo()
+
+
+## The combo for the next floor (Game.next_floor), and taking it up there with a full timer.
+const KEPT := ["combo", "streak", "_quality", "string_damage", "_milestones", "_finishers", "_string_serial", "_string_hits", "_tick_n", "_tick_streak", "_tick_serial"]
+
+func keep() -> Dictionary:
+	var out := {"skills": player.skill_fx.keep()}
+	for k: String in KEPT:
+		out[k] = get(k)
+	return out
+
+
+func _take_up(kept: Dictionary) -> void:
+	if kept.is_empty():
+		return
+	for k: String in KEPT:
+		set(k, kept[k])
+	player.skill_fx.take_up(kept.skills)
+	_running = true
+	time_left = timer_full()
 
 
 func _run_timer(delta: float) -> void:
@@ -1817,6 +1838,7 @@ func _physics_process(delta: float) -> void:
 			_word.erase(id)
 	Sfx.groove.primed = armed and (Game.combo_groove or Game.music_v2)   # the combo beat's drums play quieter while a move is primed
 	Sfx.groove.alive = (Game.combo_groove or Game.music_v2) and (armed or (phase != "" and phase != "ret"))   # ...and its string stays live while a swing plays (ComboGroove.stop clears both)
+	Sfx.layers.held = running() and time_left > StylePanel.LOW     # the combo's music plays as long as it lives, thinning at the end
 	_roll = move_toward(_roll, 0.0, delta * 0.9)
 	var want := _roll if Game.settings.screen_shake else 0.0
 	if player and player.camera and want != _roll_applied:
