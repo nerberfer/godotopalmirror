@@ -178,7 +178,7 @@ func _order(id: String) -> void:
 		return
 	_offers.erase(_deal.offer)
 	_go("wares")
-	_say("%s ordered. It waits where the next floor starts." % _order_name(id))
+	_say("%s ordered for the next floor." % _order_name(id))
 
 
 # ---------------- the reforge ----------------
@@ -309,7 +309,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			slot.set_item(null)
 			slot._icon.texture = ICON_ORDER
 			name_ = "Order"
-			kind = "For the next floor" if not Game.orders().is_empty() else "Nothing mastered yet"
+			kind = "Something you mastered"
 	var poor: bool = Game.coins < offer.price
 	var n := MenuArt.label(name_, 10, col)
 	n.position = Vector2(38, -1 if tall > 26.0 else -2)
@@ -352,31 +352,14 @@ func _pick(i: int) -> void:
 		"part": ScrollText.set_text(info, ItemDB.tooltip_bb(rows[i].offer.item, Game.equipped, Game.boons, true))
 		"potion": ScrollText.set_text(info, "+1 flask dose (%s raises it, click drinks).\nFlask: %d / %d" % [
 				Game.key_name("drink"), Game.potions, Game.max_potions()])
-		"order": ScrollText.set_text(info, "Pay now, and a package waits where the next floor starts. Uncommon or better.\n\nHe finds what you have mastered:\n%s" % _mastery())
+		"order": ScrollText.set_text(info, "Pay now. It waits where the next floor starts.\n\nUncommon or better.")
 		"reforge": ScrollText.set_text(info, "Replaces one bonus on an item you wear.\n\nPick the bonus, pay, then take one of 3 others or keep the old one.\n\nThe price goes up each time.")
-
-
-## The closest to mastered, or how to begin.
-func _mastery() -> String:
-	var mine: Array = Game.orders()
-	if not mine.is_empty():
-		return ", ".join(mine.map(_order_name)) + "."
-	var says: Array = []
-	for st: String in Game.open_statuses():
-		says.append([Game.Unlocks.mastery(Game.progress, st), "Give enemies %s" % Game.SkillTree.REGION_NAMES[st]])
-	for h: String in ItemDB.HEADS:
-		if Game.part_open("head", h):
-			says.append([Game.Unlocks.mastery(Game.progress, "head:" + h), "Defeat enemies with the %s" % ItemDB.HEADS[h].name])
-	says.sort_custom(func(a, b): return float(a[0].x) / a[0].y > float(b[0].x) / b[0].y)
-	return "\n".join(says.slice(0, 5).map(func(s): return "%s  %d/%d" % [s[1], s[0].x, s[0].y]))
 
 
 func _buy(i: int) -> void:
 	var offer: Dictionary = rows[i].offer
 	if offer.type == "order":
-		if Game.orders().is_empty():
-			_say("Master a status or a weapon head first", true)
-		elif Game.coins < offer.price:
+		if Game.coins < offer.price:
 			_say("Not enough coins", true)
 		else:
 			_deal = {"offer": offer}

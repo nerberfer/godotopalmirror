@@ -242,6 +242,8 @@ func _ready() -> void:
 
 ## The pool closed: back to the end of the run it was opened from, or to the hub, where what you bought is told and grows in.
 func _left_pool() -> void:
+	_death_panel.step_back(_opal_screen.visible)
+	_hide_hud()
 	if _opal_screen.visible or not _menu_open:
 		return
 	if _death_panel.visible:
@@ -1179,6 +1181,7 @@ func _show_growth(first: bool = false) -> void:
 func _say_news(news: Array) -> void:
 	_unlock_popup = UnlockPopup.new()
 	add_child(_unlock_popup)
+	_unlock_popup.visibility_changed.connect(_hide_hud)
 	_unlock_popup.done.connect(func(see: bool):
 		_close_pause()
 		if "tree" in news:
@@ -1330,6 +1333,7 @@ func fade_in(secs: float, after: float) -> void:
 
 ## The health bar, minimap and floating text make way for a full-screen menu.
 func _hide_hud() -> void:
-	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible
+	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible or _opal_screen != null and _opal_screen.visible \
+			or _unlock_popup != null and _unlock_popup.visible
 	_hud_root.visible = not up
 	_world_text.visible = not up

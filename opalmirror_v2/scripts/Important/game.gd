@@ -1089,7 +1089,7 @@ func roll_shop() -> Array:
 		# a floor ahead with more luck than chests, so stock is worth buying late (KAN-22)
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
-	if not last_floor():
+	if not last_floor() and not orders().is_empty():      # (nothing about orders until there is one to make)
 		offers.append({"type": "order", "price": order_price(), "label": "Order"})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
 	var fee := 20 + 6 * floor_num
@@ -1232,7 +1232,7 @@ func _say_ready(had: Array) -> void:
 		return
 	for g: String in Unlocks.ready_gates(progress):
 		if g not in had:
-			get_tree().call_group("HUD", "show_pickup", "%s: now at the opal pool" % Unlocks.gate_name(g), Color(0.62, 0.9, 1.0))
+			get_tree().call_group("HUD", "show_pickup", "New at the opal pool: %s" % Unlocks.gate_name(g), Color(0.62, 0.9, 1.0))
 
 
 ## An enemy took a status, or died to your weapon's head: a step to mastering it.
@@ -1243,7 +1243,7 @@ func practise(id: String) -> void:
 	m[id] = int(m.get(id, 0)) + 1
 	if Unlocks.mastered(progress, id):
 		var what: String = SkillTree.REGION_NAMES[id] if not id.contains(":") else ItemDB.HEADS[id.get_slice(":", 1)].name
-		get_tree().call_group("HUD", "show_pickup", "%s mastered: the merchant takes orders" % what, Color(1.0, 0.8, 0.4))
+		get_tree().call_group("HUD", "show_pickup", "%s mastered: order it from the merchant" % what, Color(1.0, 0.8, 0.4))
 
 
 ## What the merchant can be asked for, "kind:type": the gems of mastered statuses, and mastered weapon heads.

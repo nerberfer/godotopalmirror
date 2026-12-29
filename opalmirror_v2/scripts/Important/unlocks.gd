@@ -31,14 +31,14 @@ const GATES := {
 	"weapons": {"price": 3, "gives": "head:hatchet", "after": ["skills"], "needs": [["kills", 60, "Defeat 60 enemies"]]},
 	"gear": {"price": 3, "gives": "armor:gambeson", "after": ["skills"], "needs": [["chests", 8, "Open 8 chests"]]},
 	"combo": {"price": 5, "after": ["skills"], "needs": [["combo", 15, "Reach a 15 combo"]]},
-	"grappler": {"price": 10, "after": ["skills"], "needs": [["boss:guardian:sandstone", 1, "Beat floor 2's boss as the Guardian"],
-			["statuses", 2, "Own 2 statuses"], ["moves", 2, "Own 2 movement sections"]]},
-	"guardian_gear": {"price": 5, "gives": "face:hide", "after": ["skills"], "needs": [["boss:guardian:", 1, "Beat a boss as the Guardian"]]},
-	"grappler_gear": {"price": 5, "gives": "hook:harpoon", "after": ["grappler"], "needs": [["boss:grappler:", 1, "Beat a boss as the Grappler"]]},
+	"grappler": {"price": 10, "after": ["skills"], "needs": [["boss:guardian:sandstone", 1, "Beat floor 2's boss as Guardian"],
+			["statuses", 2, "Unlock 2 statuses"], ["moves", 2, "Unlock 2 of Dash, Jump, Slide"]]},
+	"guardian_gear": {"price": 5, "gives": "face:hide", "after": ["skills"], "needs": [["boss:guardian:", 1, "Beat a boss as Guardian"]]},
+	"grappler_gear": {"price": 5, "gives": "hook:harpoon", "after": ["grappler"], "needs": [["boss:grappler:", 1, "Beat a boss as Grappler"]]},
 	"wild": {"price": 12, "after": ["skills"], "needs": [["keys", 5, "Learn 5 different keystones"]]},
-	"arcanist": {"price": 20, "after": ["grappler"], "needs": [["boss:grappler:sandstone", 1, "Beat floor 2's boss as the Grappler"],
-			["statuses", 3, "Own 3 statuses"], ["parts", 4, "Own 4 weapon or gear parts"]]},
-	"arcanist_gear": {"price": 5, "gives": "staff:crystal", "after": ["arcanist"], "needs": [["boss:arcanist:", 1, "Beat a boss as the Arcanist"]]},
+	"arcanist": {"price": 20, "after": ["grappler"], "needs": [["boss:grappler:sandstone", 1, "Beat floor 2's boss as Grappler"],
+			["statuses", 3, "Unlock 3 statuses"], ["parts", 4, "Unlock 4 weapons or gear"]]},
+	"arcanist_gear": {"price": 5, "gives": "staff:crystal", "after": ["arcanist"], "needs": [["boss:arcanist:", 1, "Beat a boss as Arcanist"]]},
 	CURSED: {"price": 25, "after": ["skills"], "needs": [["boss::grotto", 1, "Beat floor 4's boss"]]}}
 const MASTER := {"status": 300, "head": 200}      # enemies that took the status, or fell to the head: the merchant takes orders for it
 const TEST_SLOT := 1

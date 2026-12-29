@@ -10,7 +10,6 @@ const RunLog := preload("res://scripts/Important/run_log.gd")
 const RunLogScreen := preload("res://scripts/UI/run_log_screen.gd")
 const Unlocks := preload("res://scripts/Important/unlocks.gd")
 const OPAL := Color(0.62, 0.9, 1.0)
-const GOALS := 3
 const DIED := {"saturation": 0.0, "tint": Color(0.95, 0.25, 0.21), "left": 0.9, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
 const WON := {"saturation": 0.25, "tint": Color(1.0, 0.78, 0.45), "left": 0.88, "left_reach": 0.7, "right": 0.75, "right_reach": 0.55}
 const FADE := 0.7                 # s the world takes to turn; the words follow
@@ -132,7 +131,15 @@ func open(won: bool, killer: String = "") -> void:
 	_caption.text = "The path you took  ·  %d skill%s" % [n, "" if n == 1 else "s"]
 	visible = true
 	list.start()
+	if Game.pool_due() and pool:                         # (what comes next)
+		list.set_hot(list.rows.find_custom(func(r): return r.button == pool))
+		Game.pad.select_control.call_deferred(pool)
 	_animate(n > 0)
+
+
+## Out of the way of the pool, which opens over it.
+func step_back(on: bool) -> void:
+	_front.visible = not on
 
 
 ## Again after the opal pool was open over it: what is left to spend, and whether you can go on.
@@ -146,22 +153,27 @@ func refresh() -> void:
 		c.queue_free()
 	if Game.sandbox or Game.dev_run:
 		return
-	for g: Dictionary in Game.missions_moved().slice(0, GOALS):
-		var text: String = Unlocks.gate_name(g.gate) + ": "
-		if g.ready:
-			text += "%d opal at the pool" % Unlocks.GATES[g.gate].price
-		else:
-			var was: Array = Game.missions_were.get(g.gate, [])
-			var next := -1
-			for i in g.missions.size():                 # the one this run moved, else the first still to do
-				var m: Dictionary = g.missions[i]
-				if next < 0 and m.have < m.want or m.have < m.want and i < was.size() and was[i].have < m.have:
-					next = i
-			var on: Dictionary = g.missions[next]
-			text += on.text + ("  %d/%d" % [on.have, on.want] if on.want > 1 else "")
-		var l := MenuArt.label(text, Game.FONT_SMALL, OPAL if g.ready else MenuArt.C_TEXT if g.moved else MenuArt.C_DIM)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_goals.add_child(l)
+	var all := Game.missions_moved()
+	var new: Array = all.filter(func(g): return g.ready).map(func(g): return Unlocks.gate_name(g.gate))
+	if not new.is_empty():
+		_goal("At the opal pool: " + ", ".join(new.slice(0, 3)), OPAL)
+	all = all.filter(func(g): return not g.ready)
+	if not Unlocks.has(Game.progress, "skills") or all.is_empty():
+		return
+	var g: Dictionary = all[0]                          # the next one: the first this run moved, by its mission that is still to do
+	var was: Array = Game.missions_were.get(g.gate, [])
+	var on := {}
+	for i in g.missions.size():
+		var m: Dictionary = g.missions[i]
+		if m.have < m.want and (on.is_empty() or i < was.size() and was[i].have < m.have):
+			on = m
+	_goal("Next, %s: %s%s" % [Unlocks.gate_name(g.gate), on.text, "  %d/%d" % [on.have, on.want] if on.want > 1 else ""], MenuArt.C_TEXT)
+
+
+func _goal(text: String, c: Color) -> void:
+	var l := MenuArt.label(text, Game.FONT_SMALL, c)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_goals.add_child(l)
 
 
 func _fill_stats() -> void:

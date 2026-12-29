@@ -125,7 +125,9 @@ func open() -> void:
 ## What a locked one still takes.
 func _how(id: String) -> String:
 	if Unlocks.ready(Game.progress, id):
-		return "At the opal pool: %d opal" % Unlocks.GATES[id].price
+		return "%d opal at the opal pool" % Unlocks.GATES[id].price
+	if not Unlocks.shown(Game.progress, id):           # one step at a time
+		return "Locked"
 	var left := Unlocks.missions(Game.progress, id).filter(func(m): return m.have < m.want)
 	return "\n".join(["Locked"] + left.map(func(m): return m.text + ("" if m.want == 1 else "  %d/%d" % [m.have, m.want])))
 

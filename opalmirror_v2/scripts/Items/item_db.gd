@@ -272,15 +272,15 @@ const STAFF_GEMS := {
 const CLASSES := {
 	"guardian": {"name": "Guardian", "offhand": "Shield", "kinds": ["face", "rim", "emblem"],
 		"passive": "Stalwart: +25 max health, backward dashes, and attacking while blocking bashes",
-		"desc": "Hold the line: block, parry and bash with a modular shield.",
+		"desc": "Block, parry and bash with a shield.",
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
-		"desc": "Hook walls to zip, or enemies to pull them in. Follow with a lunging strike.",
+		"desc": "Hook enemies in, or hook walls to fly to them.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: kills restore a spell charge. Always knows Arcane Bolt",
-		"desc": "Assign spells to dash, jump and slide. Cast after moving to fold spells into your combo. Weapon hits deal 80% damage.",
+		"desc": "Cast spells after a dash, jump or slide to add them to your combo. Weapon hits deal 80% damage.",
 		"kit": {"head": "spear", "haft": "long", "staff": "ash"}}     # the staff casts Arcane Bolt on its own,
 }
 const CLASS_BOONS := {

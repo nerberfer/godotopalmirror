@@ -5,7 +5,8 @@ extends CanvasLayer
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const Medal := preload("res://scripts/UI/opal_medal.gd")
-const WIDE := 262.0
+const WIDE := 224.0
+const CLASS_SAYS := {"guardian": "Block, parry and bash with a shield.", "grappler": "Hook enemies in, or fly to them.", "arcanist": "Weave spells into your combos."}
 
 signal done(see: bool)           # all said; `see`: the last one's other button was pressed
 
@@ -71,27 +72,17 @@ func open(what: Array) -> void:
 func _show() -> void:
 	showing = _left.pop_front()
 	var tree := showing == "tree"
-	var mine: String = ItemDB.CLASSES[Game.player_class].name
 	on_btn.text = "Continue"
 	if showing == "pool":
 		_title.text = "The Opal Pool"
-		_says.text = "You have %d opal. Spend it here on unlocks that last for every run after this.\n\nThe skill tree comes first." % int(Game.progress.get("opal", 0))
-		on_btn.text = "To the Pool"
+		_says.text = "You earned %d opal. Spend it on something that lasts." % int(Game.progress.get("opal", 0))
+		on_btn.text = "Spend Opal"
 	elif tree:
-		_title.text = "Skill Tree Unlocked"
-		if Game.hub:
-			_says.text = "Your %s skills are open. In your next run, every level gives points to spend on them at the mirror between floors." % mine
-			if _left.is_empty():
-				_says.text += "\n\nThe opal pool now sells more of the tree, and more goes on sale there as you play."
-		elif Game.level_screen:
-			_says.text = "Your %s skills are open. Every level gives points to spend on them here, at the mirror between floors." % mine
-		else:
-			_says.text = "Your %s skills are open. Every level this run gives points to spend on them at the mirror between floors." % mine
+		_title.text = "Skill Tree"
+		_says.text = "Every level gives you points. Spend them on new skills after each floor."
 	else:
-		var c: Dictionary = ItemDB.CLASSES[showing]
-		_title.text = "%s Unlocked" % c.name
-		_says.text = "%s\n\nPick it at the mirror for your next run. The %s and %s now drop for every class." % [c.desc,
-				ItemDB.HEADS[c.kit.head].name, ItemDB.HAFTS[c.kit.haft].name]
+		_title.text = "The %s" % ItemDB.CLASSES[showing].name
+		_says.text = "%s\n\nChoose it at the mirror." % CLASS_SAYS[showing]
 	_medal.picture = "res://assets/weapons/icons/gem_opal.png" if showing == "pool" else showing
 	_medal.color = Medal.C_OPAL if showing == "pool" else Color("ffc94d") if tree else Color("e6e9f2")
 	_medal.flash()

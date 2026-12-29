@@ -3,12 +3,14 @@ extends CanvasLayer
 ## each saying what it adds to (Drayton, Dec 29 2026: "we need a first menu that has options"); a page then shows its things as round
 ## stones (OpalMedal), and the picked one on the right, with the button that pays. A page never buys on the first click. It starts with
 ## the skill tree alone and grows (Drayton, same day: "a bit overwhelming ... i wouldn't be sure where to start"): a page behind a gate
-## shows only the gate's stone and its missions until that is bought.
+## is a card with a button of its own until that is bought. Few words (Drayton, same day: "this is for a brand new player. they need to be
+## introduced slowly, but too much text will be overwhelming"): one line a thing, said once, and nothing named before it is of use.
 ## No class_name on purpose: the HUD preloads it.
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const Unlocks := preload("res://scripts/Important/unlocks.gd")
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
+const Popup_ := preload("res://scripts/UI/unlock_popup.gd")
 const Medal := preload("res://scripts/UI/opal_medal.gd")
 const LOOK := {"saturation": 0.35, "tint": Color(0.5, 0.66, 0.74), "left": 0.7, "left_reach": 1.0, "right": 0.85, "right_reach": 0.7}
 const SIZE := Vector2(444, 252)
@@ -18,30 +20,32 @@ const C_OPAL := Medal.C_OPAL
 const C_CURSED := Color(0.95, 0.3, 0.42)
 const C_PART := Color("e0c48a")
 const DOORS := {
-	"tree": ["Skill Tree", "New sections and keystones for your skill tree", "tree", Color("ffc94d")],
-	"class": ["Classes", "New classes, and more parts for their off-hands", "guardian", Color("e6e9f2")],
-	"weapons": ["Weapons", "More heads and shafts among your drops", "res://assets/weapons/icons/head_maul.png", C_PART],
-	"gear": ["Gear", "More armor, boots and flasks among your drops", "res://assets/weapons/icons/boots_runner.png", C_PART],
-	"cursed": ["Cursed Items", "A new kind of drop: a big boon at a price", "curse", C_CURSED]}
+	"tree": ["Skill Tree", "New skills to learn", "tree", Color("ffc94d")],
+	"class": ["Classes", "New ways to fight", "guardian", Color("e6e9f2")],
+	"weapons": ["Weapons", "New weapons to find", "res://assets/weapons/icons/head_maul.png", C_PART],
+	"gear": ["Gear", "New armor, boots and flasks to find", "res://assets/weapons/icons/boots_runner.png", C_PART],
+	"cursed": ["Cursed Items", "Great power, at a price", "curse", C_CURSED]}
 const DOOR_GATE := {"tree": "skills", "weapons": "weapons", "gear": "gear", "cursed": Unlocks.CURSED}
-const DOORS_AHEAD := 2                                   # locked doors shown, the next ones
+const DOORS_AHEAD := 1                                   # locked doors shown: the next one
+const KEYS_FROM := 3                                     # runs before keystones are named, unless you have learned one
+const PAGE_SAYS := {"tree": "", "weapons": "What you unlock can turn up in your runs.", "gear": "What you unlock can turn up in your runs.", "class": "", "cursed": ""}
 ## What a gate's stone says and shows.
-const GATE_SAYS := {"skills": "Every level gives points to spend on skills, at the mirror between floors.", "moves": "Skills for dashes, jumps and slides.",
-	"statuses": "Burn, Poison and four more: skills for your tree, gems and bonuses for your drops.",
-	"weapons": "More weapon heads and shafts among your drops.", "gear": "More armor, boots and flasks among your drops.",
-	"guardian_gear": "More shields, rims and emblems among your drops.", "grappler_gear": "More hooks, chains and gloves among your drops.",
-	"arcanist_gear": "More staffs and scrolls among your drops."}
+const GATE_SAYS := {"skills": "Learn a new skill as you level up.", "moves": "Better dashes, jumps and slides.",
+	"statuses": "Burn, freeze or poison your enemies.",
+	"weapons": "New weapons to find.", "gear": "New armor, boots and flasks to find.",
+	"guardian_gear": "New shield parts to find.", "grappler_gear": "New grapple parts to find.",
+	"arcanist_gear": "New staffs and spells to find."}
 const GATE_PICTURE := {"skills": "tree", "moves": "dash", "statuses": "burn", "weapons": "head:hatchet", "gear": "armor:gambeson",
 	"guardian_gear": "face:hide", "grappler_gear": "hook:harpoon", "arcanist_gear": "staff:crystal"}
 const KIND_ROWS := {"head": "Heads", "haft": "Shafts", "armor": "Armor", "boots": "Boots", "flask": "Flasks", "face": "Shields", "rim": "Rims",
 	"emblem": "Emblems", "hook": "Hooks", "chain": "Chains", "glove": "Gloves", "staff": "Staffs", "scroll": "Scrolls"}
 const SECTION_SAYS := {
-	"dash": "Skills for dashes and dash strikes.", "jump": "Skills for jumps and air strikes.", "slide": "Skills for slides and slide strikes.",
-	"combo": "Skills for long combos and their milestones.", "wild": "3 Wildcards a run, each a rule of its own for any build.",
-	"burn": "Burning enemies take damage over time.", "poison": "Poison stacks up and deals damage over time.",
-	"chill": "Chilled enemies are slower. Enough chills freeze them.", "charge": "Hits arc between shocked enemies.",
-	"crit": "Exposed enemies take more damage.", "blood": "Siphon drains enemies and fills your blood shield."}
-const CURSED_SAYS := "From floor 2, items can turn up cursed: a big boon for a price, and it stays on until the next floor."
+	"dash": "Dash skills.", "jump": "Jump skills.", "slide": "Slide skills.",
+	"combo": "Rewards for long combos.", "wild": "Rare skills that bend the rules.",
+	"burn": "Set enemies on fire.", "poison": "Poison that builds with every hit.",
+	"chill": "Slow enemies, then freeze them.", "charge": "Lightning jumps between enemies.",
+	"crit": "Weak spots that take more damage.", "blood": "Drain enemies to shield yourself."}
+const CURSED_SAYS := "Strong items with a drawback. Once worn, they stay on until the next floor."
 
 var page := ""                   # "" the first menu, else one of DOORS
 var cls := "guardian"            # the class whose gear is shown
@@ -120,6 +124,8 @@ func _doors() -> Array:
 	var ahead := 0
 	var out: Array = []
 	for d: String in DOORS:
+		if d == "class" and not _class_met():
+			continue
 		var gate: String = DOOR_GATE.get(d, "")
 		if gate != "" and not _owned(gate) and not Unlocks.ready(Game.progress, gate):
 			ahead += 1
@@ -155,8 +161,8 @@ func show_page(to: String) -> void:
 	picked = ""
 	key = ""
 	_fill()
-	if page == "":
-		Game.pad.select_control.call_deferred(doors.tree)
+	if not doors.is_empty():
+		Game.pad.select_control.call_deferred(doors.values()[0])
 	elif not medals.is_empty():
 		pick(medals.keys().filter(func(id): return not medals[id].mine and not medals[id].dear).slice(0, 1).reduce(func(_a, b): return b, medals.keys()[0]))
 		Game.pad.select_control.call_deferred(medals[picked])
@@ -245,48 +251,77 @@ static func _key_row(branch: String, id: String) -> Array:
 	return []
 
 
-## [what it is, how to get it or what comes with it]
+## [what it is, what comes with it]: a line each.
 func _about(id: String) -> Array:
 	if id == Unlocks.CURSED:
 		return [CURSED_SAYS, ""]
 	if GATE_SAYS.has(id):
-		var first: String = Unlocks.GATES[id].get("gives", "")
-		return [GATE_SAYS[id], "Comes with your %s skills." % ItemDB.CLASSES[Game.player_class].name if id == "skills" else "Comes with %s. The rest go on sale here." % name_of(first)]
+		return [GATE_SAYS[id], _first_of(id)]
 	if SkillTree.CLASSES.has(id):
-		var c: Dictionary = ItemDB.CLASSES[id]
-		return ["Its skills are in your tree when you play it.", ""] if _owned(id) else [c.desc,
-				"Adds the class, and the %s and %s to every class's drops." % [ItemDB.HEADS[c.kit.head].name, ItemDB.HAFTS[c.kit.haft].name]]
+		return [Popup_.CLASS_SAYS[id], ""] if page == "class" else ["Your %s skills." % name_of(id), ""]
 	if SECTION_SAYS.has(id):
 		var gem: Array = ItemDB.GEM_THEMES.keys().filter(func(g): return ItemDB.GEM_THEMES[g][0] == id)
-		return [SECTION_SAYS[id], "Adds a section to your tree%s." % ("" if gem.is_empty() else ", and the %s and %s bonuses to drops" % [ItemDB.GEMS[gem[0]].name, name_of(id)])]
+		return [SECTION_SAYS[id], _mastery_text(id) if _owned(id) else "New skills%s." % ("" if gem.is_empty() else ", and %s gems to find" % ItemDB.GEMS[gem[0]].name)]
 	var kind := id.get_slice(":", 0)
 	var type := id.get_slice(":", 1)
 	var row: Dictionary = ItemDB.table_for(kind)[type]
-	var says: String = row.desc
-	if kind == "boots":
-		says += " %s: %s." % [ItemDB.PERKS[row.perk].name, ItemDB.perk_desc(row.perk, 0)]
+	var says: String = row.desc if kind != "boots" else ItemDB.perk_desc(row.perk, 0) + "."
 	if _owned(id):
-		return [says, _mastery_text(id) if kind == "head" and not Game.all_open() else "Among your drops."]
+		var well := _mastery_text(id) if kind == "head" else ""
+		return [says, well if well != "" else "Unlocked."]
 	if kind == "scroll" and ItemDB.SCROLL_THEMES.has(type):
 		return [says, "Comes with %s, in the Skill Tree." % name_of(ItemDB.SCROLL_THEMES[type][0])]
-	for c: String in ItemDB.CLASSES:
-		if ItemDB.CLASSES[c].kit.get(kind, "") == type:
-			return [says, "Adds it to your drops. The %s also brings it." % ItemDB.CLASSES[c].name]
-	return [says, "Adds it to your drops."]
+	return [says, ""]
 
 
-## How near the merchant is to taking orders for it.
+## The first thing a gate brings.
+static func _first_of(gate: String) -> String:
+	var first: String = Unlocks.GATES[gate].get("gives", "")
+	return "" if first == "" else "Starts with %s." % (name_of(first) if not first.contains(":") else "the " + name_of(first))
+
+
+## How near the merchant is to taking orders for it: said once you are well on the way.
 func _mastery_text(id: String) -> String:
-	if Unlocks.mastered(Game.progress, id):
-		return "Mastered: the merchant takes orders for it."
+	if Game.all_open() or not (SkillTree.STATUS.has(id) or id.begins_with("head:")):
+		return ""
 	var m := Unlocks.mastery(Game.progress, id)
-	return ("To order it from the merchant, defeat enemies with it: %d/%d" if id.contains(":") else "To order its gem from the merchant, give it to enemies: %d/%d") % [m.x, m.y]
+	if m.x >= m.y:
+		return "Mastered. The merchant takes orders."
+	return "Mastery: %d/%d enemies" % [m.x, m.y] if m.x * 4 >= m.y else ""
+
+
+## The classes wait until the skill tree has grown a little, or until one of them is in reach.
+func _class_met() -> bool:
+	if Game.all_open() or _owned("moves") and _owned("statuses"):
+		return true
+	for c: String in SkillTree.CLASSES:
+		if _owned(Unlocks.PAGE_GATE[c]) or Unlocks.ready(Game.progress, Unlocks.PAGE_GATE[c]):
+			return true
+	return false
+
+
+## Keystones are named once you have met one, or after a few runs.
+func _keys_met() -> bool:
+	return Game.all_open() or Unlocks._count(Game.progress, "keys") > 0 or int(Game.progress.get("runs", 0)) >= KEYS_FROM \
+			or Unlocks.sold_keys().any(func(k): return Unlocks.has(Game.progress, k))
+
+
+## The rest of the tree's page, once it is within reach.
+func _more_met(id: String) -> bool:
+	if _owned(id) or Unlocks.ready(Game.progress, id):
+		return true
+	return _owned("moves") and _owned("statuses") if id == "combo" else Unlocks._count(Game.progress, "keys") > 0
 
 
 # ---------------- drawing it up ----------------
 
 func _earn_text() -> String:
-	return "" if Game.all_open() else "Clear floors to earn opal. Deeper floors give much more, and you keep it when you die."
+	if page != "" or Game.all_open():
+		return ""
+	for d: Button in doors.values():                     # (said when there is nothing to spend it on)
+		if d.has_meta("pays"):
+			return ""
+	return "Clear floors to earn opal."
 
 
 func _clear(c: Control) -> void:
@@ -298,11 +333,9 @@ func _clear(c: Control) -> void:
 func _fill() -> void:
 	var all := Game.all_open()
 	_have.text = "Everything is unlocked on this save" if all else "%d opal" % _opal()
-	_note.text = _earn_text() if not Game.pool_due() else "Unlock the skill tree for your next run."
-	_note.add_theme_color_override("font_color", C_OPAL if Game.pool_due() else MenuArt.C_DIM)
 	_back_btn.visible = page != "" or not Game.pool_due()
 	_title.text = "Opal Pool" if page == "" else DOORS[page][0]
-	_says.text = "Unlocks for every run after this" if page == "" else DOORS[page][1] + "."
+	_says.text = "What you unlock here is yours for good." if page == "" else PAGE_SAYS[page]
 	_back_btn.text = "Close" if page == "" else "Back"
 	_clear(_body)
 	_clear(_side)
@@ -313,16 +346,19 @@ func _fill() -> void:
 	buy_btn = null
 	match page:
 		"": _fill_doors()
-		"tree" when _gate() == "":
+		"tree" when not _owned("moves") and not _owned("statuses"):
+			_cards(["moves", "statuses"].map(func(g): return [g, name_of(g), GATE_SAYS[g], color_of(g), _picture_of(g), g]))
+		"tree":
 			var y := TOP
 			for row: Array in _tree_rows():
 				_row(row[0], row[1], y, true)
-				y += 66.0
+				y += 69.0 if not row[1].is_empty() else 0.0
 		"cursed": _row("", [Unlocks.CURSED], TOP + 40.0, true, 34.0)
-		"tree", "weapons", "gear" when _gate() != "": _row("", [_gate()], TOP + 40.0, true, 34.0)
 		"class":
 			var x := 0.0
 			for c: String in ItemDB.CLASSES:
+				if not _owned(c) and not Unlocks.shown(Game.progress, c):      # (the Arcanist after the Grappler)
+					continue
 				var b := MenuArt.text_button(ItemDB.CLASSES[c].name, Game.FONT_HEAD, MenuArt.C_GOLD if c == cls else MenuArt.C_DIM)
 				b.position = Vector2(x, TOP - 2.0)
 				_body.add_child(b)
@@ -336,12 +372,13 @@ func _fill() -> void:
 			else:
 				_part_rows(Unlocks.PAGES[cls], TOP + 22.0)
 		_: _part_rows(Unlocks.PAGES[page], TOP)
+	_note.text = _earn_text()
 
 
 ## Movement and the statuses are one stone each until bought.
 func _tree_rows() -> Array:
 	return [["Movement", SkillTree.MOVES.keys() if _owned("moves") else ["moves"]], ["Statuses", SkillTree.STATUS.keys() if _owned("statuses") else ["statuses"]],
-			["Combo, Wildcards and class skills", ["combo", "wild"] + SkillTree.CLASSES.keys().filter(_owned)]]
+			["More", ["combo", "wild"].filter(_more_met) + (SkillTree.CLASSES.keys().filter(_owned) if _keys_met() else [])]]
 
 
 func _part_rows(kinds: Array, y: float) -> void:
@@ -351,7 +388,9 @@ func _part_rows(kinds: Array, y: float) -> void:
 
 
 func _row(head: String, ids: Array, y: float, named: bool, radius: float = 14.0) -> void:
-	var l := MenuArt.label(head, Game.FONT_SMALL, MenuArt.C_DIM)
+	if ids.is_empty():
+		return
+	var l := MenuArt.label("" if ids.size() == 1 and name_of(ids[0]) == head else head, Game.FONT_SMALL, MenuArt.C_DIM)      # (not twice)
 	l.position = Vector2(1, y)
 	_body.add_child(l)
 	for i in ids.size():
@@ -381,20 +420,30 @@ func _dress(m: Medal) -> void:
 		m.under = "With " + name_of(ItemDB.SCROLL_THEMES[m.id.get_slice(":", 1)][0])
 	m.under_color = MenuArt.C_DIM.darkened(0.25) if m.dear else C_OPAL
 	var ks := _keys_of(m.id)
-	m.pips = Vector2i(ks.filter(_owned).size(), ks.size()) if m.mine and page == "tree" else Vector2i.ZERO
+	m.pips = Vector2i(ks.filter(_owned).size(), ks.size()) if m.mine and page == "tree" and _keys_met() else Vector2i.ZERO
 	m.queue_redraw()
 
 
 func _fill_doors() -> void:
-	var wide := 84.0
-	var i := 0
-	var some := _doors()
-	for id: String in some:
+	_cards(_doors().map(func(id):
 		var gate: String = DOOR_GATE.get(id, "")
-		var locked: bool = gate != "" and not _owned(gate)
-		var b := MenuArt.flat_button(Vector2(wide, 172))
+		var first := gate == "skills" and not _owned(gate)
+		return [id, DOORS[id][0], GATE_SAYS.skills if first else DOORS[id][1], DOORS[id][3], cls if id == "class" else DOORS[id][2], gate]))
+
+
+## Cards side by side in the middle, each [id, name, its line, color, picture, gate]: a door to its page; or, until its gate is bought,
+## a price and a button that pays; or what puts it on sale, and how far that is.
+func _cards(rows: Array) -> void:
+	var gap := 8.0
+	var wide := minf(104.0, (SIZE.x + gap) / rows.size() - gap)
+	for i in rows.size():
+		var id: String = rows[i][0]
+		var gate: String = rows[i][5]
+		var closed: bool = gate != "" and not _owned(gate)
+		var cost := _price(gate) if closed else 0
+		var b := MenuArt.flat_button(Vector2(wide, 158))
 		b.focus_mode = Control.FOCUS_NONE
-		b.position = Vector2(roundf((SIZE.x - some.size() * (wide + 6.0) + 6.0) * 0.5) + i * (wide + 6.0), 42)
+		b.position = Vector2(roundf((SIZE.x - rows.size() * (wide + gap) + gap) * 0.5) + i * (wide + gap), 46)
 		_body.add_child(b)
 		var face := Panel.new()
 		face.size = b.size
@@ -403,42 +452,84 @@ func _fill_doors() -> void:
 		var dress := func(hot: bool) -> void:
 			var sb := MenuArt.box(0)
 			sb.border_color = MenuArt.C_MARK if hot else MenuArt.C_DIM.darkened(0.55)
-			sb.bg_color = Color(0.1, 0.085, 0.12, 0.92) if hot else Color(0.055, 0.045, 0.07, 0.88)
+			sb.bg_color = Color(0.1, 0.085, 0.12, 0.95) if hot else Color(0.055, 0.045, 0.07, 0.92)
 			face.add_theme_stylebox_override("panel", sb)
 		dress.call(false)
-		b.mouse_entered.connect(dress.bind(true))
-		b.mouse_exited.connect(dress.bind(false))
 		var m := Medal.new()
 		m.radius = 26.0
-		m.color = DOORS[id][3]
-		m.picture = cls if id == "class" else DOORS[id][2]
-		m.mine = not locked
-		m.dear = locked and _price(gate) == 0
+		m.color = rows[i][3]
+		m.picture = rows[i][4]
+		m.mine = not closed
+		m.dear = closed and cost == 0
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m.size = Vector2(wide, 60)
-		m.position = Vector2(0, 8)
+		m.position = Vector2(0, 10)
 		b.add_child(m)
-		_wrap(b, DOORS[id][0], Game.FONT_HEAD, MenuArt.C_DIM if m.dear else DOORS[id][3], Vector2(3, 68), wide - 6.0, true)
-		_wrap(b, "Points to spend on skills, every level" if gate == "skills" and locked else DOORS[id][1], Game.FONT_SMALL, MenuArt.C_DIM, Vector2(5, 86), wide - 10.0, true)
+		_wrap(b, rows[i][1], Game.FONT_HEAD, MenuArt.C_DIM if m.dear else rows[i][3], Vector2(3, 71), wide - 6.0, true)
+		if closed and cost == 0:
+			b.disabled = true
+			var need: Dictionary = Unlocks.missions(Game.progress, gate)[0]
+			_wrap(b, need.text, Game.FONT_BODY, MenuArt.C_TEXT, Vector2(6, 90), wide - 12.0, true)
+			if need.want > 1:
+				_bar(b, Vector2(12, 134), wide - 24.0, float(need.have) / need.want)
+				_wrap(b, "%d / %d" % [need.have, need.want], Game.FONT_SMALL, MenuArt.C_DIM, Vector2(3, 138), wide - 6.0, true)
+			doors[id] = b
+			continue
+		_wrap(b, rows[i][2], Game.FONT_BODY, MenuArt.C_TEXT, Vector2(6, 90), wide - 12.0, true)
+		if closed:
+			b.disabled = true
+			var pay := _pay_button(gate, wide - 14.0)
+			pay.position = Vector2(7, 134)
+			b.add_child(pay)
+			doors[id] = pay
+			continue
+		b.mouse_entered.connect(dress.bind(true))
+		b.mouse_exited.connect(dress.bind(false))
+		var on_sale: Array = _wares(id).map(_price).filter(func(p): return p > 0 and p <= _opal())
+		if not on_sale.is_empty():
+			_wrap(b, "From %d opal" % on_sale.min(), Game.FONT_SMALL, C_OPAL, Vector2(3, 139), wide - 6.0, true)
+			b.set_meta("pays", true)
+		if id == "cursed" and not Game.all_open():
+			b.disabled = true                             # (nothing more in there)
 		b.pressed.connect(func():
 			Sfx.play("ui_click")
 			show_page(id))
 		doors[id] = b
-		i += 1
-		if locked:
-			if m.dear:
-				var need: Dictionary = Unlocks.missions(Game.progress, gate)[0]
-				_wrap(b, need.text, Game.FONT_SMALL, MenuArt.C_TEXT, Vector2(5, 122), wide - 10.0, true)
-				if need.want > 1:
-					_wrap(b, "%d / %d" % [need.have, need.want], Game.FONT_SMALL, C_OPAL, Vector2(3, 155), wide - 6.0, true)
-			else:
-				_wrap(b, "%d opal" % _price(gate), Game.FONT_HEAD, C_OPAL if _price(gate) <= _opal() else MenuArt.C_DIM, Vector2(3, 150), wide - 6.0, true)
-			continue
-		var wares := _wares(id)
-		var prices: Array = wares.map(_price).filter(func(p): return p > 0)
-		var left := prices.filter(func(p): return p <= _opal()).size()
-		_wrap(b, "%d / %d" % [wares.filter(_owned).size(), wares.size()], Game.FONT_SMALL, MenuArt.C_TEXT, Vector2(3, 143), wide - 6.0, true)
-		_wrap(b, "" if prices.is_empty() else "From %d opal" % prices.min(), Game.FONT_SMALL, C_OPAL if left > 0 else MenuArt.C_DIM.darkened(0.25), Vector2(3, 155), wide - 6.0, true)
+
+
+func _bar(to: Control, at: Vector2, wide: float, part: float) -> void:
+	for k in 2:
+		var c := ColorRect.new()
+		c.color = Color("2a2436") if k == 0 else C_OPAL
+		c.position = at
+		c.size = Vector2(wide if k == 0 else roundf(wide * part), 3)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		to.add_child(c)
+
+
+## Pays for `id`; it says what is short when you can't.
+func _pay_button(id: String, wide: float) -> Button:
+	var cost := _price(id)
+	var can := cost <= _opal()
+	var b := MenuArt.flat_button(Vector2(wide, 18))
+	b.focus_mode = Control.FOCUS_NONE
+	var plate := Panel.new()
+	plate.size = b.size
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(plate)
+	var dress := func(hot: bool) -> void:
+		var box := MenuArt.box(0)
+		box.bg_color = Color("16303a") if can and not hot else (Color("245263") if can else Color("17131f"))
+		box.border_color = C_OPAL if can else MenuArt.C_DIM.darkened(0.6)
+		plate.add_theme_stylebox_override("panel", box)
+	dress.call(false)
+	b.mouse_entered.connect(dress.bind(true))
+	b.mouse_exited.connect(dress.bind(false))
+	_wrap(b, "Unlock: %d opal" % cost if can else "%d / %d opal" % [_opal(), cost], Game.FONT_BODY, Color.WHITE if can else MenuArt.C_DIM, Vector2(0, 1), wide, true)
+	b.pressed.connect(_buy.bind(id))
+	if can:
+		b.set_meta("pays", true)
+	return b
 
 
 func _wrap(to: Control, text: String, px: int, c: Color, at: Vector2, wide: float, middle: bool = false) -> Label:
@@ -457,7 +548,8 @@ func _wrap(to: Control, text: String, px: int, c: Color, at: Vector2, wide: floa
 
 func pick(id: String) -> void:
 	picked = id
-	key = ""
+	var open := page == "tree" and _owned(id) and _keys_met() and not Game.all_open()      # (straight to what it sells next)
+	key = Unlocks.next_key(Game.progress, id) if open and Unlocks.KEYS.has(id) else ""
 	_fill_side()
 
 
@@ -487,15 +579,11 @@ func _fill_side() -> void:
 	_wrap(_side, name_of(picked), Game.FONT_HEAD, color_of(picked).lerp(Color.WHITE, 0.15), Vector2(7, y), in_)
 	y += 16.0
 	for i in 2:
-		if about[i] != "" and not (i == 1 and _owned(picked) and SECTION_SAYS.has(picked)):
-			var l := _wrap(_side, about[i], Game.FONT_SMALL, MenuArt.C_TEXT if i == 0 else MenuArt.C_DIM, Vector2(7, y), in_)
+		if about[i] != "":
+			var l := _wrap(_side, about[i], Game.FONT_BODY if i == 0 else Game.FONT_SMALL, MenuArt.C_TEXT if i == 0 else MenuArt.C_DIM, Vector2(7, y), in_)
 			y += l.get_minimum_size().y + 2.0
-	if not Game.all_open() and SkillTree.STATUS.has(picked) and _owned(picked):
-		y += _wrap(_side, _mastery_text(picked), Game.FONT_SMALL, MenuArt.C_DIM, Vector2(7, y), in_).get_minimum_size().y + 2.0
 	if Unlocks.GATES.has(picked) and not _owned(picked) and _price(picked) == 0:      # what it still takes
 		y += 5.0
-		_wrap(_side, "To put it on sale:", Game.FONT_SMALL, MenuArt.C_DIM, Vector2(7, y), in_)
-		y += 13.0
 		for n: Dictionary in Unlocks.missions(Game.progress, picked):
 			var done: bool = n.have >= n.want
 			var l := _wrap(_side, n.text, Game.FONT_SMALL, C_OPAL if done else MenuArt.C_TEXT, Vector2(7, y), in_ - 34.0)
@@ -511,39 +599,29 @@ func _fill_side() -> void:
 		art.modulate = C_CURSED.lerp(Color.WHITE, 0.3) if picked == Unlocks.CURSED else Color.WHITE
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_side.add_child(art)
-	var ks := _keys_of(picked) if page == "tree" and _owned(picked) else []
+	var ks := _keys_of(picked) if page == "tree" and _owned(picked) and _keys_met() else []
 	if not ks.is_empty():
-		y += 3.0
-		_wrap(_side, "Keystones, weakest first: 1 of yours a run", Game.FONT_SMALL, MenuArt.C_DIM, Vector2(7, y), in_)
+		var next := "" if Game.all_open() else Unlocks.next_key(Game.progress, picked)
+		var after := ks.size()
+		ks = ks.filter(func(k): return _owned(k) or k == next)      # the one on sale; the stronger ones after it wait
+		after -= ks.size()
+		y += 5.0
+		_wrap(_side, "Keystones: big skills, 1 each run", Game.FONT_SMALL, MenuArt.C_DIM, Vector2(7, y), in_)
 		y += 12.0
 		for id: String in ks:
 			_key_line(id, y, wide)
 			y += 13.0 if ks.size() < 6 else 11.0
+		if after > 0:
+			_wrap(_side, "%d stronger to come" % after, Game.FONT_SMALL, MenuArt.C_DIM.darkened(0.25), Vector2(7, y - 1.0), in_)
+			y += 13.0
 		if key != "":
 			_wrap(_side, _key_row(picked, key)[1], Game.FONT_SMALL, MenuArt.C_TEXT, Vector2(7, y + 2.0), in_)
 	var target := key if key != "" else picked
 	var cost := _price(target)
 	if cost <= 0:
 		return
-	var can := cost <= _opal()
-	var text := "Unlock · %d opal" % cost if can else "%d opal · you have %d" % [cost, _opal()]
-	buy_btn = MenuArt.flat_button(Vector2(in_, 18))
-	buy_btn.focus_mode = Control.FOCUS_NONE
+	buy_btn = _pay_button(target, in_)
 	buy_btn.position = Vector2(7, tall - 24.0)
-	var plate := Panel.new()
-	plate.size = buy_btn.size
-	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buy_btn.add_child(plate)
-	var dress := func(hot: bool) -> void:
-		var box := MenuArt.box(0)
-		box.bg_color = Color("16303a") if can and not hot else (Color("245263") if can else Color("17131f"))
-		box.border_color = C_OPAL if can else MenuArt.C_DIM.darkened(0.6)
-		plate.add_theme_stylebox_override("panel", box)
-	dress.call(false)
-	buy_btn.mouse_entered.connect(dress.bind(true))
-	buy_btn.mouse_exited.connect(dress.bind(false))
-	_wrap(buy_btn, text, Game.FONT_BODY, Color.WHITE if can else MenuArt.C_DIM, Vector2(0, 1), in_, true)
-	buy_btn.pressed.connect(_buy.bind(target))
 	_side.add_child(buy_btn)
 
 
@@ -568,7 +646,7 @@ func _key_line(id: String, y: float, wide: float) -> void:
 	b.mouse_exited.connect(func(): bar.visible = key == id)
 	var cost := _price(id)
 	_wrap(b, _key_row(picked, id)[0], Game.FONT_SMALL, color_of(picked) if mine and open else MenuArt.C_TEXT if cost > 0 else MenuArt.C_DIM, Vector2(6, -1), wide - 60.0)
-	var says := "" if not open else "Yours" if mine else "%d opal" % cost if cost > 0 else "Locked"
+	var says := "" if not open else "Yours" if mine else "%d opal" % cost
 	_wrap(b, says, Game.FONT_SMALL, MenuArt.C_DIM if mine else (C_OPAL if cost > 0 and cost <= _opal() else MenuArt.C_DIM.darkened(0.25)),
 			Vector2(wide - 58.0, -1), 50.0).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	b.pressed.connect(func():
@@ -584,8 +662,14 @@ func _buy(id: String) -> void:
 		Sfx.play("ui_click")
 		return
 	Sfx.play("skill_unlock")
-	if Unlocks.GATES.has(id):                         # there is more on the page now
+	if Unlocks.GATES.has(id):                         # there is more on the page now, or behind the door
+		var to: String = {"weapons": "weapons", "gear": "gear"}.get(id, page)
+		if to != page:
+			show_page(to)
 		_fill()
+		if medals.is_empty():
+			Game.pad.select_control.call_deferred(doors.values()[0])
+			return
 		var got: String = Unlocks.GATES[id].get("gives", id)
 		pick(got if medals.has(got) else id if medals.has(id) else medals.keys()[0])
 		medals[picked].flash()
@@ -593,7 +677,6 @@ func _buy(id: String) -> void:
 		return
 	_have.text = "%d opal" % _opal()
 	_note.text = _earn_text()
-	_note.add_theme_color_override("font_color", MenuArt.C_DIM)
 	for m: Medal in medals.values():
 		_dress(m)
 	medals[picked].flash()
