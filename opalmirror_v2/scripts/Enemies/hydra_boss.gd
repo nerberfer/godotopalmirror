@@ -315,6 +315,10 @@ func _regrow_time(h: int) -> float:
 	return REGROW_HEDGED if h == FANG and hedge else REGROW
 
 
+const HitFlinch := preload("res://scripts/Visual/hit_flinch.gd")
+const KNOCK := 17.0                # m/s a blow gives a head that hangs free
+
+
 func _head_hp() -> float:
 	return enemy.health_component.MaxHealth * HEAD_HP
 
@@ -331,6 +335,11 @@ func _on_hurt(attack: Attack) -> void:
 		return
 	_jolt[h] = 1.0
 	_cut_at[h] = _part_at[i]
+	if HitFlinch.on and mode[h] in [Mode.IDLE, Mode.FREE] and attack.attacker is Node3D:
+		# knocked aside the way your swing went, and swung back by its own neck (a striking or stuck head keeps its line)
+		var away := enemy.global_position - (attack.attacker as Node3D).global_position
+		away.y = 0.0
+		_vel[h] += (attack.push_dir.normalized() + away.normalized() * 0.6).limit_length(1.0) * KNOCK
 	hurt_by[h] += attack.damage
 	if h == FANG and way_open():             # it won't come off while it is the way over the hedge
 		hurt_by[h] = minf(hurt_by[h], _head_hp() * 0.99)
