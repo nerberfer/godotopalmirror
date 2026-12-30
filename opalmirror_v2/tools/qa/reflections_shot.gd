@@ -62,6 +62,8 @@ func _process(_d: float) -> bool:
 	if k == 62 and not _show[i].contains("wake"):
 		m._end_now()
 		m._perfect_next = true
+		if _show[i].contains("refrain"):             # as if you had just struck out of this move (QA_MOVE: dash, air, slide)
+			p.reflections._refrain = {"move": _env("QA_MOVE", "dash"), "mult": 1.0, "across": Vector3.UP, "left": 3}
 		m._start_step()
 	if k == EVERY - 1 and _hit < 0:
 		print("no hit: ", _show[i])

@@ -1,7 +1,8 @@
 extends "res://tools/qa/skill_tree_test.gd"
 ## Reflections (notes/reflections.md): each one alone, then every set there is (all pairs included) against a pack while a bot
 ## strikes, dashes and kills: nothing breaks, nothing runs away (cuts at once, damage), and more never deals less than its parts forbid.
-## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/reflections_test.gd     (REFL_PART=each|sets)
+## The two Legendaries after them (Refrain, Still Life; notes/parts.md): REFL_PART=new, alone, together and with the rest.
+## Usage: godot --headless --path . --fixed-fps 60 -s tools/qa/reflections_test.gd     (REFL_PART=each|new|sets)
 const PLAIN := {"burn": 0.0, "poison": 0.0, "slow": 0.0, "charge": 0.0, "siphon": 0.0}
 var R
 
@@ -59,6 +60,9 @@ func _run() -> void:
 	var part := OS.get_environment("REFL_PART")
 	if part in ["", "each"]:
 		await _each()
+	if part == "new":
+		await _still_life()
+		await _refrain()
 	if part in ["", "sets"]:
 		await _sets()
 	quit(1 if _failed else 0)
@@ -86,7 +90,7 @@ func _each() -> void:
 		await _swing(timed)
 		var links: int = m.combo
 		await _frames(50)
-		_check("Loosed Edge, %s" % ["timed" if timed else "untimed"], (_hp(far) < 100000.0) == timed and _hp(back) == 100000.0, str(_hp(far)))
+		_check("Loosed Edge, %s" % ["timed" if timed else "untimed"], (_hp(far) < 100000.0) == timed and _hp(back) == 100000.0, "%s, %s at %s, reach %s" % [_hp(far), _hp(back), back.global_position - p.global_position, game.stats.reach])
 		_check("...adds nothing to the combo", m.combo <= links)
 		_check("...and is gone", _cuts() == 0)
 
@@ -162,6 +166,104 @@ func _each() -> void:
 	await _frames(60)
 	_check("...and a row goes down one after another", row.all(last_dead))
 	_check("...which is still one killing blow", m.kills.count == 1, str(m.kills.count))
+
+	await _still_life()
+	await _refrain()
+
+
+## A swing as a movement strike of this kind.
+func _move(kind: String) -> void:
+	m._end_now()
+	m._ctx = kind
+	m._perfect_next = false
+	m._start_step()
+	for i in 90:
+		await physics_frame
+		if m.phase in ["follow", ""]:
+			break
+
+
+func _still_life() -> void:
+	await _reset()
+	_on(["still_life"])
+	await _swing(false)
+	await _frames(5)
+	var c = get_first_node_in_group("Cut")
+	_check("Still Life: a strike hangs", _cuts() == 1 and c._hanging)
+	var at: Vector3 = c.global_position
+	await _frames(20)
+	_check("...where it was swung", c.global_position == at)
+	p.global_position += p._look_flat() * -12.0
+	var e = _enemy(Vector3(0, 0, 40.0))
+	e.global_position = Vector3(at.x, e.global_position.y, at.z)
+	await _frames(4)
+	var took := 100000.0 - _hp(e)
+	_check("...and cuts who walks into it", took > 0.0)
+	await _frames(30)
+	_check("...once a second", is_equal_approx(100000.0 - _hp(e), took), "%s %s" % [100000.0 - _hp(e), took])
+	for i in 45:
+		e.global_position = Vector3(at.x, at.y - 0.9, at.z)     # (a hit knocks it out of there)
+		await physics_frame
+	_check("...and again", 100000.0 - _hp(e) > took * 1.5, "%s %s %s %s" % [100000.0 - _hp(e), took, e.global_position - at, c._again if is_instance_valid(c) else "gone"])
+	await _frames(100)
+	_check("...and is gone after 3 s", _cuts() == 0)
+	await _reset()
+	_on(["still_life"])
+	for i in 14:
+		p.reflections._hang(p.global_position, p._look_flat(), Vector3.UP, 1.0, {})
+		await physics_frame
+	await _frames(4)
+	_check("...8 at most", _cuts() == 8, str(_cuts()))
+
+
+func _refrain() -> void:
+	for kind in ["dash", "air", "slide"]:
+		await _reset()
+		_on(["refrain"])
+		_enemy(Vector3(0, 0, 2.0))
+		await _move(kind)
+		var threw: Array = []
+		for i in 5:
+			var most := 0
+			if i == 1:
+				await _swing(false)
+				for k in 20:
+					await physics_frame
+					most = maxi(most, _cuts())
+				_check("Refrain, %s: an untimed strike throws nothing" % kind, most == 0)
+				continue
+			await _swing()
+			for k in 30:
+				await physics_frame
+				most = maxi(most, _cuts())
+			threw.append(most)
+		_check("Refrain, %s: the next 3 timed strikes each throw one" % kind, threw == [1, 1, 1, 0], str(threw))
+	await _reset()
+	_on(["refrain", "loosed_edge"])
+	await _move("dash")
+	var far = _enemy(Vector3(0, 0, 9.5))
+	p.reflections._copy(p.reflections._refrain)
+	await _frames(50)
+	_check("Refrain + Loosed Edge: the copy flies", _hp(far) < 100000.0)
+	for set: Array in [["refrain"], ["still_life"], ["refrain", "still_life"], ["refrain", "full_moon", "still_life"], ["refrain", "still_life", "quicksilver", "wake"], ["refrain", "still_life", "loosed_edge", "full_moon", "mirror_twin", "domino", "quicksilver", "wake"]]:
+		await _reset()
+		_on([])
+		var dealt: Array = []
+		for on: Array in [[], set]:
+			await _reset()
+			_on(on)
+			var foes: Array = [_enemy(Vector3(0, 0, 2.0)), _enemy(Vector3(1.5, 0, 3.0)), _enemy(Vector3(0, 0, 5.0)), _enemy(Vector3(0, 0, -2.2))]
+			var most := 0
+			for i in 12:
+				if i % 4 == 0:
+					await _move(["dash", "air", "slide"][i / 4])
+				else:
+					await _swing()
+				most = maxi(most, _cuts())
+			await _frames(230)
+			dealt.append(foes.reduce(func(t, e): return t + 100000.0 - _hp(e), 0.0))
+			if on.size() > 0:
+				_check("%s: x%.2f, %d cuts at most, all gone" % [", ".join(PackedStringArray(on)), dealt[1] / dealt[0], most], _cuts() == 0 and most <= 40 and dealt[1] < dealt[0] * 25.0, str(_cuts()))
 
 
 ## All 64 sets, every one with poison and shock on the gear: ten timed strikes and three dashes among nine enemies, five of them weak.

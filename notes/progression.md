@@ -30,7 +30,7 @@ What the pool sells while the skill tree is off (`Game.tree_rules` false, the no
 - The reel (Drayton: "some sort of CSGO style spinning going on with the part sillouettes and rarities"): shapes edged in their rarity's colour run past a marker for 5 s and stop on the part, which then fills in with its name and effect. A click or key lands it. The part is rolled, paid for and saved before the reel turns. The strip is drawn by the real odds and never arranged to look like a near miss.
 - Claude's choices, for playtest:
   - Never a part twice. Weights 4/3/2/1 from Uncommon to Legendary; the chest shows its odds.
-  - A chest's first roll is 3 opal and its last 40, rising by the same factor each time, so small and large chests cover the same range. All 57 cost about 900.
+  - A chest's first roll is 3 opal and its last 40, rising by the same factor each time, so small and large chests cover the same range. All 59 cost about 930.
   - 14 parts for every class are there from the start (`START`, 2 or more a slot) and each class's Uncommon comes with the class.
   - A new save sees three chests (heads, boots, gems), the rest once it has opened three: too many choices at once was the old pool's problem. A class's chest needs the class.
   - What you win is sure to be in the first chests of the next run that can use it (save "fresh").

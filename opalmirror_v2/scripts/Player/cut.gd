@@ -1,7 +1,8 @@
 extends Node3D
 ## A cut: what a strike, a dash or a thrown body leaves in the world once it is on its way (Reflections, notes/reflections.md).
 ## An arc of blade that flies the way it was swung, or a ring that rolls out from where it began. It hits each enemy once, stops at
-## walls, and never makes another cut. No class_name: Reflections preloads it.
+## walls, and never makes another cut. With Still Life it then hangs where it ended, and cuts whoever touches it.
+## No class_name: Reflections preloads it.
 
 const SHADER := preload("res://shaders/skills/blade_cut.gdshader")
 const STEEL := Color(0.72, 0.88, 1.0)
@@ -12,6 +13,7 @@ const SLICES := 14
 const RING_SLICES := 56
 const STEEP := 0.7
 const REACH_UP := 0.9            # a cut catches bodies this far above or below its line
+const DEEP := 0.6                # m before and behind it that a hanging one still cuts: a blade's depth
 const FADE := 0.25               # the last share of the way it fades over
 
 static var _arc: ArrayMesh
@@ -29,6 +31,9 @@ var mult := 1.0                  # of weapon damage
 var colour := STEEL
 var hit := {}                    # enemy ids it is done with
 var gone := 0.0
+var hang := 0.0                  # s it hangs once it stops (Still Life)
+var _hanging := false
+var _again := {}                 # enemy id -> s until it cuts them again
 var _mat := ShaderMaterial.new()
 
 
@@ -56,6 +61,9 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _hanging:
+		_hold(delta)
+		return
 	var was := gone
 	gone = minf(gone + speed * delta, reach)
 	var over := gone >= reach
@@ -70,6 +78,11 @@ func _physics_process(delta: float) -> void:
 		if not wall.is_empty():
 			FX.burst(get_parent(), wall.position, colour, 8, 3.0, 0.09, -4.0, 0.3)
 			over = true
+			if hang > 0.0:
+				global_position = wall.position - dir * 0.1
+	if over and hang > 0.0:
+		_stay()
+		return
 	if over:
 		queue_free()
 		return
@@ -79,6 +92,39 @@ func _physics_process(delta: float) -> void:
 func _show() -> void:
 	_mat.set_shader_parameter("radius", gone)
 	_mat.set_shader_parameter("fade", 1.0 - smoothstep(1.0 - FADE, 1.0, gone / maxf(reach, 0.01)))
+
+
+## It stops, and hangs. Whoever it has just hit has a moment to leave.
+func _stay() -> void:
+	_hanging = true
+	mult *= by.HANG_K
+	for id in hit:
+		_again[id] = by.HANG_AGAIN
+	hit = {}
+	_mat.set_shader_parameter("still", 1.0)
+	_mat.set_shader_parameter("radius", gone)
+	_mat.set_shader_parameter("fade", 1.0)
+	by.hung(self)
+
+
+func _hold(delta: float) -> void:
+	hang -= delta
+	_mat.set_shader_parameter("fade", clampf(hang / 0.5, 0.0, 1.0))
+	if hang <= 0.0:
+		queue_free()
+		return
+	for id in _again.keys():
+		_again[id] -= delta * by.pace()
+		if _again[id] <= 0.0:
+			_again.erase(id)
+	hit = _again.duplicate()                         # (_foes passes over these)
+	if ring:
+		_roll(gone)
+	else:
+		_fly(global_position - dir * DEEP, global_position + dir * DEEP)
+	for id in hit:
+		if not _again.has(id):
+			_again[id] = by.HANG_AGAIN
 
 
 func _fly(a: Vector3, b: Vector3) -> void:

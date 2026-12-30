@@ -5,6 +5,7 @@ uniform vec4 tint : source_color = vec4(0.72, 0.88, 1.0, 1.0);
 uniform float fade = 1.0;
 uniform bool ring = false;
 uniform float radius = 1.0;
+uniform float still = 0.0;               // 1: it hangs (Still Life). Only its edge, thin and faint, so what stands behind it shows
 varying float along;
 
 float hash(vec2 p) {
@@ -24,12 +25,12 @@ void vertex() {
 void fragment() {
 	float x = floor(along / 0.05);
 	float y = (floor(UV.y * 12.0) + 0.5) / 12.0;
-	float t = floor(TIME * 20.0);
+	float t = floor(TIME * mix(20.0, 4.0, still));
 	float torn = hash(vec2(x, 3.0)) * 0.75 + hash(vec2(x, t)) * 0.2;
-	if (y < torn) {
+	if (y < max(torn, still * 0.62)) {
 		discard;
 	}
 	float edge = step(0.8, y);
 	ALBEDO = mix(tint.rgb * (0.55 + 0.6 * y), vec3(1.0), edge * 0.75);
-	ALPHA = fade * mix(0.4 * y, 0.9, edge);
+	ALPHA = fade * mix(mix(0.4 * y, 0.9, edge), mix(0.12, 0.42, edge), still);
 }

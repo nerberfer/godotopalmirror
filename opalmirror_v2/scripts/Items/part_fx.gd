@@ -13,14 +13,14 @@ const SkillTree := preload("res://scripts/Important/skill_tree.gd")
 const PARTS := {
 	# head: what does a swing do?
 	"full_strength": ["head", "hatchet", 1], "mirror_twin": ["head", "hatchet", 3],
-	"collector": ["head", "sickle", 1], "loosed_edge": ["head", "sickle", 3],
+	"collector": ["head", "sickle", 1], "loosed_edge": ["head", "sickle", 3], "still_life": ["head", "sickle", 4],
 	"opening_act": ["head", "maul", 1], "full_moon": ["head", "maul", 3],
 	"wind_shear": ["head", "spear", 1], "momentum_edge": ["head", "spear", 2],
 	"variety_show": ["head", "pick", 1], "killer_instinct": ["head", "pick", 2],
 	# shaft: what is your rhythm, and what do movement strikes do?
 	"undertow": ["haft", "long", 1], "piercing_dash": ["haft", "long", 1], "afterimage": ["haft", "bone", 1], "riptide": ["haft", "wood", 1],
 	"meteor_strike": ["haft", "iron", 2], "great_weight": ["haft", "iron", 2], "quicksilver": ["haft", "bone", 2], "updraft": ["haft", "crystal", 2],
-	"blade_rush": ["haft", "crystal", 3],
+	"blade_rush": ["haft", "crystal", 3], "refrain": ["haft", "crystal", 4],
 	# pommel: what do kills and combos do?
 	"overkill": ["pommel", "iron", 1], "long_stride": ["pommel", "horn", 1],
 	"domino": ["pommel", "iron", 2], "skyfall": ["pommel", "horn", 2], "crescendo": ["pommel", "horn", 2], "lucky_seven": ["pommel", "glass", 2],
@@ -66,6 +66,8 @@ const NEW := {
 	"great_weight": ["Great Weight", "Your beat is 40% slower. Hits deal 170% and reach 0.6 m further"],
 	"updraft": ["Updraft", "Hits in the air bounce you back up"],
 	"crescendo": ["Crescendo", "Combo milestones put your gems' statuses on enemies within 4 m"],
+	"refrain": ["Refrain", "After a movement strike, your next 3 timed strikes each throw a copy of it"],
+	"still_life": ["Still Life", "Strikes hang in the air for 3 s and cut enemies that touch them"],
 	"reprisal": ["Reprisal", "Counters put your gems' statuses on enemies within 3 m"]}
 ## Plain numbers that come with an effect (SkillTree.STATS).
 const STATS := {"great_weight": {"reach": 0.6}, "double_dash": {"stam_max": 1.0}, "iron_colossus": {"guard_pct": 1.0}}

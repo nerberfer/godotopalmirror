@@ -1,4 +1,4 @@
-"""The ten named weapon heads (Drayton, Dec 30 2026: "visuals that represent the effect in some way and the higher rarity
+"""The eleven named weapon heads (Drayton, Dec 30 2026: "visuals that represent the effect in some way and the higher rarity
 ones should look cooler and cooler"). Laid out like ../gear/heads.py's: origin where the head meets the shaft, blade toward
 +X, nodes Head, blade_a, blade_b (the ends of the edge) and gem_<look>_<n>. Extra nodes move in the `idle` animation;
 materials fx_<name> get shaders/parts/<name>.gdshader in the game.
@@ -117,6 +117,31 @@ def loosed_edge():
         return d
     return out, me.sockets, ((.098, .189), (.001, .052)), [Anim('idle', 3, idle)]
 
+def still_life():
+    """One swing caught as it happens: the iron blade, and behind it every place it has just been, hanging in the air as
+    blades of dusk-coloured glass, fanned out from a stopped clock."""
+    me = new(); wl = [.009, .014, .017, .017, .014, .009, .0005]; L, R, c, nl = reaper(wl, [.009, .013, .016, .017, .014, .008, .0]); pl = hull(L, R); E = LineString(R[12:]); C0 = (-.004, .022)
+    def paint(s, X, Y, D):
+        e = dist(E, X, Y); s.forge(.62, .04, .35, .8, 8, 220, '#1d1d22', 1.2); ground(s, e, .0085, '#c6c3d2', .05); inlaid(s, np.abs(e - .0112), .0013); r = np.hypot(X - C0[0], Y - C0[1])
+        for k in range(5): engraved(s, np.where((e > .0135) & (D > .003), np.abs(r - (.070 + .030 * k)), 1), .0012, .45)          # the arcs it is swung along
+        arris(s, D, .0014, .65)
+    plate(me, 'still_life', pl, lambda x, y, d: np.minimum(.0060, dist(E, x, y) * .28 + .0002) * soft(d, .0035), paint, base=RELIC_BASE, seed=31, step=.0023, inner=3, rough=.42, met=.5)
+    fluted(me, BLACK(), [(.0140, -.026), (.0150, -.010), (.0145, .004)], 8, .07, 8, 32, 10); [band(me, BRASS(), .0148, y, .0026, .0026, 16) for y in (-.026, .004)]; ring(me, WIRE(), .0156, .0016, -.018)
+    for z in (1, -1):                                  # the clock, a face each side, its one hand stopped
+        f = M(T(C0[0], C0[1], z * .0090), FZ if z > 0 else BZ); lathe(me, BLACK(), [(.0245, -.0060), (.0245, .0004), (.0225, .0018), (.0205, .0010), (.0001, .0010)], 24, f); lathe(me, BRASS(), [(.0252, -.0014), (.0262, .0004), (.0246, .0026), (.0230, .0020), (.0226, .0008)], 24, f)
+        for k in range(12): a = k * PI / 6; bbox(me, BRASS(), (.0014 if k % 3 else .0024, .0040, .0012), M(T(C0[0] + .0196 * math.cos(a), C0[1] + .0196 * math.sin(a), z * .0104), Rz(math.degrees(a) - 90)), .2)
+    sides(me, 'B', .0074, C0[0], C0[1], .0100)
+    g = fx('still_life', '#a99be0', .9); out = [part('Head', me)]; Q = np.array(C0); N = 4
+    for i in range(N):
+        k = 1.0 - .045 * i; w = 1 - .07 * i; b = new(); lo = 13; a1 = (c[lo:] - nl[lo:] * np.interp(np.arange(len(c) - lo), [0, 6, len(c) - lo - 30, len(c) - lo - 1], [0, .012, .009, 0])[:, None] * w - Q) * k; b1 = (c[lo:] + nl[lo:] * np.interp(np.arange(len(c) - lo), [0, 6, len(c) - lo - 20, len(c) - lo - 1], [0, .012, .010, 0])[:, None] * w - Q) * k
+        P = hull(b1, a1); sheet(b, g, f'still_{i}', P, lambda x, y, d: np.minimum(.0030, d * .42 + .0002), step=.0030); out.append(part(f'Still{i}', b, (*C0, -.0004 * i)))
+    def idle(t):                                       # the blades hang open (as in its picture), close, and open out one behind another
+        d = {}
+        for i in range(N):
+            u = 1 - np.clip((t - 1.0 - .10 * (N - i)) / .7, 0, 1) + np.clip((t - 2.3 - .18 * i) / .9, 0, 1); u = u * u * (3 - 2 * u); d[f'Still{i}'] = {'r': (0, 0, (5 + 17.0 * (i + 1)) * (.22 + .78 * u))}
+        return d
+    return out, me.sockets, ((.098, .189), (.001, .052)), [Anim('idle', 6.4, idle)]
+
 # ------------------------------------------------------------------ maces
 def opening_act():
     """The player's two masks in iron, back to back between the flanges: one laughs, the other weeps, the stone in its mouth."""
@@ -225,7 +250,7 @@ def killer_instinct():
     return [part('Head', me)], me.sockets, ((-.086, .062), (.234, .060)), ()
 def smax_(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return a * (1 - h) + b * h + k * h * (1 - h)
 
-ALL = dict(full_strength=full_strength, mirror_twin=mirror_twin, collector=collector, loosed_edge=loosed_edge, opening_act=opening_act, full_moon=full_moon, wind_shear=wind_shear, momentum_edge=momentum_edge, variety_show=variety_show, killer_instinct=killer_instinct)
+ALL = dict(full_strength=full_strength, mirror_twin=mirror_twin, collector=collector, loosed_edge=loosed_edge, still_life=still_life, opening_act=opening_act, full_moon=full_moon, wind_shear=wind_shear, momentum_edge=momentum_edge, variety_show=variety_show, killer_instinct=killer_instinct)
 def job(id_):
     nodes, socks, (a, b), anims = ALL[id_](); r = Node(id_); r.add(*nodes)
     for i, (st, rad, m) in enumerate(socks): m = np.asarray(m, float); n = r.add(Node(f'gem_{SHAPE[st]}_{i}', t=tuple(m[:3, 3]), s=(rad,) * 3)); n.r = mat_to_quat(m[:3, :3])

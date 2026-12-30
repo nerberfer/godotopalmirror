@@ -2465,7 +2465,7 @@ func _sweep() -> void:
 		var line := (_shape.to as Vector2) - (_shape.from as Vector2)
 		player.reflections.on_strike(float(_step.dmg) * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k),
 				_view_dir_world(line.normalized()) if line.length() > 1.0 else Vector3.ZERO, _perfect and not _sloppy, _hit_ids,
-				_beat_len() / maxf(_speed, 0.001))
+				_beat_len() / maxf(_speed, 0.001), _ctx)
 		if not _step_hit and _hit_ids.is_empty() and not _whiffed:
 			_whiff()
 		if _move_chain:

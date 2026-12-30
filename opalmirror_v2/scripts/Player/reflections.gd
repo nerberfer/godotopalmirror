@@ -38,6 +38,15 @@ const THROW_CONE := 25.0         # deg: a thrown body finds an enemy this close 
 const THROW_T := 0.16
 const SMASH_R := 2.5             # Full Moon: a body lands on everyone this near
 const MOST := 40                 # cuts at once
+const HANG_T := 3.0              # Still Life: how long a cut hangs where it ends
+const HANG_K := 0.3              # ...the share of it that a touch deals
+const HANG_AGAIN := 1.0          # s until the same one cuts the same enemy again
+const HANG_MOST := 8             # the oldest goes first
+const HANG_AT := 0.8             # of your reach: where a strike of yours hangs
+const REFRAIN := 3               # timed strikes that repeat a movement strike
+const REFRAIN_K := 0.6
+const REFRAIN_T := 0.1           # s after the strike it goes with
+const REFRAIN_DASH := 2.0        # m further a dash strike's copy goes
 
 var p: Player
 var _struck: Array = []          # enemies this strike landed on
@@ -46,6 +55,8 @@ var _trail_from := Vector3.INF
 var _touched := {}               # enemy id -> s until the trail touches it again
 var _last: Enemy                 # the last one struck: what the twin stands behind
 var _due: Array = []             # [s left, what to do]
+var _hung: Array = []            # Still Life's cuts, oldest first
+var _refrain := {}               # the movement strike to repeat: move, mult, across, left
 
 
 func _init(owner: Player) -> void:
@@ -82,8 +93,8 @@ func landed(foes: Array, fresh: bool) -> void:
 	_last = foes[0]
 
 
-## The swing is over: `mult` is what it was worth, `across` its line, `timed` on the beat.
-func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, beat: float) -> void:
+## The swing is over (`move`: MeleeCombo._ctx): `mult` is what it was worth, `across` its line, `timed` on the beat.
+func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, beat: float, move := "") -> void:
 	var foes := _struck
 	_struck = []
 	var flies := timed and has("loosed_edge")
@@ -96,6 +107,10 @@ func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, b
 	if flies or has("full_moon"):
 		_cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, float(Game.stats.reach),
 				mult * (FLY_K if flies else RING_K), hit_ids.duplicate())
+	elif has("still_life"):
+		_hang(at, way, across, mult, hit_ids)
+	if has("refrain"):
+		_repeat(mult, across, timed, move)
 	if has("mirror_twin") and not foes.is_empty() and is_instance_valid(foes[0]):
 		var e: Enemy = foes[0]
 		var there := e.global_position
@@ -111,6 +126,53 @@ func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, b
 				from = Vector3(there.x, at.y, there.z)
 			FX.burst(p.get_parent(), from, _colour(), 10, 2.5, 0.1, 0.0, 0.3)
 			_cut(from, -off, across, flies, goes, mult * TWIN_K, {}))
+
+
+## Still Life: the strike stays where it was swung.
+func _hang(at: Vector3, way: Vector3, across: Vector3, mult: float, hit_ids: Dictionary) -> void:
+	var to := at + way * float(Game.stats.reach) * HANG_AT
+	var wall := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, to, 1))
+	_cut(to if wall.is_empty() else wall.position - way * 0.1, way, across, false, 0.0, mult, hit_ids.duplicate())
+
+
+## A cut has come to rest: only so many hang at once.
+func hung(c: Node3D) -> void:
+	_hung = _hung.filter(func(o): return is_instance_valid(o) and not o.is_queued_for_deletion())
+	_hung.append(c)
+	if _hung.size() > HANG_MOST:
+		_hung.pop_front().queue_free()
+
+
+## Refrain: a timed strike throws a copy of the last movement strike; a new movement strike is what the next ones copy.
+func _repeat(mult: float, across: Vector3, timed: bool, move: String) -> void:
+	if timed and int(_refrain.get("left", 0)) > 0:
+		_refrain.left -= 1
+		var was := _refrain.duplicate()
+		_later(REFRAIN_T, func(): _copy(was))
+	if move in MeleeCombo.MOVE_STRIKES:
+		_refrain = {"move": move, "mult": mult, "across": across, "left": REFRAIN}
+
+
+## A dash strike's copy goes further, a jump strike's comes down upright, a slide strike's runs along the ground.
+func _copy(was: Dictionary) -> void:
+	var flat := p._look_flat()
+	var look: Vector3 = -p.camera.global_basis.z
+	var way := look if look.y > 0.2 else flat
+	var at: Vector3 = p.camera.global_position + Vector3.DOWN * 0.35
+	var across: Vector3 = was.across
+	var goes := float(Game.stats.reach)
+	match was.move:
+		"dash":
+			goes += REFRAIN_DASH
+		"slide":
+			at = p.global_position + Vector3.DOWN * (Player.FEET - 0.35)
+			way = flat
+			across = flat.cross(Vector3.UP)
+		_:
+			across = flat.cross(Vector3.UP) * 0.3 + Vector3.UP
+	var flies := has("loosed_edge")
+	Sfx.play_at("whoosh_light", at, -7.0, 1.2)
+	_cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, goes, float(was.mult) * REFRAIN_K, {})
 
 
 ## A dash looses one ahead of you, if yours fly and your movement leaves something behind.
@@ -189,6 +251,7 @@ func _cut(at: Vector3, way: Vector3, across: Vector3, flies: bool, reach: float,
 	c.reach = reach + (FLY if flies else 0.0)
 	c.speed = (SPEED if flies or plain else SPEED * 0.8) * pace()
 	c.mult = mult
+	c.hang = HANG_T if has("still_life") else 0.0
 	c.colour = _colour()
 	c.hit = done
 	c.position = at

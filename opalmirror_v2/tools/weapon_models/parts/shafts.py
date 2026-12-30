@@ -1,5 +1,5 @@
-"""The nine named shafts (notes/parts.md): each looks like what it does, and the rarer the more so. Uncommon keep the plain
-shaft's wood, bone and iron in a new shape, Rare add a material of their own, Epic glows and moves.
+"""The ten named shafts (notes/parts.md): each looks like what it does, and the rarer the more so. Uncommon keep the plain
+shaft's wood, bone and iron in a new shape, Rare add a material of their own, Epic glows and moves, Legendary more of both.
   python3 tools/weapon_models/parts/shafts.py [id ...]     writes assets/models/parts/<id>.glb
 A file holds a shaft per weapon family: nodes maul, short, sickle, spear (build.py POOLS), origin at the head, down -Y.
 What tells a shaft apart sits between the hand and the head (`main`); the sickle has no room there, so it wears it on its butt
@@ -202,13 +202,37 @@ def blade_rush(me, p):
         for a3 in (90, 270): me.tube(BLACK(), xf(Ry(a3), [(r * 1.0, a, 0), (r * 1.0, b, 0)]), [.0034, .0034], 5)
         band(me, BRASS(), r, b, .005, .003)
 
+# ---------- Legendary
+def refrain(me, p):
+    """Crystal Shaft. A movement strike comes back three times: the shaft is a bell post, and three crescents turn round it one
+    behind another, dash, jump and slide each in its own colour, going faint and lighting up again in turn."""
+    r = p.r; FX = _own.setdefault('refrain', Material('fx_refrain', color=(.55, .75, .80, 1), rough=.2, emissive=(.2, .4, .45)))
+    lathe(me, QUARTZ(), [(r * .93, -p.L), (r * .98, p.g1), (r, -.03), (r * .96, 0)], 6); eye_wedge(me, QUARTZ(), p, True); grip(me, p, 'B')
+    for a, b in p.zones:
+        H = b - a; k = p.k * (1 if p.main else .8)
+        for y in (a + .004, b - .004): band(me, BLACK(), r * 1.04, y, .0050, .0034); band(me, BRASS(), r * 1.10, y, .0020, .0036)          # the posts they turn between
+        for q in (45, 165, 285): me.tube(WIRE(), xf(Ry(q), [(r * 1.16, a, 0), (r * 1.16, b, 0)]), [.0011, .0011], 5)                                         # strings, a chord of three
+    li = new(); li.name = f'light_{p.pool}'
+    for a, b in p.zones:
+        H = b - a; k = p.k * (1 if p.main else .8)
+        for i in range(3):                             # three crescent blades stood up round the shaft like the ribs of a bell, horns in, each a little less than the one before
+            q_ = (1.0, .84, .69)[i]; h = min(H * .47, .084) * q_; out = (r + .041 * k * q_); n = 28; V = []
+            for j in range(n + 1):
+                u = j / n; t = (u - .5) * math.radians(172); s = math.sin(PI * u) ** .8; y = (a + b) / 2 + h * math.sin(t); x = r * 1.12 + (out - r * 1.12) * math.cos(t); nx, ny = math.cos(t), math.sin(t) * .6
+                V.append([(x + nx * d, y + ny * d, z) for d, z in ((.0062 * s * k, 0), (-.0015 * s, .0022 * s + .0001), (-.0125 * s * k * q_, 0), (-.0015 * s, -.0022 * s - .0001))])
+            for j in range(n):
+                for e in range(4):
+                    f = (e + 1) % 4; U = lambda jj, ee: ((i + .04 + .92 * jj / n) / 3, (0., .45, 1., .45)[ee]); q = [(V[j][e], U(j, e)), (V[j + 1][e], U(j + 1, e)), (V[j + 1][f], U(j + 1, f)), (V[j][f], U(j, f))][::-1]; li.quad(FX, *[x for x, _ in q], *[x for _, x in q])
+    return li
+
 SHAFTS = {'undertow': (undertow, LONG), 'piercing_dash': (piercing_dash, LONG), 'afterimage': (afterimage, 1.), 'riptide': (riptide, 1.), 'meteor_strike': (meteor_strike, 1.), 'great_weight': (great_weight, 1.),
-          'quicksilver': (quicksilver, 1.), 'updraft': (updraft, 1.), 'blade_rush': (blade_rush, 1.)}
+          'quicksilver': (quicksilver, 1.), 'updraft': (updraft, 1.), 'blade_rush': (blade_rush, 1.), 'refrain': (refrain, 1.)}
 def job(name):
     fn, q = SHAFTS[name]; root = Node(name)
     for pool in ('maul', 'short', 'sickle', 'spear'):
-        me = new(); me.name = pool; root.add(Node(pool, me))
-        fn(me, P(pool, q))
+        me = new(); me.name = pool; n = root.add(Node(pool, me))
+        light = fn(me, P(pool, q))                     # (a glow that moves is a mesh of its own, without the black line)
+        if light is not None: n.add(Node(light.name, light))
     save(name, root)
 if __name__ == '__main__':
     with ProcessPoolExecutor(4) as e: list(e.map(job, sys.argv[1:] or SHAFTS))
