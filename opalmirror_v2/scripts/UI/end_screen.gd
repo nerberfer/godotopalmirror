@@ -153,6 +153,11 @@ func refresh() -> void:
 		c.queue_free()
 	if Game.sandbox or Game.dev_run:
 		return
+	if not Game.tree_rules and not Game.all_open():     # (how near the next chest is)
+		var cost: int = Unlocks.Chests.cheapest(Game.progress, Game.open_classes())
+		var short := cost - int(Game.progress.get("opal", 0))
+		if cost > 0:
+			_goal("You can open an opal chest" if short <= 0 else "%d opal short of the next chest" % short, OPAL if short <= 0 else MenuArt.C_TEXT)
 	var all := Game.missions_moved()
 	var new: Array = all.filter(func(g): return g.ready).map(func(g): return Unlocks.gate_name(g.gate))
 	if not new.is_empty():

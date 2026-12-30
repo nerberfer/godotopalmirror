@@ -273,6 +273,12 @@ const SOUNDS := {
 	"skill_key": [[F + "ui/skill_key.wav"], -1.0, 0.0],
 	"skill_wild": [[F + "ui/skill_wild.wav"], -2.0, 0.0],
 	"skill_fusion": [[F + "ui/skill_fusion.wav"], -1.0, 0.0],
+	"opal_chest_open": [[F + "ui/opal_chest_open.wav"], -5.0, 0.0],     # the pool's chests (make_opal_chest_sfx.py)
+	"opal_reel_tick": [[F + "ui/opal_reel_tick.wav"], -9.0, 0.03],
+	"opal_reveal_1": [[F + "ui/opal_reveal_1.wav"], -5.0, 0.0],
+	"opal_reveal_2": [[F + "ui/opal_reveal_2.wav"], -4.5, 0.0],
+	"opal_reveal_3": [[F + "ui/opal_reveal_3.wav"], -3.5, 0.0],
+	"opal_reveal_4": [[F + "ui/opal_reveal_4.wav"], -2.5, 0.0],
 	"skill_undo": [[F + "ui/skill_undo.wav"], -7.0, 0.0],
 }
 

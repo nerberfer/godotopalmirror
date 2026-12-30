@@ -2,7 +2,8 @@
 paths:
   - "opalmirror_v2/scripts/Important/skill_tree.gd"
   - "opalmirror_v2/scripts/Important/unlocks.gd"
-  - "opalmirror_v2/scripts/UI/opal_screen.gd"
+  - "opalmirror_v2/scripts/Important/opal_chests.gd"
+  - "opalmirror_v2/scripts/UI/opal_*.gd"
   - "opalmirror_v2/scripts/World/level_theme.gd"
   - "opalmirror_v2/scripts/UI/main_menu.gd"
 ---

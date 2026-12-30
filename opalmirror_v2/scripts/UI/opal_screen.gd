@@ -5,8 +5,12 @@ extends CanvasLayer
 ## the skill tree alone and grows (Drayton, same day: "a bit overwhelming ... i wouldn't be sure where to start"): a page behind a gate
 ## is a card with a button of its own until that is bought. Few words (Drayton, same day: "this is for a brand new player. they need to be
 ## introduced slowly, but too much text will be overwhelming"): one line a thing, said once, and nothing named before it is of use.
+## While the skill tree is off (Game.tree_rules) its first menu is the chests instead (OpalShelf, and OpalReel as one is opened), and only
+## the classes and cursed items keep a page (Drayton, Dec 30 2026).
 ## No class_name on purpose: the HUD preloads it.
 
+const Shelf := preload("res://scripts/UI/opal_shelf.gd")
+const Reel := preload("res://scripts/UI/opal_reel.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const Unlocks := preload("res://scripts/Important/unlocks.gd")
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
@@ -61,6 +65,8 @@ var _says: Label
 var _have: Label
 var _note: Label
 var _back_btn: Button
+var shelf: Shelf                 # the chests
+var reel: Reel                   # one being opened
 var _body: Control               # the medals, or the first menu
 var _side: Control
 
@@ -103,6 +109,33 @@ func _ready() -> void:
 	_note = MenuArt.label("", Game.FONT_SMALL, MenuArt.C_DIM)
 	_note.position = Vector2(0, SIZE.y - 12)
 	root.add_child(_note)
+	shelf = Shelf.new()
+	root.add_child(shelf)
+	shelf.go.connect(show_page)
+	shelf.roll.connect(_roll)
+	reel = Reel.new()
+	back.add_child(reel)
+	reel.done.connect(_rolled)
+	reel.visibility_changed.connect(func(): root.visible = not reel.visible)
+
+
+## Opens a chest: what comes out is yours before the reel turns.
+func _roll(slot: String) -> void:
+	if reel.visible or not shelf.can(slot):
+		return
+	var from := shelf.left(slot)
+	var id: String = Unlocks.Chests.roll(from) if Game.all_open() else Game.open_opal_chest(slot)
+	if id == "":
+		return
+	reel.spin(slot, id, from, -1 if Game.all_open() else shelf.price(slot), shelf.can(slot))
+
+
+func _rolled(again: bool) -> void:
+	_fill()
+	if again:
+		_roll(shelf.picked)
+	else:
+		Game.pad.select_control.call_deferred(shelf.tiles[shelf.picked])
 
 
 func open() -> void:
@@ -117,8 +150,6 @@ func close() -> void:
 
 ## The doors there are: the skill tree alone until it is bought, then what is open or on sale and the next few that aren't.
 func _doors() -> Array:
-	if not Game.tree_rules:                              # (what is sold now: Unlocks.NOW)
-		return ["class", "cursed"]
 	if Game.all_open():
 		return DOORS.keys()
 	if not _owned("skills"):
@@ -147,6 +178,9 @@ func _gate() -> String:
 
 ## A page leads back to the first menu, that one to the hub.
 func back_out() -> void:
+	if reel.visible:
+		reel.skip()
+		return
 	if page == "" and Game.pool_due():
 		Sfx.play("ui_click")
 		return
@@ -155,7 +189,7 @@ func back_out() -> void:
 		return
 	var from := page
 	show_page("")
-	Game.pad.select_control.call_deferred(doors[from])
+	Game.pad.select_control.call_deferred(doors[from] if doors.has(from) else shelf.pages[from])
 
 
 func show_page(to: String) -> void:
@@ -163,7 +197,9 @@ func show_page(to: String) -> void:
 	picked = ""
 	key = ""
 	_fill()
-	if not doors.is_empty():
+	if shelf.visible:
+		Game.pad.select_control.call_deferred(shelf.tiles[shelf.picked])
+	elif not doors.is_empty():
 		Game.pad.select_control.call_deferred(doors.values()[0])
 	elif not medals.is_empty():
 		pick(medals.keys().filter(func(id): return not medals[id].mine and not medals[id].dear).slice(0, 1).reduce(func(_a, b): return b, medals.keys()[0]))
@@ -346,6 +382,12 @@ func _fill() -> void:
 	tabs.clear()
 	keys.clear()
 	buy_btn = null
+	shelf.visible = page == "" and not Game.tree_rules
+	if shelf.visible:
+		shelf.fill()
+		_says.text = "Open a chest for a new part to find in your runs."
+		_note.text = ""
+		return
 	match page:
 		"": _fill_doors()
 		"tree" when not _owned("moves") and not _owned("statuses"):
@@ -369,8 +411,8 @@ func _fill() -> void:
 					show_page("class"))
 				tabs[c] = b
 				x += b.get_minimum_size().x + 16.0
-			if _gate() != "":
-				_row("", [_gate()], TOP + 40.0, true, 34.0)
+			if _gate() != "" or not Game.tree_rules:     # (its parts are in its chest)
+				_row("", [_gate() if _gate() != "" else cls], TOP + 40.0, true, 34.0)
 			else:
 				_part_rows(Unlocks.PAGES[cls], TOP + 22.0)
 		_: _part_rows(Unlocks.PAGES[page], TOP)
@@ -632,7 +674,7 @@ static func _art_of(id: String) -> String:
 	var pic := _picture_of(id)
 	if pic.begins_with("res://"):
 		return pic
-	return ItemDB.PICTURE % {"grappler": "hook_claw", "arcanist": "staff_ash", "guardian": "face_oak"}.get(id, "head_sickle")
+	return ItemDB.PICTURE % {"grappler": "hook_claw_steel", "arcanist": "staff_ash_steel", "guardian": "face_oak_steel"}.get(id, "head_sickle_steel")
 
 
 func _key_line(id: String, y: float, wide: float) -> void:
@@ -688,6 +730,10 @@ func _buy(id: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventKey or event is InputEventJoypadButton):
+		return
+	if reel.spinning and event.is_pressed() and not event.is_echo():
+		reel.skip()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("quit"):
 		back_out()

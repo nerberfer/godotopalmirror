@@ -10,6 +10,7 @@ extends RefCounted
 ## No class_name on purpose: Game and the pool's screen preload it.
 
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
+const Chests := preload("res://scripts/Important/opal_chests.gd")
 const PAY := [2, 4, 7, 12, 20, 30]        # clearing floors 1 to 6: later floors give much more (Drayton)
 const PAY_LAST := 50                      # the last boss
 const PAY_PART := 0.5                     # a run that ends with this much of a floor's enemies dead gets this share of its pay, 1 at least
@@ -40,8 +41,8 @@ const GATES := {
 			["statuses", 3, "Unlock 3 statuses"], ["parts", 4, "Unlock 4 weapons or gear"]]},
 	"arcanist_gear": {"price": 5, "gives": "staff:crystal", "after": ["arcanist"], "needs": [["boss:arcanist:", 1, "Beat a boss as Arcanist"]]},
 	CURSED: {"price": 25, "after": ["skills"], "needs": [["boss::grotto", 1, "Beat floor 4's boss"]]}}
-## While the skill tree is off every part and status turns up from the start, and only these are sold (an in-between, until opal buys
-## chests that roll new parts: Drayton, Dec 30 2026; notes/progression.md).
+## While the skill tree is off opal buys rolls for named parts (Chests), and of these only the classes and cursed items
+## (Drayton, Dec 30 2026; notes/progression.md).
 const NOW := ["grappler", "arcanist", "cursed_items"]
 const MASTER := {"status": 300, "head": 200}      # enemies that took the status, or fell to the head: the merchant takes orders for it
 const TEST_SLOT := 1
@@ -141,9 +142,46 @@ static func part_open(save: Dictionary, kind: String, type: String) -> bool:
 	return type in BASIC.get(kind, [type]) or has(save, "%s:%s" % [kind, type]) or part_class(save, kind, type) != ""
 
 
-## Can this named part (PartFX.PARTS) turn up on this save? All of them, until opal chests unlock them.
-static func named_open(_save: Dictionary, _id: String) -> bool:
-	return true
+## Can this named part (PartFX.PARTS) turn up on this save? From the start, or once a chest gave it.
+static func named_open(save: Dictionary, id: String) -> bool:
+	return Chests.open(save, id)
+
+
+## Opal a save spent on what isn't sold any more comes back, once, at the price it paid then. What it bought stays in "unlocks", for
+## the day the skill tree returns. Before bring_up, which gives old saves things they never paid for.
+static func refund(save: Dictionary) -> int:
+	if Game.tree_rules or save.has("chests"):
+		return 0
+	save["chests"] = 1
+	var sum := 0
+	var then := {"unlocks": []}
+	for id: String in save.get("unlocks", []):
+		if not id in NOW:
+			sum += _paid(then, id)
+		then.unlocks.append(id)
+	save["opal"] = int(save.get("opal", 0)) + sum
+	return sum
+
+
+## What `id` cost a save that had `then`. (What came free with a gate was paid for with it.)
+static func _paid(then: Dictionary, id: String) -> int:
+	for g: String in GATES:
+		if GATES[g].get("gives", "") == id and has(then, g):
+			return 0
+	if GATES.has(id):
+		return GATES[id].price
+	if SkillTree.MOVES.has(id):
+		return MOVE_PRICES[mini(_count(then, "moves"), MOVE_PRICES.size() - 1)]
+	if SkillTree.STATUS.has(id):
+		return STATUS_PRICES[mini(statuses(then).size(), STATUS_PRICES.size() - 1)]
+	if id.contains(":"):
+		var page := page_of(id)
+		return 0 if page == "" else PART_PRICES[mini(parts(page).filter(func(k): return has(then, k)).size(), PART_PRICES.size() - 1)]
+	for branch: String in KEYS:
+		var keys: Array = KEYS[branch].map(func(k): return SkillTree.perk_id(k))
+		if id in keys:
+			return PRICES[mini(keys.filter(func(k): return has(then, k)).size(), PRICES.size() - 1)]
+	return 0
 
 
 ## A class this save has that starts with this part ("" for none): it drops then.
@@ -319,10 +357,10 @@ static func mastered(save: Dictionary, id: String) -> bool:
 static func first_run(save: Dictionary) -> int:
 	if not save.get("unlocks", []).is_empty():
 		return 0
-	var more := maxi(FIRST_LEAST - int(save.get("opal", 0)), 0)
+	var least: int = FIRST_LEAST if Game.tree_rules else Chests.PRICE[0]      # (one roll)
+	var more := maxi(least - int(save.get("opal", 0)), 0)
 	save["opal"] = int(save.get("opal", 0)) + more
-	if Game.tree_rules:
-		save["pool_due"] = true
+	save["pool_due"] = true
 	return more
 
 

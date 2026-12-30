@@ -21,6 +21,25 @@
 - New boss attacks as a modifier (any class): later. Drayton: "not sure i'm ready to start working on new boss moves yet".
 - Watch: No repeats, Fragile and Exacting together shrink the multiplier that later floors' health is sized around.
 
+## Opal chests (built Dec 30 2026)
+
+What the pool sells while the skill tree is off (`Game.tree_rules` false, the normal game). The section after this one is the old pool, still there for `tree_rules`. Code: `scripts/Important/opal_chests.gd` (rules, prices), `Game.open_opal_chest`, screens `scripts/UI/opal_shelf.gd` (chests), `opal_reel.gd` (the reel), `opal_part.gd` (a part's shape). Test and pictures: `tools/qa/opal_chest_test.gd`; film with sound: `tools/qa/opal_reel_film.gd`. Design doc: Claude Doc "Opal Mirror: sunken chests".
+
+- Drayton: "we can replace it with a roll system that allows players to spend opal to purchase different chests which roll to unlock new items. that provides a sort of RNG that could keep players coming back".
+- One chest per slot, each roll dearer the fewer parts are left (Drayton, chosen over chests by playstyle or by price): "this dissuades the players from just opening one over and over for the legendary likelihood improvement, but it also rewards good runs by allowing players to try for the better legendary odds on chest types they've already opened a few of".
+- The reel (Drayton: "some sort of CSGO style spinning going on with the part sillouettes and rarities"): shapes edged in their rarity's colour run past a marker for 5 s and stop on the part, which then fills in with its name and effect. A click or key lands it. The part is rolled, paid for and saved before the reel turns. The strip is drawn by the real odds and never arranged to look like a near miss.
+- Claude's choices, for playtest:
+  - Never a part twice. Weights 4/3/2/1 from Uncommon to Legendary; the chest shows its odds.
+  - A chest's first roll is 3 opal and its last 40, rising by the same factor each time, so small and large chests cover the same range. All 57 cost about 900.
+  - 14 parts for every class are there from the start (`START`, 2 or more a slot) and each class's Uncommon comes with the class.
+  - A new save sees three chests (heads, boots, gems), the rest once it has opened three: too many choices at once was the old pool's problem. A class's chest needs the class.
+  - What you win is sure to be in the first chests of the next run that can use it (save "fresh").
+  - The Grappler, the Arcanist and cursed items keep their boss missions and fixed prices: luck shouldn't decide a class.
+  - A first run leaves at least 3 opal, one roll, and has to spend it before the next (Drayton's rule for the old pool).
+  - Opal a save spent on tree sections, keystones and parts came back once (`Unlocks.refund`).
+  - On save 1 in the editor everything is open, so its chests give free test spins that change nothing.
+- Watch in playtest: a simulation says a new player rolls about 11 parts in 10 runs and all of them in 60 to 70, a strong one in about 20; how players improve is a guess. A full win pays 125 opal, so the late payouts may be too high, and opal has no use once the chests are empty.
+
 ## Opal unlocks (built Dec 29 2026)
 
 First piece of the plan above. Code: `scripts/Important/unlocks.gd` (prices, lists), `Game.all_open`, `earn_opal`, `buy_unlock`; screen `scripts/UI/opal_screen.gd`. Test: `tools/qa/opal_unlock_test.gd`.

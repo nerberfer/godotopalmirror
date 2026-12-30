@@ -241,6 +241,7 @@ func open_slot(i: int) -> void:
 	best_level = int(progress.get("best_level", 1))
 	if ItemDB.CLASSES.has(progress.get("class", "")):
 		player_class = progress["class"]
+	Unlocks.refund(progress)
 	Unlocks.bring_up(progress)
 	_keep_class()
 	if tree_open() and not progress.has("tree_seen"):
@@ -1368,7 +1369,7 @@ func take_news() -> Array:
 
 ## After a save's first run something has to be bought at the opal pool before the next (Drayton, Dec 29 2026). Said until it is.
 func pool_due() -> bool:
-	return tree_rules and progress.get("pool_due", false) and not all_open()
+	return progress.get("pool_due", false) and not all_open()
 
 
 ## The nodes the tree has gained since you last saw it on this save ("tree_seen": the sections it had): it grows them in.
@@ -1416,6 +1417,15 @@ func buy_unlock(id: String) -> bool:
 		new_tree(tree.run_seed, tree.sockets)                # (the one you can look at here)
 	_save_progress()
 	return true
+
+
+## Opal for a roll of a slot's chest (Unlocks.Chests): the part that came out, "" if it can't be bought. Kept at once, before it is shown.
+func open_opal_chest(what: String) -> String:
+	var id := "" if all_open() else Unlocks.Chests.buy(progress, what, open_classes())
+	if id != "":
+		progress.erase("pool_due")
+		_save_progress()
+	return id
 
 
 ## A run has begun: its tree has rolled the keystones bought since the last one, and its first chests will hold the parts and gems

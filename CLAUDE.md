@@ -61,7 +61,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `hub.md`: The hub between runs: the round hall, its stations, the timed movement course.
 - `practice.md`: Combat practice: the arena behind the hub's dummy, its enemy menu, the combat lessons (the tutorial).
 - `music.md`: The music: explore and fight pieces, combo instruments, rooms, stingers, generators.
-- `progression.md`: What carries over between runs: opal and what it unlocks (tree sections, keystones, parts that drop, cursed items), the open testing save; relics and run modifiers (planned).
+- `progression.md`: What carries over between runs: opal and what it unlocks (a chest per slot that rolls new parts, classes, cursed items; the old pool), the open testing save; relics and run modifiers (planned).
 
 ## Skills (`.claude/skills/`)
 Shared by everyone who works on the project (Drayton, Dec 21 2026: Noah's Claude should use them by default too). Load the one that fits before you start, even if nobody names it:
