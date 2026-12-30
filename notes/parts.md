@@ -33,5 +33,11 @@ Built Dec 30 2026 by `tools/weapon_models/parts/wear.py [id ...]` (all 16 in abo
 - Boots whose effect trails behind them (Double Dash, Blitz, Wake, Phantom) are modelled side-on (`pair(..., side=True)`), or the trail hides behind the boot.
 - Shafts and pommels (Dec 30 2026, Claude's designs; built by `tools/weapon_models/parts/shafts.py` and `pommels.py`, no Blender). A shaft's own look sits between the hand and the head, since the fist covers the rest; the sickle has no room there, so its butt wears it and is hidden at rest. A shader material stays behind a plain one in its mesh if the piece should keep its black line (Blade Rush). Gold on thin rods is nearly plain (`GILT`): painted marks smear into wood grain there. Meteor Strike's first fire, six loose tongues, looked like an octopus: keep it one body with points torn out of it.
 
+### Off-hand (12 parts, `tools/weapon_models/parts/offhand.py`)
+- `python3 -W ignore tools/weapon_models/parts/offhand.py [id ...]` builds them (needs bpy, scipy, shapely, scikit-image). They borrow the plain parts' materials (`materials.glb`) and helpers from the gear builders.
+- Shields: judge the back, as that is what the Guardian sees. So each one's idea also shows there: battlements over the top, ram heads round the rim, shards and light through the cracks, an iron hand holding it.
+- Staffs glow through `fine_glow_*` materials, which take the selected spell's colour in the hand; `fx_` ones would not.
+- Grand Finale's skull faces the bearer, so `item_pictures.gd` sees its back: its picture was made with the staff turned 180 degrees about its length. Making it again needs the same turn.
+
 ## Tests
 `tools/qa/parts_test.gd` (every part builds and is on when worn, odds, Fusions, chests, the new effects); `parts_shot.gd` takes pictures of the inventory and a chest. F1 > Items lists every named and cursed part of a slot.
