@@ -26,6 +26,8 @@ const SKYFALL_R := 4.0
 const SWEEP_DEG := 60.0          # each side of where you look
 const TUG_TIME := 0.07           # Undertow: about a metre at Enemy.YANK_SPEED
 const MILE_R := 4.0            # Searing and Sanguine Crescendo
+const REPRISAL_R := 3.0
+const UPDRAFT := 6.5           # m/s up from a hit in the air: about a jump and a half's hang
 const CURTAIN_MOST := 5        # (combos last a floor with the combo timer)
 const CURTAIN_KILL := 0.04      # ...or for each killing blow, up to CURTAIN_KILLS (Game.kill_blows)
 const CURTAIN_KILLS := 10
@@ -590,6 +592,10 @@ func on_step(m: MeleeCombo, landed: Array, dmg: float, exposed: bool) -> void:
 			give_stamina(p._stamina_max())
 	if not p.is_on_floor():
 		_air_hits += 1
+		if Game.perk("updraft") and not landed.is_empty() and m._ctx != "down":
+			p.velocity.y = maxf(p.velocity.y, UPDRAFT)
+	if m._step_counter and Game.perk("reprisal"):
+		spread(REPRISAL_R)
 	if m._finisher:
 		aegis = false
 		if Game.perk("grand_finale"):
@@ -687,12 +693,25 @@ func _sweep(m: MeleeCombo, landed: Array, dmg: float) -> void:
 		FX.burst(p.get_parent(), o.center(), Color(0.85, 0.95, 1.0), 8, 3.5, 0.1, 0.0, 0.3)
 
 
+## Your gems' statuses on every enemy within `r`, as a hit of yours leaves them (Crescendo, Reprisal: PartFX).
+func spread(r: float) -> void:
+	var cols: Array = ["gem", "sgem"].filter(func(s): return Game.equipped.get(s) != null).map(func(s): return ItemDB.GEMS[Game.equipped[s].type].color)
+	if cols.is_empty():
+		return
+	Moments.ring(p.get_parent(), p.global_position + Vector3.DOWN * (Player.FEET - 0.05), r, Moments.ICE, cols[0])
+	for e: Enemy in near(p.global_position, r):
+		if not walled(p.global_position, e.center()):
+			p.gear_statuses(e, float(Game.stats.damage), e.status.charged())
+
+
 ## The combo reached a milestone.
 func on_milestone(m: MeleeCombo) -> void:
 	if Game.perk("long_stride"):
 		give_stamina(1.0)
 	var fire := Game.perk("searing_crescendo")
 	var blood := Game.perk("sanguine_crescendo")
+	if Game.perk("crescendo"):
+		spread(MILE_R)
 	if not fire and not blood:
 		return
 	var feet := p.global_position + Vector3.DOWN * (Player.FEET - 0.05)

@@ -301,6 +301,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.close()
 		elif _skill_panel.visible:
 			_leave_skills()
+		elif not Game.tree_rules:                        # (what you have is in the inventory)
+			if _inventory.visible:
+				_inventory.close()
+			elif not _menu_open or _chest_screen.is_up():
+				_open_inventory()
 		elif not Game.tree_open():
 			show_pickup("The skill tree opens after your first run" if Game.progress.get("runs", 0) == 0 else "The opal pool sells the skill tree")
 		elif not _menu_open or _chest_screen.is_up():
@@ -682,6 +687,9 @@ func _on_coins(n: int) -> void:
 
 ## The ring is the progress toward the next level not yet banked; the number is the level you are until the mirror.
 func _on_xp(_x: int, _need: int, lv: int) -> void:
+	if not Game.tree_rules:                              # (no levels: the gem has your floor)
+		_vitals.set_xp(0.0, Game.floor_num)
+		return
 	_vitals.set_xp(float(Game.xp_toward()) / Game.xp_need(lv + Game.pending_levels()), lv)
 
 func _on_level_up(lv: int) -> void:
@@ -1202,6 +1210,9 @@ func _say_news(news: Array) -> void:
 
 
 func _say_levels() -> void:
+	if not Game.tree_rules:
+		show_pickup("+%d max health · +%d%% damage" % [int(Game.FLOOR_HEALTH), roundi((Game.FLOOR_DAMAGE - 1.0) * 100.0)], Color(0.75, 0.95, 1.0))
+		return
 	var gained := Game.level - Game.mirror_from
 	show_message("LEVEL %d" % Game.level)
 	show_pickup("+%d max health · +%d%% damage" % [int(Game.LEVEL_HEALTH) * gained, roundi((pow(Game.LEVEL_DAMAGE, gained) - 1.0) * 100.0)], Color(0.75, 0.95, 1.0))

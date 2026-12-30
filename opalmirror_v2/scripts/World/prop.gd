@@ -245,7 +245,7 @@ static func spill(parent: Node, at: Vector3) -> void:
 		parent.add_child(pot)
 		pot.global_position = at + Vector3.UP * 0.5
 	elif roll < 0.55:
-		for i in randi_range(1, 3):
+		for i in randi_range(1, 3) if Game.tree_rules else 1:
 			var s = SHARD.instantiate()
 			parent.add_child(s)
 			s.global_position = at + Vector3.UP * 0.5

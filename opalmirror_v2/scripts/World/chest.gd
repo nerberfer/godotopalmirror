@@ -198,6 +198,8 @@ func roll_options() -> void:
 	options.clear()
 	var f := Game.floor_num
 	var n: int = FLOOR_ITEMS if tier == "" else int(CLEAR_ITEMS[tier]) + (1 if opal else 0)
+	if tier != "" and not Game.tree_rules:
+		n = maxi(n, 3)
 	n += 1 if Game.perk("treasure_map") else 0
 	n = maxi(n - (1 if Game.curse("greedy") else 0), 1)
 	var luck: float = (VAULT_LUCK if vault else FLOOR_LUCK) if tier == "" else float(CLEAR_LUCK[tier]) + (1.0 if opal else 0.0)
@@ -224,19 +226,27 @@ func roll_options() -> void:
 			var need: int = OPAL_MIN_RARITY[tier] if opal and i == 0 else CLEAR_RARITY[tier]
 			# a promised legendary goes to a part that has a legendary property (Drayton): reroll the
 			# part until one does, preferring a kind not already offered
-			if need >= 4 and ItemDB.props_for(item).is_empty():
+			if not Game.tree_rules:
+				if int(item.rarity) < need:
+					item = ItemDB.PartFX.pick([item.kind], need, f, need)
+				if int(item.rarity) < need:                  # (none that good of its kind)
+					item = ItemDB.PartFX.pick(ItemDB.drop_kinds().keys(), need, f, need)
+			elif need >= 4 and ItemDB.props_for(item).is_empty():
 				for k in 40:
 					var alt: Dictionary = ItemDB.roll_part(f, luck)
 					if not ItemDB.props_for(alt).is_empty() and (k >= 20 or not kinds.has(alt.kind)):
 						item = alt
 						break
 				kinds[item.kind] = true
-			if int(item.rarity) < need:
+			if int(item.rarity) < need and Game.tree_rules:
 				item = ItemDB.make_item(item.kind, item.type, need, f)
 		items.append(item)
 	items.sort_custom(func(a, b): return int(a.rarity) > int(b.rarity))
 	for it in items:
 		options.append({"type": "item", "item": it})
+	if not Game.tree_rules:
+		options.append({"type": "draught"})
+		return
 	var share: float = FLOOR_XP if tier == "" else float(CLEAR_XP[tier])
 	var need_xp := Game.xp_need(Game.level + Game.pending_levels())
 	options.append({"type": "xp", "xp": int(snappedf(need_xp * share, 5.0))})
@@ -300,6 +310,9 @@ func _spill(col: Color) -> void:
 	if tier != "":
 		xp = {"gold": 10 + 3 * f, "silver": 5 + 2 * f, "bronze": 2 + f}[tier]
 		coins = {"gold": 12 + 3 * f, "silver": 7 + 2 * f, "bronze": 4 + f}[tier]
+	if not Game.tree_rules:
+		coins += xp / 3
+		xp = 0
 	for k in xp + coins:
 		var s: Node3D = (SHARD if k < xp else COIN).instantiate()
 		get_parent().add_child(s)

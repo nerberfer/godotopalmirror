@@ -50,6 +50,7 @@ func _hp(e) -> float:
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	var game = root.get_node_or_null("Game")
+	if game: game.tree_rules = true
 	if game == null:
 		return false
 	if _f == 3:

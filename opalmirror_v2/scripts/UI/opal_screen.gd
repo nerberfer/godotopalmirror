@@ -117,6 +117,8 @@ func close() -> void:
 
 ## The doors there are: the skill tree alone until it is bought, then what is open or on sale and the next few that aren't.
 func _doors() -> Array:
+	if not Game.tree_rules:                              # (what is sold now: Unlocks.NOW)
+		return ["class", "cursed"]
 	if Game.all_open():
 		return DOORS.keys()
 	if not _owned("skills"):
@@ -176,7 +178,7 @@ func _owned(id: String) -> bool:
 	if SkillTree.CLASSES.has(id):
 		return Unlocks.class_open(Game.progress, id)
 	if Unlocks.GATES.has(id):
-		return false
+		return not id in Unlocks.gates()
 	if id.contains(":"):
 		return ItemDB.type_open(id.get_slice(":", 0), id.get_slice(":", 1))
 	return Unlocks.KEYS.values().any(func(k): return SkillTree.perk_id(k[0]) == id)

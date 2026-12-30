@@ -7,6 +7,7 @@ extends RefCounted
 ## No class_name on purpose: its users preload it.
 
 const WARES := preload("res://assets/models/props/wares.glb")
+const PommelModel := preload("res://scripts/World/pommel_model.gd")
 const FlaskModel := preload("res://scripts/World/flask_model.gd")
 const SHIELD := "res://assets/models/shield/shield_%s_%s_%s.glb"
 const STAFF := "res://assets/models/staff/staff_%s_%s.glb"
@@ -14,13 +15,13 @@ const HOOK := "res://assets/models/hook/hook_%s_%s.glb"
 ## The room an item has, width and height in metres, and how much it may be blown up to fill it.
 const ROOM := Vector2(0.34, 0.46)
 const SIDE := 0.175                           # ... and never further than this to one side: the cloak clears that much (merchant_rig.py, HALF)
-const ROOMS := {"haft": Vector2(0.3, 0.66), "staff": Vector2(0.3, 0.7), "gem": Vector2(0.17, 0.25), "potion": Vector2(0.2, 0.29),
+const ROOMS := {"haft": Vector2(0.3, 0.66), "staff": Vector2(0.3, 0.7), "gem": Vector2(0.17, 0.25), "pommel": Vector2(0.17, 0.25), "potion": Vector2(0.2, 0.29),
 	"flask": Vector2(0.22, 0.3), "emblem": Vector2(0.32, 0.36), "hook": Vector2(0.24, 0.32), "chain": Vector2(0.28, 0.32), "glove": Vector2(0.24, 0.36)}
 const GROW := 1.45
 const GROWS := {"hook": 2.4}
 ## Lying about: the longer side of an item, and how much it may be blown up.
 const LOOSE := 0.5
-const LOOSE_SIZE := {"haft": 0.72, "staff": 0.85, "gem": 0.34, "potion": 0.42, "flask": 0.42}
+const LOOSE_SIZE := {"haft": 0.72, "staff": 0.85, "gem": 0.34, "pommel": 0.34, "potion": 0.42, "flask": 0.42}
 const LOOSE_GROW := 3.0
 const LEAN := {"haft": Vector3(0, 0, -40), "staff": Vector3(0, 0, -40)}
 ## How far each kind is turned (degrees) before it's hung.
@@ -31,22 +32,22 @@ const TURN := {"hook": Vector3(-90, 90, 0), "haft": Vector3(0, 0, 4), "staff": V
 ## An offer of the shop's as a model hanging from its origin, its back on the plane z = 0; null for a service.
 static func for_offer(offer: Dictionary) -> Node3D:
 	match offer.type:
-		"part": return build(offer.item.kind, offer.item.type, int(offer.item.get("rarity", 0)))
+		"part": return build(offer.item.kind, offer.item.type, int(offer.item.get("rarity", 0)), offer.item.get("part", ""))
 		"potion": return build("potion", "")
 	return null
 
 
 ## The item hanging from its origin, its back on the plane z = 0.
-static func build(kind: String, type: String, rarity := 0) -> Node3D:
-	var item := _parts(kind, type, rarity)
+static func build(kind: String, type: String, rarity := 0, part := "") -> Node3D:
+	var item := _parts(kind, type, rarity, false, part)
 	_fit(item, kind, type)
 	return _dress(item)
 
 
 ## The item floating round its origin, to turn about Y. glow: how much of its own colour it gives off, so it reads in the dark
 ## as the unlit sprites did.
-static func loose(kind: String, type: String, rarity := 0, glow := 0.3) -> Node3D:
-	var item := _parts(kind, type, rarity)
+static func loose(kind: String, type: String, rarity := 0, glow := 0.3, part := "") -> Node3D:
+	var item := _parts(kind, type, rarity, false, part)
 	var turn := Basis.from_euler(LEAN.get(kind, TURN.get(kind + "_" + type, TURN.get(kind, Vector3.ZERO))) * (PI / 180.0))
 	var box := AABB()
 	for mi: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
@@ -59,15 +60,15 @@ static func loose(kind: String, type: String, rarity := 0, glow := 0.3) -> Node3
 
 
 ## The item as it was modelled, life size.
-static func raw(kind: String, type: String, rarity := 0, boss := false) -> Node3D:
-	return _dress(_parts(kind, type, rarity, boss))
+static func raw(kind: String, type: String, rarity := 0, boss := false, part := "") -> Node3D:
+	return _dress(_parts(kind, type, rarity, boss, part))
 
 
 ## A whole weapon, its head on its shaft, life size and centred.
 static func weapon(head: Dictionary, haft: Dictionary, gem := "") -> Node3D:
 	var item := Node3D.new()
-	item.add_child(Weapon3D.haft_model(Weapon3D.POOL[head.type], haft.type, ItemDB.look_of(haft)))
-	item.add_child(Weapon3D.head_model(head.type, ItemDB.look_of(head)))
+	item.add_child(Weapon3D.haft_model(Weapon3D.POOL[head.type], haft.type, ItemDB.look_of(haft), haft.get("part", "")))
+	item.add_child(Weapon3D.head_model(head.type, ItemDB.look_of(head), head.get("part", "")))
 	Weapon3D.set_gems(item, gem)
 	item.set_meta("tint", Color.WHITE)
 	var box := AABB()
@@ -91,8 +92,19 @@ static func tint(item: Node3D, by: Color) -> void:
 
 
 ## boss: a shield face keeps the boss that holds its gem when it has no emblem.
-static func _parts(kind: String, type: String, rarity: int, boss := false) -> Node3D:
+static func _parts(kind: String, type: String, rarity: int, boss := false, named := "") -> Node3D:
 	var item := Node3D.new()
+	if Weapon3D.PartModel.has(named):                # a named part's own (notes/parts.md "Looks")
+		var own_pool: String = Weapon3D.POOL.get(Game.equipped.head.type, "short") if kind == "haft" and Game.equipped.get("head") != null else "short" if kind == "haft" else ""
+		var own := Weapon3D.PartModel.make(named, own_pool)
+		if kind == "face" and not boss and own.find_child("Boss"):
+			own.find_child("Boss").free()
+		if kind == "gem":                                # (laid out like loose_<gem>)
+			own.basis = Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3.ONE * 0.05)
+		Weapon3D.set_gems(own, "")
+		item.add_child(own)
+		item.set_meta("tint", Color.WHITE)
+		return item
 	match kind:
 		"head":
 			var h := Weapon3D.head_model(type, ItemDB.LOOKS[rarity])
@@ -118,6 +130,9 @@ static func _parts(kind: String, type: String, rarity: int, boss := false) -> No
 			item.add_child(whole)
 		"hook":
 			item.add_child(Weapon3D.stocked(HOOK % [type, ItemDB.LOOKS[rarity]]).instantiate())
+		"pommel":
+			item.add_child(PommelModel.build(type))
+			item.set_meta("lined", FlaskModel.LINED)
 		"flask", "potion":
 			item.add_child(FlaskModel.build(kind if type == "" else "%s_%s" % [kind, type]))
 			item.set_meta("lined", FlaskModel.LINED)

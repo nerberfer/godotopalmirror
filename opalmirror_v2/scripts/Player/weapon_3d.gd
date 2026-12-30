@@ -12,6 +12,7 @@ class_name Weapon3D
 ## blade_b, a gem_<shape>_<n> node for each gem) and a haft (origin at the head, running down). Any head fits any haft.
 ## Each has three looks by its rarity (Drayton, Dec 30 2026, "All three, by rarity"): notes/weapons.md.
 
+const PartModel := preload("res://scripts/Visual/part_model.gd")
 const DIR := "res://assets/models/weapons/"
 const HEADS := ["hatchet", "pick", "maul", "spear", "sickle"]
 ## Which shafts a head sits on (hafts_<pool>.glb), and how far down each the hand is.
@@ -95,10 +96,10 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_model = Node3D.new()
 	pivot.add_child(_model)
 	var pool: String = POOL.get(head.type, "short")
-	var haft_node := haft_model(pool, haft.type, ItemDB.look_of(haft))
+	var haft_node := haft_model(pool, haft.type, ItemDB.look_of(haft), haft.get("part", ""))
 	_model.add_child(haft_node)
 	_prep(haft_node, haft)
-	var head_node := head_model(head.type, ItemDB.look_of(head))
+	var head_node := head_model(head.type, ItemDB.look_of(head), head.get("part", ""))
 	_model.add_child(head_node)       # head origin = the haft's top = model origin
 	_head = head_node
 	_head_type = head.type
@@ -113,11 +114,15 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	looks.dress(head_node, head.type, haft_node, _blade_a, _blade_b, Looks.wanted())
 
 
-static func head_model(type: String, look: String) -> Node3D:
+static func head_model(type: String, look: String, part := "") -> Node3D:
+	if PartModel.has(part):
+		return PartModel.make(part)
 	return _scene("head_%s_%s" % [type, look]).instantiate() as Node3D
 
 
-static func haft_model(pool: String, type: String, look: String) -> Node3D:
+static func haft_model(pool: String, type: String, look: String, part := "") -> Node3D:
+	if PartModel.has(part):
+		return PartModel.make(part, pool)
 	return piece("hafts_" + pool, "%s_%s" % [type, look])
 
 
@@ -239,6 +244,8 @@ static func _prep(n: Node, item: Dictionary) -> void:
 ## Finely painted (_soften): filtered, unlike the game's pixel art.
 static func _filter(mi: MeshInstance3D, tint := Color.WHITE) -> void:
 	for i in mi.mesh.get_surface_count():
+		if mi.mesh.surface_get_material(i).resource_name.begins_with("fx_"):      # (its own shader: PartModel)
+			continue
 		var mat := (mi.mesh.surface_get_material(i) as StandardMaterial3D).duplicate() as StandardMaterial3D
 		mat.albedo_color *= tint
 		mi.set_surface_override_material(i, mat)

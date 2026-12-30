@@ -22,6 +22,7 @@ func _process(_dt: float) -> bool:
 	_f += 1
 	if _f == 3:
 		_g = root.get_node("Game")
+		_g.tree_rules = true
 		_run()
 	return false
 

@@ -77,6 +77,7 @@ func open(c: Area3D) -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	gear.text = "Inventory  (%s)" % Game.key_name("inventory")
 	# (in a menu the D-pad selects, so on a controller the tree has only its button)
+	tree.visible = Game.tree_rules
 	tree.text = "Skill tree" if Game.pad.active else "Skill tree  (%s)" % Game.key_name("skills")
 	_fill()
 	_root.visible = false
@@ -271,6 +272,12 @@ func _item_card(b: Button, item: Dictionary) -> void:
 	var head := _fit_headline(_headline(item, after), wide - 6.0) if wide >= NARROW else ""
 	var sum := _line(b, _summary(item, into), 8, C_DIM, Vector2(3, 68), wide - 6.0)
 	sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if item.has("part") and not two:                     # (what it does, whole: two lines)
+		sum.position.y = 60
+		sum.size.y = 21
+		sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sum.max_lines_visible = 2
+		sum.add_theme_constant_override("line_spacing", -2)
 	var change := _rich(8)
 	change.autowrap_mode = TextServer.AUTOWRAP_OFF
 	change.scroll_active = false
@@ -299,6 +306,8 @@ func _extra_row(b: Button, icon: Texture2D, title: String, sub: String, col: Col
 
 ## What stands out about an item, in a few words: its legendary property, else the first thing it does.
 func _summary(item: Dictionary, slot: String) -> String:
+	if item.has("part"):
+		return ItemDB.PartFX.row(item.part)[1]
 	var fx := ItemDB.item_status_lines(item, slot)
 	for l in fx:
 		if l[1] == "legend":
@@ -319,6 +328,11 @@ func _summary(item: Dictionary, slot: String) -> String:
 
 ## The first change equipping it makes: both statuses of one of this run's Fusions, else a number.
 func _headline(item: Dictionary, after: Dictionary) -> String:
+	if not Game.tree_rules:
+		var had := ItemDB.PartFX.fusions(Game.equipped).map(func(f): return f[0])
+		for f: Array in ItemDB.PartFX.fusions(after):
+			if not f[0] in had:
+				return "[color=#7ee08a]Fusion: %s[/color]" % f[0]
 	var before := ItemDB.kit_fusions(ItemDB.kit_roles(Game.equipped))
 	for r in ItemDB.kit_fusions(ItemDB.kit_roles(after)):
 		if not r in before:

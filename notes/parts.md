@@ -1,0 +1,28 @@
+# Parts: what you find is what changes your run
+
+Built Dec 30 2026. Drayton: "we are honestly starting to get some bloat ... the original idea of the game is that we would have modular weapons and gear that would allow players to build into the isaac-like synergies ... rather than reflections and status nodes on a skill tree we just incorporate all of them into various differing handles, heads, gems, and any other additional modular options." Proposal: Claude Doc "Opal Mirror: everything is a part", https://claude.ai/artifact/RBr8Jp3i4pxKhh1QzEMfUW.
+
+## Rules
+- A part is fixed (Drayton, same day: "parts to be designed so that they always have the same effect in any run, that way players can get to know them"). `scripts/Items/part_fx.gd` `PARTS`: id -> kind, base type, rarity; one effect each, and the part has the effect's name. So nothing rolls, rerolls or moves an effect: no bonus lines, no reforge at the merchant, no workbench.
+- Rarity only says how strong the effect is ("we just make the stronger effect items rarer"). It multiplies nothing, and neither does the floor a part is found on. Common: plain parts, a base type's own numbers. `PLAIN` lists plain parts with a move of their own (off-hand, some boots) that are rarer than that. The ranking is Claude's first guess.
+- Every effect is written for combining ("they should all be designed though with the isaac synergy system in mind"): as a maker or a changer of cuts (`reflections.md`), or on something everyone has (kills, milestones, counters, dashes, your gems' statuses), never for one other part.
+- Each slot answers one question. Head: what does a swing do. Shaft: your rhythm and movement strikes. Pommel (new slot): kills and combos. Gem: how your status behaves. Armor: dodges, counters, close calls. Boots: moving. Off-hand: your class.
+- Named boots have their effect instead of their base type's move, so a part does one thing. (`perks: ["none"]`.)
+- Both gems work on weapon hits, and two gems of different statuses make their Fusion (`PartFX.fusions`, texts in `SkillTree.FUSIONS`); all 15 pairs have one. The off-hand gem also still does its off-hand effect.
+- A part you've had this run doesn't turn up again (`Game.had`), so drops are fewer: 4% from an enemy, 40% from an elite (`DROP`, `ELITE_DROP`; they were 12% and always).
+- Cursed parts are fixed too: each boon has one base type and one price (`CURSED`).
+- Rarity by floor: `ODDS`; a Legendary has a 1% chance on floor 1. An opal gold chest still holds a sure Legendary.
+
+## The skill tree is off, not gone
+Drayton: "we can do away with the tree for now and maybe reincorporate it later". `Game.tree_rules` (off) is the one switch: on, the tree, XP, levels, rolled bonus lines, reforge and workbench are all back. Tests of those set it. With it off:
+- What is worn fills `Game.perks` and `stats.props`, so every skill's code runs as it did when learned.
+- You grow by the same amount at each mirror (`Game.mirror_gain`: +22 max health, x1.24 damage), sized with `tools/qa/build_curve.gd` (`QA_TREE=1` gives the old way): even with the old curve to floor 5, about 30% less damage on floor 6. Change it there, not on parts.
+- XP shards placed on floors are coins, enemies drop none, and chests offer parts or a draught. A clear chest has at least 3 parts. The number on the health glass is the floor. The skills key opens the inventory.
+- The last chest's symbol, which drew your skill path, only has its start.
+- New effects made for this: Great Weight, Updraft, Crescendo, Reprisal (`NEW`).
+
+## Looks
+Drayton, same day: "i'd like the parts to have visuals that represent the effect in some way and the higher rarity ones should look cooler and cooler." A part's own model is `assets/models/parts/<id>.glb`, its picture `assets/ui/items/part_<id>.png`; without one it wears its base type's. `scripts/Visual/part_model.gd` says how a file is laid out (an `idle` animation loops, `fx_<name>` materials get `shaders/parts/<name>.gdshader`). The ladder (Claude's): Uncommon a changed shape; Rare a new material or colour; Epic a new silhouette that glows or moves slowly; Legendary unmistakable, light and motion together. Held parts stay about the plain one's size, with no bright red glow (that is the kill glow's).
+
+## Tests
+`tools/qa/parts_test.gd` (every part builds and is on when worn, odds, Fusions, chests, the new effects); `parts_shot.gd` takes pictures of the inventory and a chest. F1 > Items lists every named and cursed part of a slot.

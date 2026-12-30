@@ -1,5 +1,7 @@
 # Reflections: drops that change how you play
 
+Since later that day these are parts in normal runs (`parts.md`); the pedestals are gone. How they work is below.
+
 A test (built Dec 30 2026), only in developer runs and the sandbox. Design, the full list of 17 and the research: Claude Doc "Opal Mirror: drops that change how you play", https://claude.ai/artifact/4NGWdAK9e3X8eYDrh1hyPX.
 
 - Why (Drayton, Dec 30 2026): "we originally implemented the status system to provide variation and synergy in runs, but the actual gameplay feels so similar", and wants "the direction of the binding of isaac where gameplay actually changes run to run based on what drops". Drayton agreed ("sounds good") that a single drop may define a run, for Reflections. This goes past the Dec 14 rule that one legendary must not; that rule still holds for legendaries.

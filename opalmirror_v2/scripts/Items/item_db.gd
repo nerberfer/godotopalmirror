@@ -7,6 +7,8 @@ class_name ItemDB
 ## A weapon = one head + one haft + (optional) gem. The head decides the swing style.
 ## Armor reduces damage; boots carry the movement abilities (dash, wall jump...).
 
+const PartFX := preload("res://scripts/Items/part_fx.gd")
+
 const RARITIES := [
 	{"name": "Common", "color": Color(0.78, 0.78, 0.76), "mult": 1.0, "affixes": 0, "weight": 60.0, "value": 3},
 	{"name": "Uncommon", "color": Color(0.45, 0.9, 0.45), "mult": 1.1, "affixes": 1, "weight": 26.0, "value": 6},
@@ -39,6 +41,13 @@ const HAFTS := {
 	"iron": {"name": "Iron Shaft", "damage_pct": 0.18, "speed_pct": -0.08, "reach": 0.0, "crit": 0.0, "desc": "Heavy hitting."},
 	"crystal": {"name": "Crystal Shaft", "damage_pct": 0.0, "speed_pct": 0.0, "reach": 0.0, "crit": 0.08, "desc": "Keen-edged: more crits."},
 	"long": {"name": "Long Shaft", "damage_pct": 0.0, "speed_pct": -0.05, "reach": 0.6, "crit": 0.0, "desc": "Extra reach."},
+}
+
+## The end of the shaft: a few plain numbers beside its effect (PartFX: what kills and combos do).
+const POMMELS := {
+	"iron": {"name": "Iron Pommel", "damage_pct": 0.08, "speed_pct": 0.0, "crit": 0.0, "desc": "A heavy counterweight."},
+	"horn": {"name": "Horn Pommel", "damage_pct": 0.0, "speed_pct": 0.06, "crit": 0.0, "desc": "Light in the hand."},
+	"glass": {"name": "Glass Pommel", "damage_pct": 0.0, "speed_pct": 0.0, "crit": 0.04, "desc": "Keeps your aim true."},
 }
 
 ## Gem on-hit effects (magnitude scaled by rarity).
@@ -294,6 +303,7 @@ const CLASS_BOONS := {
 const SLOT_DEFS := {
 	"head": {"kind": "head", "label": "head", "required": true},
 	"haft": {"kind": "haft", "label": "shaft", "required": true},
+	"pommel": {"kind": "pommel", "label": "pommel", "required": false},
 	"gem": {"kind": "gem", "label": "gem", "required": false},
 	"armor": {"kind": "armor", "label": "armor", "required": false},
 	"boots": {"kind": "boots", "label": "boots", "required": false},
@@ -639,7 +649,7 @@ static func role_text(r: Dictionary) -> String:
 
 ## This run's Fusions (skill tree) whose two statuses a kit applies on its own: their node ids.
 static func kit_fusions(roles: Dictionary) -> Array:
-	if Game.tree == null:
+	if Game.tree == null or not Game.tree_rules:
 		return []
 	return Game.tree.fusions.filter(func(id): return Game.tree.nodes[id].pair.all(func(th): return roles.get(th, {}).has("source")))
 
@@ -771,7 +781,7 @@ static func theme_compare_lines(before: Dictionary, after: Dictionary) -> Array[
 			out.append("%s%s[color=%s]%s[/color]" % [sign_bb(false), role_bb(lb[k][0], lb[k][1]), bad, lb[k][2]])
 	var xb := kit_fusions(tb)
 	var xa := kit_fusions(ta)
-	for id: String in Game.tree.fusions if Game.tree else []:
+	for id: String in Game.tree.fusions if Game.tree and Game.tree_rules else []:
 		var nm: String = Game.tree.nodes[id].name
 		if id in xa and not id in xb:
 			out.append("%s[color=%s]Both %s Fusion statuses[/color]" % [sign_bb(true), good, nm])
@@ -886,6 +896,9 @@ static func item_status_lines(item: Dictionary, slot: String = "gem") -> Array:
 	if item.get("kind", "") == "gem" and GEM_THEMES.has(item.type):
 		var txt := offhand_gem_text(item) if slot == "sgem" else gem_hit_text(item)
 		out.append([GEM_THEMES[item.type][0], "causes", txt, "", gem_hand])
+		if slot == "sgem" and not Game.tree_rules:             # (the second gem is on your weapon's hits too)
+			for t: String in gem_types(item):
+				out.append([GEM_THEMES[t][0], "causes", gem_hit_text(gem_as(item, t)), "", "weapon"])
 		if Curses.of(item).has("second"):
 			var two := gem_as(item, item.curse.second)
 			out.append([GEM_THEMES[two.type][0], "causes", offhand_gem_text(two) if slot == "sgem" else gem_hit_text(two), "", gem_hand])
@@ -1004,6 +1017,8 @@ static func combo_pool(item: Dictionary) -> Array:
 	return out
 
 static func affix_scale(ilvl: int) -> float:
+	if not Game.tree_rules:                              # (a part is as good on any floor: you grow at the mirror)
+		return 1.0
 	return 1.0 + 0.08 * (ilvl - 1)
 
 
@@ -1031,7 +1046,7 @@ const RARITY_BY_FLOOR := [      # common, uncommon, rare, epic, legendary
 ## luck nudges odds toward the better tiers the floor allows (it can't unlock new ones).
 ## Typical luck: normal enemy 0, breakable 0.3, chest/elite/merchant 0.6.
 static func roll_rarity(floor_num: int, luck: float = 0.0) -> int:
-	var base: Array = RARITY_BY_FLOOR[clampi(floor_num, 1, RARITY_BY_FLOOR.size()) - 1]
+	var base: Array = RARITY_BY_FLOOR[clampi(floor_num, 1, RARITY_BY_FLOOR.size()) - 1] if Game.tree_rules else PartFX.odds(floor_num)
 	var total := 0.0
 	var weights: Array[float] = []
 	for i in RARITIES.size():
@@ -1047,7 +1062,7 @@ static func roll_rarity(floor_num: int, luck: float = 0.0) -> int:
 
 ## What drops: weapon parts most often, then armour and boots.
 ## Drop weights. Off-hand kinds only drop for the class that uses them (see drop_kinds()).
-const DROP_KINDS := {"head": 0.2, "haft": 0.16, "gem": 0.14, "armor": 0.15, "boots": 0.15,
+const DROP_KINDS := {"head": 0.2, "haft": 0.16, "pommel": 0.14, "gem": 0.14, "armor": 0.15, "boots": 0.15,
 	"face": 0.07, "rim": 0.07, "emblem": 0.06, "hook": 0.07, "chain": 0.07, "glove": 0.06,
 	"staff": 0.08, "scroll": 0.12, "flask": 0.06}
 
@@ -1066,7 +1081,7 @@ static func drop_kinds() -> Dictionary:
 		for c in CLASSES:
 			if CLASSES[c].kinds.has(k):
 				offhand = true
-		if offhand and not mine.has(k) or k == "gem" and Game.open_statuses().is_empty():      # (every gem is a status)
+		if k == "pommel" and Game.tree_rules or offhand and not mine.has(k) or k == "gem" and Game.open_statuses().is_empty():      # (every gem is a status)
 			continue
 		out[k] = DROP_KINDS[k]
 		total += DROP_KINDS[k]
@@ -1078,6 +1093,7 @@ static func table_for(kind: String) -> Dictionary:
 	match kind:
 		"head": return HEADS
 		"haft": return HAFTS
+		"pommel": return POMMELS
 		"gem": return GEMS
 		"armor": return ARMORS
 		"boots": return BOOTS
@@ -1103,6 +1119,12 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 				break
 		if kind == "":
 			kind = "head"
+	if not Game.tree_rules:
+		if Curses.can_roll(kind, floor_num) and randf() < Curses.CHANCE:
+			var c := PartFX.pick_cursed(kind, floor_num)
+			if not c.is_empty():
+				return c
+		return PartFX.pick([kind], roll_rarity(floor_num, luck), floor_num)
 	# types roll evenly unless they carry a "weight" (default 1; extra-stamina-bar gear is rarer)
 	var table: Dictionary = table_for(kind)
 	var types: Array = table.keys().filter(func(t): return type_open(kind, t))
@@ -1124,6 +1146,8 @@ static func roll_part(floor_num: int, luck: float = 0.0, kind: String = "") -> D
 ## A sure legendary: any part that has a legendary property, by the usual drop weights. (They all belong to a status: Epic on a
 ## save without any.)
 static func roll_legendary(floor_num: int) -> Dictionary:
+	if not Game.tree_rules:
+		return PartFX.pick(drop_kinds().keys(), 4, floor_num, 4)
 	var it := roll_part(floor_num)
 	if Game.open_statuses().is_empty():
 		return make_item(it.kind, it.type, 3, floor_num)
@@ -1134,6 +1158,8 @@ static func roll_legendary(floor_num: int) -> Dictionary:
 
 ## A fresh item with its random bonuses (and boot perks) rolled.
 static func make_item(kind: String, type: String, rarity: int, ilvl: int) -> Dictionary:
+	if not Game.tree_rules:
+		return PartFX.plain(kind, type, ilvl)
 	var item := {"kind": kind, "type": type, "rarity": rarity, "affixes": [], "ilvl": ilvl}
 	# only parts with a legendary property can be legendary; the rest top out at epic (Drayton)
 	if rarity >= 4 and props_for(item).is_empty():
@@ -1334,7 +1360,7 @@ const RUST_TINT := Color(0.7, 0.62, 0.58)    # sprites and icons of Rusted parts
 static func rmult(item: Dictionary) -> float:
 	if item.get("rusted", false):
 		return RUSTED.mult
-	return RARITIES[item.rarity].mult * (2.0 if item.kind == "gem" and Curses.has(item, "overflowing") else 1.0)
+	return (RARITIES[item.rarity].mult if Game.tree_rules else 1.0) * (2.0 if item.kind == "gem" and Curses.has(item, "overflowing") else 1.0)
 
 
 static func rarity_color(item: Dictionary) -> Color:
@@ -1348,9 +1374,13 @@ static func base_name(item: Dictionary) -> String:
 	return table_for(item.kind)[item.type].name
 
 static func item_name(item: Dictionary) -> String:
+	if not Game.tree_rules and not item.get("rusted", false):
+		return PartFX.row(item.part)[0] if item.has("part") else Curses.BOONS[item.curse.boon].name if item.has("curse") else base_name(item)
 	return "%s %s" % [RUSTED.name if item.get("rusted", false) else Curses.NAME if item.has("curse") else RARITIES[item.rarity].name, base_name(item)]
 
 static func icon_path(item: Dictionary) -> String:
+	if item.has("part") and ResourceLoader.exists(PICTURE % ("part_" + item.part)):
+		return PICTURE % ("part_" + item.part)
 	return PICTURE % ("%s_%s%s" % [item.kind, item.type, "_" + look_of(item) if item.kind in LOOKED else ""])
 
 ## How a weapon or off-hand part is made, by its rarity (Drayton, Dec 29 2026, "all three, by rarity"): rough iron and wood,
@@ -1406,12 +1436,12 @@ static func affix_text(a: Dictionary) -> String:
 	return spec[0] % a.v
 
 const STYLE_NAMES := {"chop": "diagonal chop", "slam": "overhead slam", "sweep": "wide sweep", "thrust": "forward thrust"}
-const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "gem": "Gem", "armor": "Body Armor", "boots": "Boots",
+const KIND_NAMES := {"head": "Weapon Head", "haft": "Shaft", "pommel": "Pommel", "gem": "Gem", "armor": "Body Armor", "boots": "Boots",
 	"face": "Shield Face", "rim": "Shield Rim", "emblem": "Shield Emblem",
 	"hook": "Grapple Hook", "chain": "Grapple Chain", "glove": "Grapple Glove",
 	"staff": "Staff", "scroll": "Spell Scroll", "flask": "Flask"}
 ## Player-facing slot names (internally the shaft is still called "haft").
-const SLOT_LABELS := {"head": "head", "haft": "shaft", "gem": "gem", "armor": "armor", "boots": "boots",
+const SLOT_LABELS := {"head": "head", "haft": "shaft", "pommel": "pommel", "gem": "gem", "armor": "armor", "boots": "boots",
 	"face": "shield face", "rim": "shield rim", "emblem": "shield emblem", "sgem": "off-hand gem",
 	"hook": "hook", "chain": "chain", "glove": "glove",
 	"staff": "staff", "scroll1": "Dash", "scroll2": "Jump", "scroll3": "Slide", "flask": "flask"}
@@ -1445,7 +1475,11 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 	var fx: Array[String] = []        # what changes how you play
 	var st: Array[String] = []        # numbers
 	var flav: Array[String] = []      # descriptions (full only)
-	out.append("[color=%s][b]%s[/b][/color]  [color=%s]%s[/color]" % [_hex(rarity_color(item)), item_name(item), dim, KIND_NAMES[item.kind]])
+	var is_what: String = KIND_NAMES[item.kind]
+	if not Game.tree_rules and not item.get("rusted", false):
+		is_what = "%s %s" % [Curses.NAME if item.has("curse") else RARITIES[item.rarity].name,
+				base_name(item) + (" Head" if item.kind == "head" else "") if item.has("part") or item.has("curse") else is_what]
+	out.append("[color=%s][b]%s[/b][/color]  [color=%s]%s[/color]" % [_hex(rarity_color(item)), item_name(item), dim, is_what])
 	var mv: Array[String] = []        # movement upgrades
 	var sx: Array[String] = []        # status effects (causes / boosts)
 	var cb: Array[String] = []        # combo bonuses
@@ -1465,6 +1499,12 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 			if f.speed_pct != 0.0: st.append("Swing speed [b]%+d%%[/b]" % (f.speed_pct * (m if f.speed_pct > 0 else 1.0) * 100.0))
 			if f.reach != 0.0: st.append("Reach [b]+%.1fm[/b]" % (f.reach * m))
 			if f.crit != 0.0: st.append("Crit chance [b]+%d%%[/b]" % (f.crit * m * 100.0))
+		"pommel":
+			var pm: Dictionary = POMMELS[item.type]
+			flav.append("[color=%s]%s[/color]" % [dim, pm.desc])
+			if pm.damage_pct != 0.0: st.append("Damage [b]%+d%%[/b]" % (pm.damage_pct * m * 100.0))
+			if pm.speed_pct != 0.0: st.append("Swing speed [b]%+d%%[/b]" % (pm.speed_pct * m * 100.0))
+			if pm.crit != 0.0: st.append("Crit chance [b]+%d%%[/b]" % (pm.crit * m * 100.0))
 		"gem":
 			pass                             # its on-hit and off-hand effects are status lines (below)
 		"face":
@@ -1566,7 +1606,7 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 	if item.kind == "gem" and gslot == "gem" and GEM_THEMES.has(item.type):
 		# grey: it only counts in the off-hand's gem socket (Drayton: say so, for the class being played)
 		for t: String in gem_types(item):
-			sx.append("%s[color=%s]%s[/color]  [color=#6f6a7a]in %s[/color]" % [role_bb(GEM_THEMES[t][0], "causes", true), dim, offhand_gem_text(gem_as(item, t)), offhand_word()])
+			sx.append("%s[color=%s]%s[/color]  [color=#6f6a7a]%s %s[/color]" % [role_bb(GEM_THEMES[t][0], "causes", true), dim, offhand_gem_text(gem_as(item, t)), "in" if Game.tree_rules else "also in", offhand_word()])
 	if not plain.is_empty():
 		st.append("[color=%s]%s[/color]" % [good, ", ".join(plain)])
 	var secs := [["stats", st], ["move", mv], ["combo", cb], ["status", sx], ["ability", fx]]
@@ -1575,10 +1615,12 @@ static func tooltip_bb(item: Dictionary, equipped: Dictionary, boons: Dictionary
 		secs.append(["legend", ["[color=#ffb347]%s[/color] [color=%s]%s[/color]" % [pr.name, dim, pr.text]]])
 	if item.has("curse"):
 		secs.push_front(["curse", curse_lines(item)])
+	if item.has("part"):                                # what it does, first
+		secs.push_front(["skill", ["[color=%s]%s[/color]" % [_hex(PartFX.color(item.part)), PartFX.row(item.part)[1]]]])
 	for sec in secs:
 		if sec[1].is_empty():
 			continue
-		out.append(cat_head_bb(sec[0], "Combo bonus" if sec[0] == "combo" and sec[1].size() == 1 else ""))
+		out.append(cat_head_bb(sec[0], "Combo bonus" if sec[0] == "combo" and sec[1].size() == 1 else "Effect" if sec[0] == "skill" else ""))
 		out.append_array(sec[1])
 	if full and not (flav.is_empty() and how.is_empty()):
 		out.append("")
@@ -1616,6 +1658,8 @@ static func compare_bb_lines(item: Dictionary, equipped: Dictionary, boons: Dict
 	var after := equipped.duplicate()
 	after[into] = item
 	var lines := theme_compare_lines(equipped, after)
+	if not Game.tree_rules:
+		lines = PartFX.compare(equipped, after) + lines
 	lines.append_array(_feature_compare_lines(cur, item, equipped, after))
 	var said := {}                   # (a legendary or an infusion is in both lists: say it once)
 	for l in lines:
@@ -1879,15 +1923,24 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 	var combo_cap := {}
 	s.reach += f.reach * fm
 	s.crit += f.crit * fm
+	var pom = equipped.get("pommel")
+	if pom != null:
+		var pm: Dictionary = POMMELS[pom.type]
+		dmg_pct += pm.damage_pct * rmult(pom)
+		spd_pct += pm.speed_pct * rmult(pom)
+		s.crit += pm.crit * rmult(pom)
 	var gem = equipped.get("gem")
 	if gem != null:
 		s.gem = gem.type
 		s.gem_color = GEMS[gem.type].color
-		for t: String in gem_types(gem):
+	for each in [gem] if Game.tree_rules else [gem, equipped.get("sgem")]:      # (with part effects both gems are on your hits)
+		if each == null:
+			continue
+		for t: String in gem_types(each):
 			var g: Dictionary = GEMS[t]
 			match g.effect:
-				"poison", "siphon": s[g.effect] += STATUS_BASE[g.effect] * item_power(gem)
-				_: s[g.effect] += g.amount * rmult(gem)
+				"poison", "siphon": s[g.effect] += STATUS_BASE[g.effect] * item_power(each)
+				_: s[g.effect] += g.amount * rmult(each)
 	var body = equipped.get("armor")
 	if body != null:
 		var a: Dictionary = ARMORS[body.type]
@@ -2011,6 +2064,10 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 			s.mgem = sgem.type
 			s.mgems = gem_types(sgem)
 			s.mgem_amt = staff_gem_amount(sgem)
+	var fx := {} if Game.tree_rules else PartFX.worn(equipped)
+	for id: String in fx:
+		if LEGENDARY_PROPS.has(id):
+			s.props[id] = 1.0
 	var pois_pow := 0.0
 	var sip_pow := 0.0              # the same for siphon: the strongest siphon infusion or Blood legendary
 	for part in [head, haft, gem, body, boots, face, rim, emblem, sgem, hook, chain, glove, staff] + scrolls:
@@ -2053,7 +2110,7 @@ static func compute_stats(equipped: Dictionary, boons: Dictionary) -> Dictionary
 						combo_cap[a.id] = maxf(float(combo_cap.get(a.id, 0.0)), 2.0 * top)
 						s.combo[a.id] = float(s.combo.get(a.id, 0.0)) + affix_value(a)
 	# run boons (class passive, levels) and the skill tree's stats, which add up among themselves (SkillTree.STATS)
-	var tree: Dictionary = boons.get("tree", {})
+	var tree: Dictionary = boons.get("tree", {}) if Game.tree_rules else PartFX.stats(fx)
 	var dmg_scale: float = (1.0 + dmg_pct) * boons.get("damage", 1.0) * (1.0 + float(tree.get("damage", 0.0)))
 	s.damage *= dmg_scale
 	# statuses and spells: their source item's power, then damage % and boons (STATUS_BASE)

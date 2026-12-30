@@ -40,6 +40,7 @@ func _chest(kind: String):
 func _physics_process(_d: float) -> bool:
 	_f += 1
 	_g = root.get_node_or_null("Game")
+	if _g: _g.tree_rules = true
 	if _g == null:
 		return false
 	if _f == 3:

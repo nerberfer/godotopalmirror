@@ -133,7 +133,7 @@ func refresh() -> void:
 ## Drayton, Dec 17 2026 (from the inventory categories mockups): the character sheet is split into
 ## tabs by category, the same categories item tooltips use, and it stays on your own build while
 ## you hover items (the hover popup has the item, the compare shows under the bag).
-const TABS := [["stats", "Stats"], ["skill", "Skills"], ["status", "Effects"], ["move", "Moves"], ["combo", "Combo"]]
+const TABS := [["stats", "Stats"], ["skill", "Parts"], ["status", "Effects"], ["move", "Moves"], ["combo", "Combo"]]
 const C_SRC := "#6f6a7a"          # the source item, right-aligned on a line
 var _tab := "stats"
 var _tab_btns := {}               # tab id -> [panel, icon, label]
@@ -305,6 +305,8 @@ func _stats_bb() -> String:
 ## Learned skills that do something of their own (Drayton, Dec 23 2026: "only the major effects"), Fusions first, then
 ## keystones and Wildcards, then notables. Nodes that only add to a number are on the Stats tab.
 func _skills_bb() -> String:
+	if not Game.tree_rules:
+		return _parts_bb()
 	var t := Game.tree
 	var rows := _skill_rows()
 	var out: Array[String] = [ItemDB.cat_head_bb("skill", "", str(rows.size()) if not rows.is_empty() else "")]
@@ -314,6 +316,18 @@ func _skills_bb() -> String:
 		var note: String = t.REGION_NAMES[r[3]] + (" · " + r[4] if r[4] != "" else "")
 		out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(t.COLORS[r[3]]), r[1]], note))
 		out.append("[color=#a8a2b4]%s[/color]" % r[2])
+	return "\n".join(out)
+
+
+## What your parts do, Fusions first (PartFX).
+func _parts_bb() -> String:
+	var rows: Array = ItemDB.PartFX.rows(Game.equipped)
+	var out: Array[String] = [ItemDB.cat_head_bb("skill", "Parts", str(rows.size()) if not rows.is_empty() else "")]
+	if rows.is_empty():
+		out.append("[color=#a8a2b4]None yet. Parts from Uncommon up each do something of their own, and gems of 2 statuses make a Fusion.[/color]")
+	for r: Array in rows:
+		out.append(_row("[color=%s]%s[/color]" % [ItemDB._hex(r[2]), r[0]], r[3]))
+		out.append("[color=#a8a2b4]%s[/color]" % r[1])
 	return "\n".join(out)
 
 
@@ -608,7 +622,7 @@ func _build_kit(parent: Control) -> void:
 	parent.add_child(_kit_box)
 	_kit_th = _flow()
 	_kit_box.add_child(_kit_th)
-	_rx_label = _label("Fusions this run", Game.FONT_SMALL, C_DIM)
+	_rx_label = _label("Fusions this run" if Game.tree_rules else "What your parts do", Game.FONT_SMALL, C_DIM)
 	_kit_box.add_child(_rx_label)
 	_kit_rx = _flow()
 	_kit_box.add_child(_kit_rx)
@@ -658,6 +672,10 @@ func _show_build() -> void:
 		_kit_th.add_child(none)
 	for c in _kit_rx.get_children():
 		c.queue_free()
+	for r: Array in ItemDB.PartFX.rows(Game.equipped) if not Game.tree_rules else []:
+		var part := _chip(r[0], r[2])
+		part.mouse_entered.connect(func(): _popup.show_for(part, "[b]%s[/b]  [color=#a8a2b4]%s[/color]\n%s" % [r[0], r[3], r[1]], r[2]))
+		_kit_rx.add_child(part)
 	# this run's Fusions (skill tree): bright once learned, and whether your gear applies both statuses
 	var fed := ItemDB.kit_fusions(ItemDB.kit_roles(kit))
 	for id: String in Game.tree.fusions if Game.tree and Game.tree_open() else []:
@@ -834,9 +852,9 @@ func _build() -> void:
 	_heading("Weapon", "", Vector2(LEFT, 6), LEFT_W)
 	_weapon = _view(Vector2(LEFT, 23), Vector2(LEFT_W, 42))
 	var x := LEFT + 6.0
-	for slot in ["head", "haft", "gem"]:
+	for slot in ["head", "haft", "gem"] if Game.tree_rules else ["head", "haft", "pommel", "gem"]:
 		_gear_slot(slot, Vector2(x, 67))
-		x += 48.0
+		x += 48.0 if Game.tree_rules else 37.0
 	# (the off-hand's parts depend on the class)
 	var off: Array = {"guardian": ["Shield", ["face", "rim", "emblem", "sgem"]], "grappler": ["Grapple", ["hook", "chain", "glove", "sgem"]],
 		# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem

@@ -41,6 +41,7 @@ func _hold(show: Dictionary) -> int:
 func _process(_d: float) -> bool:
 	_f += 1
 	game = root.get_node_or_null("Game")
+	if game: game.tree_rules = true
 	if _f == 3:
 		game.player_class = "grappler"
 		game.start_sandbox()

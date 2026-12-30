@@ -84,7 +84,7 @@ func open() -> void:
 	FX.debris(get_parent(), global_position + Vector3.UP * 0.35, Color("6a4a86"), 12, 2.2)
 	FX.burst(get_parent(), global_position + Vector3.UP * 0.4, col, 18, 3.0)
 	_light.light_color = col
-	var shown := WareModel.loose(item.kind, item.type, int(item.get("rarity", 0)))      # it rises out of the wrapping, then it is with you
+	var shown := WareModel.loose(item.kind, item.type, int(item.get("rarity", 0)), 0.3, item.get("part", ""))      # it rises out of the wrapping, then it is with you
 	shown.position.y = 0.3
 	add_child(shown)
 	if Game.add_to_bag(item):

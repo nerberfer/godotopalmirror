@@ -17,6 +17,7 @@ func _check(name: String, ok: bool, info: String = "") -> void:
 
 func _process(_d: float) -> bool:
 	_g = root.get_node_or_null("Game")
+	if _g: _g.tree_rules = true
 	if _g != null and not _started:
 		_started = true
 		_run()

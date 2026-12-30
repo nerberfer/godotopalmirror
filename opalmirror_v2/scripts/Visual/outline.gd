@@ -27,6 +27,8 @@ static func apply(root: Node, add: Array = [], near := 0.0) -> void:
 		var mi := c as MeshInstance3D
 		if mi.mesh == null or mi.name == NODE_NAME or mi.has_node(NODE_NAME):
 			continue
+		if mi.mesh.get_surface_count() > 0 and mi.mesh.surface_get_material(0) != null and mi.mesh.surface_get_material(0).resource_name.begins_with("fx_"):
+			continue                                         # (a part's glow: PartModel)
 		var col := Color.BLACK
 		var baked := false
 		for s in mi.mesh.get_surface_count():

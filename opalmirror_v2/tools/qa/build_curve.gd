@@ -31,7 +31,12 @@ func _env(key: String, or_else: String) -> String:
 	return OS.get_environment(key) if OS.has_environment(key) else or_else
 
 
+func FX_ROWS() -> Array:
+	return DB.PartFX.rows(game.equipped).map(func(r): return r[0])
+
+
 func _run() -> void:
+	game.tree_rules = OS.has_environment("QA_TREE")     # QA_TREE=1: as it was with the skill tree, levels and rolled lines
 	DB = load("res://scripts/Items/item_db.gd")
 	RB = load("res://scripts/Important/run_build.gd")
 	var cls := _env("QA_CLASS", "guardian")
@@ -90,7 +95,11 @@ func _build(fl: int, strong: bool) -> String:
 	var t = game.tree
 	var want: Array = []
 	var fusion := ""
-	if strong:
+	if strong and not game.tree_rules:
+		want = ["burn", "poison", "chill", "charge", "crit", "blood"]
+		want.shuffle()
+		want = want.slice(0, 2)
+	elif strong:
 		fusion = t.fusions[randi() % 3]
 		want = t.nodes[fusion].pair
 	else:
@@ -98,6 +107,10 @@ func _build(fl: int, strong: bool) -> String:
 	RB.loot(fl - 1, want)
 	game.floor_num = fl
 	RB.level_to(fl - 1)
+	if not game.tree_rules:
+		game.floor_num = 1
+		game.recalc()
+		return ", ".join(FX_ROWS())
 	var plan: Array = [[t.wilds[game.player_class]]]
 	var cls: Array = t.clusters[game.player_class]
 	var moves: Array = t.MOVES.keys().map(func(k): return t.clusters[k])

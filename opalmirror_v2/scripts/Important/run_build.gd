@@ -50,7 +50,7 @@ static func loot(last: int, want = null) -> void:
 static func drops(f: int, want = null) -> void:
 	for i in mini(3 + f * 2, 22):
 		var elite: bool = randf() < Game.elite_chance()
-		if elite or randf() < 0.12:
+		if elite and (Game.tree_rules or randf() < ItemDB.PartFX.ELITE_DROP) or randf() < (0.12 if Game.tree_rules else ItemDB.PartFX.DROP):
 			take([ItemDB.roll_part(f, 0.6 if elite else 0.0)], want)
 	take([ItemDB.roll_part(f, 0.6), ItemDB.roll_part(f, 0.6)], want)
 
@@ -80,6 +80,7 @@ static func take(items: Array, want = null) -> void:
 			best_by = by
 			best = it
 	if not best.is_empty():
+		Game.note_part(best)
 		Game.equipped[Game.slot_for(best)] = best
 		Game.recalc()
 
@@ -90,7 +91,7 @@ static func score(kit: Dictionary, want: Array) -> float:
 	var s: float = float(st.damage) * float(st.attack_speed) * (1.0 + float(st.crit) * (float(st.crit_mult) - 1.0)) + float(st.max_health) * 0.1 + float(st.armor) * 0.3
 	for slot in kit:
 		if kit[slot] != null:
-			s += float(kit[slot].rarity) * 1.5
+			s += float(kit[slot].rarity) * (1.5 if Game.tree_rules else 6.0)
 	for th in want:
 		var fed := false
 		for slot in kit:
@@ -146,6 +147,10 @@ static func favourite_moves() -> Array:
 
 ## The levels of this many cleared floors.
 static func level_to(floors: int) -> void:
+	if not Game.tree_rules:
+		for i in floors:
+			Game.mirror_gain()
+		return
 	Game.skill_points = 0
 	for i in roundi(floors * LEVELS_A_FLOOR):
 		Game.xp = Game.xp_need()
@@ -210,4 +215,4 @@ static func learn(ids: Array, whole: bool = false) -> void:
 ## The build in two lines, for the screen: "Level 12, Burn and Siphon" and the weapon.
 static func text() -> String:
 	var on: Array = leaning().slice(0, LEAN).map(func(th): return ItemDB.THEMES[th].name)
-	return "Level %d%s\n%s" % [Game.level, "" if on.is_empty() else ", " + " and ".join(on), ItemDB.item_name(Game.equipped["head"])]
+	return "%s%s\n%s" % ["Level %d" % Game.level if Game.tree_rules else "Floor %d" % Game.floor_num, "" if on.is_empty() else ", " + " and ".join(on), ItemDB.item_name(Game.equipped["head"])]

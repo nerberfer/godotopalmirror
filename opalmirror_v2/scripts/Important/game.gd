@@ -62,6 +62,10 @@ var dev_looks := {}
 var dev_off_looks := {}         # the same for the off-hand
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
+## The game as it was before parts had fixed effects (Drayton, Dec 30 2026: "we can do away with the tree for now and maybe reincorporate it
+## later"; notes/parts.md): the skill tree, XP and levels, rolled bonus lines and reforging. On, all of that is back; tests of it set it.
+var tree_rules := false
+var had := {}                    # parts picked up this run (PartFX.key -> true): they don't turn up again
 ## Reflections found this run (Reflections.LIST id -> true), and those F1 > Effects switched on.
 var reflections := {}
 var dev_reflections := {}
@@ -78,6 +82,7 @@ var at_mirror := false          # the level-up screen after the mirror is open: 
 var level_screen := false       # show the level-up screen when the next floor loads
 var mirror_from := 1            # the level before the last mirror's level-ups (for the level-up screen)
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
+const PartFX := preload("res://scripts/Items/part_fx.gd")
 var tree: SkillTree             # this run's skill tree (rolled in new_run)
 var skills: Dictionary = {}     # learned skill-tree node ids -> true
 var perks: Dictionary = {}      # what learned notables and keystones do ("kindling", "air_jump"...) -> true
@@ -418,6 +423,7 @@ func new_run() -> void:
 	opal_run = 0
 	order = {}
 	finds = []
+	had = {}
 	floor_share = 0.0
 	missions_were = {}
 	trophies = 0
@@ -484,6 +490,8 @@ func recalc(heal: float = 0.0) -> void:
 	_bind_worn()
 	var old_max: float = stats.get("max_health", 100.0)
 	var was_hollow := curse("hollow")
+	if not tree_rules:
+		perks = PartFX.worn(equipped)
 	stats = ItemDB.compute_stats(equipped, boons)
 	if sandbox or dev_run:
 		_apply_dev_effects()
@@ -591,6 +599,8 @@ var _xp_frac := 0.0     # XP gain bonuses leave fractions; they carry over
 ## XP gain (an item bonus) scales what you pick up. It banks until the mirror; `now` (and the
 ## sandbox) levels at once (dev menu buttons).
 func add_xp(n: int, now: bool = false) -> void:
+	if not tree_rules:
+		return
 	_xp_frac += n * (1.0 + float(stats.get("xp_gain", 0.0)))
 	var whole := int(_xp_frac)
 	_xp_frac -= whole
@@ -622,12 +632,12 @@ func xp_toward() -> int:
 ## Skill points can be spent on the level-up screen after the mirror (and anywhere in the sandbox
 ## and developer runs, for testing).
 func can_spend() -> bool:
-	return at_mirror or sandbox or dev_run
+	return tree_rules and (at_mirror or sandbox or dev_run)
 
 ## Points left, and something on the tree to learn with them. Every step on it costs one, so any point has a use
 ## until all that can be reached is learned.
 func can_learn() -> bool:
-	return skill_points > 0 and tree != null and tree.nodes.keys().any(func(id): return tree.open(id, skills))
+	return tree_rules and skill_points > 0 and tree != null and tree.nodes.keys().any(func(id): return tree.open(id, skills))
 
 ## The level-up screen stays up until this is false (Drayton, Dec 21 2026: "not be closeable until all points are
 ## spent"). Not where points can be spent any time (the sandbox, dev runs).
@@ -653,10 +663,27 @@ func _level_once() -> void:
 	boons.damage *= LEVEL_DAMAGE
 	recalc(LEVEL_HEALTH * 2.0)   # the heal goes in before the live player reads Game.health
 
+## Without levels you grow by the same amount at every mirror: parts are as good on floor 1 as on 6, so this is all that keeps up with
+## the enemies besides what you build (sized with tools/qa/build_curve.gd).
+const FLOOR_HEALTH := 22.0
+const FLOOR_DAMAGE := 1.24
+const FLOOR_HEAL := 30.0
+
+func mirror_gain() -> void:
+	level += 1
+	boons.max_health += FLOOR_HEALTH
+	boons.damage *= FLOOR_DAMAGE
+	recalc(FLOOR_HEAL - FLOOR_HEALTH)
+
+
 ## Stepping through the mirror: apply the banked levels. The next floor opens the level-up
 ## screen if anything was gained or points are waiting.
 func _mirror_levels() -> void:
 	mirror_from = level
+	if not tree_rules:
+		mirror_gain()
+		level_screen = not sandbox
+		return
 	while xp >= xp_need():
 		_level_once()
 	level_screen = not sandbox and (level > mirror_from or can_learn())
@@ -901,11 +928,17 @@ func bag_count() -> int:
 func add_to_bag(item: Dictionary) -> bool:
 	for i in bag.size():
 		if bag[i] == null:
+			note_part(item)
 			item.erase("bound")
 			bag[i] = item
 			inventory_changed.emit()
 			return true
 	return false
+
+func note_part(item: Dictionary) -> void:
+	if not tree_rules and not item.get("rusted", false):
+		had[PartFX.key(item)] = true
+
 
 ## First equipment slot that accepts this item's kind.
 func slot_for(item: Dictionary) -> String:
@@ -975,6 +1008,7 @@ func equip_item(item: Dictionary):
 		return null if add_to_bag(item) else item
 	Sfx.play("equip")
 	var old = _retire(equipped.get(slot))
+	note_part(item)
 	equipped[slot] = item
 	recalc()
 	inventory_changed.emit()
@@ -1089,13 +1123,15 @@ func use_potion() -> bool:
 ## Offers: {"type": "part"|"potion"|"reforge", "item": Dictionary?, "price": int, "label": String}
 func roll_shop() -> Array:
 	var offers: Array = []
-	for i in 3:
+	for i in 3 if tree_rules else 4:
 		# a floor ahead with more luck than chests, so stock is worth buying late (KAN-22)
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
 	if not last_floor() and not orders().is_empty():      # (nothing about orders until there is one to make)
 		offers.append({"type": "order", "price": order_price(), "label": "Order"})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})
+	if not tree_rules:                                    # (reforging would change what a part does)
+		return offers
 	var fee := 20 + 6 * floor_num
 	offers.append({"type": "reforge", "price": fee, "step": fee / 2, "label": "Reforge (replace one bonus)"})
 	return offers
@@ -1112,7 +1148,7 @@ func order_item(id: String, price: int) -> String:
 		return "One order at a time"
 	if not spend(price):
 		return "Not enough coins"
-	order = ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), maxi(ItemDB.roll_rarity(floor_num + 1, 1.3), 1), floor_num + 1)
+	order = PartFX.order(id, floor_num + 1) if not tree_rules else ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), maxi(ItemDB.roll_rarity(floor_num + 1, 1.3), 1), floor_num + 1)
 	Sfx.play("merchant_buy")
 	return ""
 
@@ -1263,7 +1299,7 @@ func missions_moved() -> Array:
 	var out: Array = []
 	if slot <= 0 or all_open():
 		return out
-	for g: String in Unlocks.GATES:
+	for g: String in Unlocks.gates():
 		if Unlocks.has(progress, g) or not Unlocks.shown(progress, g):
 			continue
 		var now := Unlocks.missions(progress, g)
@@ -1291,7 +1327,7 @@ func all_open() -> bool:
 
 ## The statuses that turn up, on items and in the tree.
 func open_statuses() -> Array:
-	return SkillTree.STATUS.keys() if all_open() else Unlocks.statuses(progress)
+	return SkillTree.STATUS.keys() if all_open() or not tree_rules else Unlocks.statuses(progress)
 
 
 ## What the skill tree has besides your own class's skills (SkillTree.SECTIONS).
@@ -1301,13 +1337,18 @@ func open_sections() -> Array:
 
 ## Does this part turn up? The basic one of its slot does from the start, the others once bought (Unlocks.PARTS).
 func part_open(kind: String, type: String) -> bool:
-	return all_open() or Unlocks.part_open(progress, kind, type)
+	return all_open() or not tree_rules or Unlocks.part_open(progress, kind, type)
+
+
+## Does this named part (PartFX.PARTS) turn up? Unlocks.named_open says, but for saves and runs with everything open.
+func named_open(id: String) -> bool:
+	return all_open() or Unlocks.named_open(progress, id)
 
 
 ## The skill tree is closed on a save's first run; it is the first thing the opal pool sells (Drayton, Dec 29 2026: "after the first run,
 ## you have to spend 2 opal on unlocking the skill tree before any thing else"). Until then levels only bank their points.
 func tree_open() -> bool:
-	return all_open() or Unlocks.tree_open(progress)
+	return tree_rules and (all_open() or Unlocks.tree_open(progress))
 
 
 ## What opened since you were last told: classes, and "tree". Told once.
@@ -1315,7 +1356,7 @@ func take_news() -> Array:
 	if slot <= 0 or sandbox or dev_run or not practice.is_empty():
 		return []
 	var out: Array = progress.get("classes_new", []) if hub else []       # (a class is no use before the hub)
-	if progress.has("tree_new"):
+	if progress.has("tree_new") and tree_rules:
 		out = out + ["tree"]
 	if not out.is_empty():
 		progress.erase("tree_new")
@@ -1327,12 +1368,12 @@ func take_news() -> Array:
 
 ## After a save's first run something has to be bought at the opal pool before the next (Drayton, Dec 29 2026). Said until it is.
 func pool_due() -> bool:
-	return progress.get("pool_due", false) and not all_open()
+	return tree_rules and progress.get("pool_due", false) and not all_open()
 
 
 ## The nodes the tree has gained since you last saw it on this save ("tree_seen": the sections it had): it grows them in.
 func tree_growth() -> Array:
-	if all_open() or not tree_open() or not practice.is_empty():
+	if not tree_rules or all_open() or not tree_open() or not practice.is_empty():
 		return []
 	var old = tree_before()
 	return [] if old == null else tree.nodes.keys().filter(func(id): return not old.nodes.has(id))
@@ -1382,7 +1423,7 @@ func buy_unlock(id: String) -> bool:
 func _begun() -> void:
 	if all_open():
 		return
-	for g: String in Unlocks.GATES:
+	for g: String in Unlocks.gates():
 		missions_were[g] = Unlocks.missions(progress, g)
 	progress.erase("new_keys")
 	var later: Array = []
@@ -1392,7 +1433,7 @@ func _begun() -> void:
 			for gem: String in ItemDB.GEM_THEMES:
 				if ItemDB.GEM_THEMES[gem][0] == id:
 					find = "gem:" + gem
-		if ItemDB.drop_kinds().has(find.get_slice(":", 0)):
+		if ItemDB.drop_kinds().has(PartFX.PARTS[id][0] if PartFX.PARTS.has(id) else find.get_slice(":", 0)):
 			finds.append(find)
 		else:
 			later.append(id)
@@ -1405,7 +1446,7 @@ func take_find(luck: float) -> Dictionary:
 	if finds.is_empty():
 		return {}
 	var id: String = finds.pop_front()
-	return ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), ItemDB.roll_rarity(floor_num, luck), floor_num)
+	return PartFX.order(id, floor_num) if not tree_rules else ItemDB.make_item(id.get_slice(":", 0), id.get_slice(":", 1), ItemDB.roll_rarity(floor_num, luck), floor_num)
 
 
 # ---------------- the hub ----------------
@@ -2015,6 +2056,10 @@ const DEV_GEAR_LUCK := 1.0
 func _dev_setup(f: int) -> void:
 	floor_num = clampi(f, 1, LevelTheme.ROUTE_FLOORS)
 	var target := 1 + roundi((floor_num - 1) * DEV_LEVELS_PER_FLOOR)
+	if not tree_rules:
+		target = 1
+		for i in floor_num - 1:
+			mirror_gain()
 	while level < target:
 		level += 1
 		skill_points += points_at(level)
@@ -2025,7 +2070,7 @@ func _dev_setup(f: int) -> void:
 	# every slot this class can use gets a found part, rarity rolled for this floor
 	var kit: Dictionary = ItemDB.CLASSES.get(player_class, ItemDB.CLASSES.guardian).kit
 	for slot in ItemDB.SLOT_DEFS:
-		if slot in ["head", "haft", "gem", "armor", "boots"] or kit.has(slot):
+		if slot in ["head", "haft", "gem", "armor", "boots"] or slot in ["pommel", "sgem"] and not tree_rules or kit.has(slot):
 			# a real player has picked the best of several finds per slot: best of DEV_GEAR_PICKS
 			# rolls, at a floor ahead with some luck
 			var kind := String(ItemDB.SLOT_DEFS[slot].kind)

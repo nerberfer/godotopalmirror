@@ -31,11 +31,11 @@ static func crack(parent: Node3D, at: Vector3, r: float, hot: Color = C_OPAL) ->
 
 
 ## Searing and Sanguine Crescendo, Avalanche, Shatter: a low ring rolls out over the floor to `r`.
-static func ring(parent: Node3D, at: Vector3, r: float, kind: int) -> void:
+static func ring(parent: Node3D, at: Vector3, r: float, kind: int, tint := Color.TRANSPARENT) -> void:
 	var m := _patch(parent, at, r)
 	if m == null:
 		return
-	var hot: Color = HOT[kind]
+	var hot: Color = HOT[kind] if tint.a == 0.0 else tint
 	m.set_shader_parameter("kind", 1)
 	m.set_shader_parameter("hot", Vector3(hot.r, hot.g, hot.b))
 	m.set_shader_parameter("dark", Vector3(hot.r, hot.g, hot.b) * 0.25)
@@ -51,6 +51,8 @@ static func ring(parent: Node3D, at: Vector3, r: float, kind: int) -> void:
 	round.surface_end()
 	w.mesh = round
 	var wm := _wall(kind)
+	if tint.a > 0.0:
+		wm.set_shader_parameter("hot", Vector3(hot.r, hot.g, hot.b))
 	w.material_override = wm
 	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(w)

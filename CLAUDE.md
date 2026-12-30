@@ -52,6 +52,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `enemies-amethyst.md`: Crystal Wisp, Geodeback and its boss, Opalbuster, floor bosses.
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.
 - `enemy-looks.md`: How elite traits and statuses show on an enemy, stack counters, elite names.
+- `parts.md`: Parts: the fixed list of named parts, one effect each (what changes a run); the skill tree and levels are switched off. Read it before `items.md`.
 - `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror, the skill tree.
 - `reflections.md`: Reflections (a test, developer runs only): drops that change what strikes, movement and kills do; cuts.
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.

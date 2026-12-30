@@ -4,14 +4,17 @@ extends SceneTree
 ## knows, empty flasks, the healing draught and the merchant's order. Run it again whenever a model changes
 ## (weapon heads, shafts, gems, shield parts, staffs, hooks, wares.glb), then --import.
 ## Usage: xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 320x180 --fixed-fps 60 -s tools/ui/item_pictures.gd
-## ONLY=head,gem makes just those kinds. OUT=<folder> writes somewhere else.
-const KINDS := ["head", "haft", "gem", "armor", "boots", "face", "rim", "emblem", "hook", "chain", "glove", "staff", "scroll", "flask"]
+## ONLY=head,gem makes just those kinds. PARTS=loosed_edge,domino makes just those named parts' (part_<id>.png; PARTS=all: every one with
+## a model of its own). OUT=<folder> writes somewhere else.
+const KINDS := ["head", "haft", "pommel", "gem", "armor", "boots", "face", "rim", "emblem", "hook", "chain", "glove", "staff", "scroll", "flask"]
 const SHOT := 1024              # drawn this big, then shrunk: smooth edges without the outline going thin
 const SIZE := 192
 const EDGE := 6                 # empty pixels left round the item
+const HAFT_SKIP := 0.13
+const HAFT_PART := 0.5         # ... and of a named shaft's
 const STAFF_PART := 0.46        # of a staff's length is shown
 ## How far each kind is turned to the side, in degrees.
-const YAW := {"head": -28.0, "gem": 18.0, "armor": -24.0, "boots": -22.0, "face": -26.0, "rim": -26.0, "emblem": -20.0, "hook": -20.0,
+const YAW := {"head": -28.0, "gem": 18.0, "pommel": 12.0, "armor": -24.0, "boots": -22.0, "face": -26.0, "rim": -26.0, "emblem": -20.0, "hook": -20.0,
 	"glove": -20.0, "flask": -15.0, "potion": -15.0, "order": -30.0}
 ## Long thin heads lie across the corner, so they fill the picture (degrees).
 const LEAN := {"head_pick": 38.0, "head_spear": -42.0, "head_sickle": -14.0}
@@ -67,7 +70,7 @@ func _model(q: Array) -> Node3D:
 		p.scale = Vector3.ONE * k
 		p.position = -box.get_center() * k
 		return p
-	var it: Node3D = _wares.loose(q[0], q[1], q[3], 0.12)
+	var it: Node3D = _wares.loose(q[0], q[1], q[3], 0.12, q[4] if q.size() > 4 else "")
 	if q[0] in ["flask", "potion"]:                  # (tipped a little, so the liquid's top shows)
 		_wares.FlaskModel.set_all(it, "still", 1.0)
 	if q[2]:
@@ -83,12 +86,13 @@ func _save(q: Array) -> void:
 	if used.size.x == 0:
 		push_error("nothing drawn for %s" % [q])
 		return
-	var cut: bool = q[0] == "staff"                # just the head of a staff, its pole running out of the corner
+	var cut: bool = q[0] == "staff" or q[0] == "haft" and q.size() > 4                # just the head of a staff, its pole running out of the corner
 	if cut:
-		var side := roundi(maxi(used.size.x, used.size.y) * STAFF_PART)
-		used = Rect2i(used.end.x - side, used.position.y, side, side)
+		var side := roundi(maxi(used.size.x, used.size.y) * (STAFF_PART if q[0] == "staff" else HAFT_PART))
+		var skip := 0 if q[0] == "staff" else roundi(maxi(used.size.x, used.size.y) * HAFT_SKIP)      # (the bare stub that goes into the head)
+		used = Rect2i(used.end.x - side - skip, used.position.y + skip, side, side)
 	img = img.get_region(used)
-	var k := float(SIZE - EDGE * 2) / maxi(used.size.x, used.size.y)
+	var k := float(SIZE if cut and q[0] == "haft" else SIZE - EDGE * 2) / maxi(used.size.x, used.size.y)
 	img.resize(maxi(roundi(used.size.x * k), 1), maxi(roundi(used.size.y * k), 1), Image.INTERPOLATE_LANCZOS)
 	var lift: float = LIFT.get(q[0], 1.0)
 	if lift != 1.0:
@@ -99,6 +103,9 @@ func _save(q: Array) -> void:
 	var out := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	out.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(0, SIZE - img.get_height()) if cut else (Vector2i(SIZE, SIZE) - img.get_size()) / 2)
 	var dir := OS.get_environment("OUT") if OS.get_environment("OUT") != "" else "res://assets/ui/items"
+	if q.size() > 4:
+		out.save_png("%s/part_%s.png" % [dir, q[4]])
+		return
 	out.save_png("%s/%s%s%s.png" % [dir, q[0], "_" + q[1] if q[1] != "" else "", "_empty" if q[2] else "_" + _db.LOOKS[q[3]] if q[0] in _db.LOOKED else ""])
 
 
@@ -123,6 +130,13 @@ func _setup() -> void:
 	_view.add_child(cam)
 	cam.make_current()
 	var only := OS.get_environment("ONLY").split(",", false)
+	if OS.has_environment("PARTS"):
+		var own = load("res://scripts/Visual/part_model.gd")
+		var named: Dictionary = db.PartFX.PARTS
+		for id: String in named:
+			if own.has(id) and (OS.get_environment("PARTS") == "all" or id in OS.get_environment("PARTS").split(",")):
+				_queue.append([named[id][0], named[id][1], false, named[id][2], id])
+		return
 	for k in ["potion", "order"] + KINDS:
 		if not only.is_empty() and not k in only:
 			continue

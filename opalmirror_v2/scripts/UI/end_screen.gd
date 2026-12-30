@@ -119,7 +119,7 @@ func open(won: bool, killer: String = "") -> void:
 		_sub.text = ("Killed by %s" % killer) if killer != "" else "The mirror still waits below."
 	_sub.position = Vector2(38, 74)
 	_fill_stats()
-	_best.text = "Deepest: floor %d  ·  level %d" % [Game.best_floor, Game.best_level] if Game.best_floor > 0 and not won else ""
+	_best.text = ("Deepest: floor %d" % Game.best_floor + ("  ·  level %d" % Game.best_level if Game.tree_rules else "")) if Game.best_floor > 0 and not won else ""
 	refresh()
 	see_run.visible = not Game.sandbox
 	list.show_row(list.rows.find_custom(func(r): return r.button == see_run), not Game.sandbox)
@@ -158,7 +158,7 @@ func refresh() -> void:
 	if not new.is_empty():
 		_goal("At the opal pool: " + ", ".join(new.slice(0, 3)), OPAL)
 	all = all.filter(func(g): return not g.ready)
-	if not Unlocks.has(Game.progress, "skills") or all.is_empty():
+	if Game.tree_rules and not Unlocks.has(Game.progress, "skills") or all.is_empty():
 		return
 	var g: Dictionary = all[0]                          # the next one: the first this run moved, by its mission that is still to do
 	var was: Array = Game.missions_were.get(g.gate, [])
@@ -183,6 +183,8 @@ func _fill_stats() -> void:
 			c.queue_free()
 	values = {"Floor": str(Game.floor_num), "Kills": str(Game.kills), "Level": str(Game.level), "Coins": str(Game.coins),
 			"Time": RunLogScreen.clock(Game.run_time)}
+	if not Game.tree_rules:
+		values.erase("Level")
 	if not Game.all_open() and not Game.sandbox:
 		values["Opal"] = "+%d" % Game.opal_run
 	for k: String in values:

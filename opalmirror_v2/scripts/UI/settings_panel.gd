@@ -166,6 +166,8 @@ func _build_controls() -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)
 	for pair in Game.KEYBINDS:
+		if pair[0] == "skills" and not Game.tree_rules:
+			continue
 		var name_l := MenuArt.label(pair[1], 10)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(name_l)
@@ -204,6 +206,8 @@ func _show_controls(on: bool) -> void:
 
 func _refresh_binds() -> void:
 	for pair in Game.KEYBINDS:
+		if pair[0] == "skills" and not Game.tree_rules:
+			continue
 		var binds: Array = Game.get_binds(pair[0])
 		for slot in Game.BINDS_PER_ACTION:
 			var key := "%s:%d" % [pair[0], slot]

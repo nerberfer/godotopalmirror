@@ -24,6 +24,7 @@ func _check(name: String, ok: bool, info: String = "") -> void:
 func _physics_process(_d: float) -> bool:
 	_f += 1
 	var g = root.get_node_or_null("Game")
+	if g: g.tree_rules = true
 	if g == null:
 		return false
 	if _f == 3:

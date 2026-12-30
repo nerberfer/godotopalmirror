@@ -107,7 +107,7 @@ func _rarity() -> int:
 
 ## Slots this class can fill (its off-hand parts after the shared ones).
 func _slot_list() -> Array:
-	var out: Array = ["head", "haft", "gem", "armor", "boots", "flask"]
+	var out: Array = ["head", "haft", "gem", "armor", "boots", "flask"] if Game.tree_rules else ["head", "haft", "pommel", "gem", "armor", "boots", "flask"]
 	match Game.player_class:
 		"guardian": out += ["face", "rim", "emblem", "sgem"]
 		"grappler": out += ["hook", "chain", "glove", "sgem"]
@@ -263,7 +263,28 @@ func _fill_types() -> void:
 		b.toggled.connect(func(_on: bool): _equip_type(t))
 		_type_row.add_child(b)
 		_type_btns[t] = b
+	if not Game.tree_rules:                                       # the named parts of this slot, and the cursed ones
+		var FX_ := ItemDB.PartFX
+		for id: String in FX_.PARTS:
+			if FX_.PARTS[id][0] == kind:
+				_part_chip(FX_.make(id, Game.floor_num))
+		for boon: String in FX_.CURSED:
+			if Curses.BOONS[boon].kind == kind:
+				_part_chip(FX_.cursed(boon, Game.floor_num))
 	_refresh_weapon()
+
+
+func _part_chip(item: Dictionary) -> void:
+	if not ItemDB.slot_accepts(_sel_slot, item):
+		return
+	var b := _button(ItemDB.item_name(item), func():
+		Game.equipped[_sel_slot] = item.duplicate(true)
+		Game.recalc()
+		Game.inventory_changed.emit()
+		_say("Equipped %s." % ItemDB.item_name(item)))
+	b.add_theme_color_override("font_color", ItemDB.rarity_color(item))
+	b.mouse_entered.connect(func(): _popup.show_for(b, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true), ItemDB.rarity_color(item)))
+	_type_row.add_child(b)
 
 func _refresh_weapon() -> void:
 	if not visible or _item_name == null:
@@ -404,6 +425,11 @@ func _lower_health() -> void:
 	_say("Health at 40% (to test healing).")
 
 func _level_up(count: int) -> void:
+	if not Game.tree_rules:
+		for i in count:
+			Game.mirror_gain()
+		_say("Grown as by %d mirrors." % count)
+		return
 	for i in count:
 		Game.add_xp(maxi(Game.xp_need() - Game.xp, 0), true)
 	_say("Level %d, %d skill points. %s opens the skill tree." % [Game.level, Game.skill_points, Game.key_name("skills")])
@@ -553,7 +579,7 @@ func _show_tab(tname: String) -> void:
 
 func _build_weapon() -> void:
 	var w: VBoxContainer = _pages["Items"]
-	w.add_child(_label("Pick a slot, then its part and rarity.", Game.FONT_SMALL, C_DIM))
+	w.add_child(_label("Pick a slot, then its part and rarity." if Game.tree_rules else "Pick a slot, then a part.", Game.FONT_SMALL, C_DIM))
 	var srow := HFlowContainer.new()
 	srow.add_theme_constant_override("h_separation", 2)
 	srow.add_theme_constant_override("v_separation", 2)
@@ -572,6 +598,7 @@ func _build_weapon() -> void:
 	var rrow := HBoxContainer.new()
 	rrow.add_theme_constant_override("separation", 2)
 	w.add_child(rrow)
+	rrow.visible = Game.tree_rules
 	rrow.add_child(_row_label("Rarity"))
 	for i in ItemDB.RARITIES.size():
 		var r: Dictionary = ItemDB.RARITIES[i]
@@ -593,12 +620,14 @@ func _build_weapon() -> void:
 	var acts := HBoxContainer.new()
 	acts.add_theme_constant_override("separation", 3)
 	w.add_child(acts)
-	acts.add_child(_button("Re-roll this item's bonuses", _reroll))
-	acts.add_child(_button("Next legendary property", _next_prop))
+	if Game.tree_rules:
+		acts.add_child(_button("Re-roll this item's bonuses", _reroll))
+		acts.add_child(_button("Next legendary property", _next_prop))
 	acts.add_child(_button("Drop 6 random parts", _loot))
 	var curses := HBoxContainer.new()
 	curses.add_theme_constant_override("separation", 3)
 	w.add_child(curses)
+	curses.visible = Game.tree_rules
 	curses.add_child(_row_label("Cursed"))
 	curses.add_child(_button("Next boon", _next_boon))
 	curses.add_child(_button("Next price", _next_price))
@@ -685,11 +714,12 @@ func _build_player() -> void:
 		prog.add_child(_button("Starting gear", func():
 			close()
 			Game.start_sandbox.call_deferred()))
-	prog.add_child(_button("New skill tree", func():       # as a new run would roll it; the points come back
-		Game.skill_points += Game.skills.size()
-		Game.new_tree(randi())
-		Game.recalc()
-		_say("A new skill tree, %d points to spend. %s opens it." % [Game.skill_points, Game.key_name("skills")])))
+	if Game.tree_rules:
+		prog.add_child(_button("New skill tree", func():       # as a new run would roll it; the points come back
+			Game.skill_points += Game.skills.size()
+			Game.new_tree(randi())
+			Game.recalc()
+			_say("A new skill tree, %d points to spend. %s opens it." % [Game.skill_points, Game.key_name("skills")])))
 
 	var purse := _row(r, "Rewards")
 	purse.add_child(_button("+100 coins", _coins))

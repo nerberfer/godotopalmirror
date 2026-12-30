@@ -22,6 +22,9 @@ const SPIN := 1.1              # rad/s
 @onready var sprite: Node3D = get_node_or_null("Sprite3D")
 
 func _ready() -> void:
+	if kind == "shard" and not Game.tree_rules:            # what lies about for XP is coins without levels
+		kind = "coin"
+		(sprite as Sprite3D).texture = preload("res://assets/sprites/coin.png")
 	body_entered.connect(_on_body_entered)
 	_t = randf() * TAU
 	if sprite is Sprite3D:                             # (it bobs: with a shadow, every light on it would draw all of its own again each frame)

@@ -75,7 +75,7 @@ func open() -> void:
 	symbol.progress = 0.0
 	var n := Game.skills.size()
 	_what.text = "%s  ·  %s" % [ItemDB.CLASSES[Game.player_class].name,
-			"no skills learned" if n == 0 else "%d skill%s learned" % [n, "" if n == 1 else "s"]]
+			"%d parts found" % Game.had.size() if not Game.tree_rules else "no skills learned" if n == 0 else "%d skill%s learned" % [n, "" if n == 1 else "s"]]
 	visible = true
 	get_tree().paused = true
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)

@@ -308,7 +308,7 @@ func build_shield(equipped: Dictionary) -> void:
 		var it = equipped.get(slot)
 		if it == null:
 			continue
-		var n := _load(SHIELD % [slot, it.type, ItemDB.look_of(it)])
+		var n := _load(_path(it, SHIELD % [slot, it.type, ItemDB.look_of(it)]))
 		if n:
 			if slot == "face":                         # the boss stands in for an emblem, to hold a gem
 				(n.find_child("Boss") as Node3D).visible = equipped.get("emblem") == null and equipped.get("sgem") != null
@@ -426,11 +426,17 @@ func rope_eye_frac():
 	return w3d.cam.unproject_position(p) / Vector2(w3d.size)
 
 
+## A named part's own model, else this one.
+static func _path(item: Dictionary, plain: String) -> String:
+	return Weapon3D.PartModel.path(item.part) if Weapon3D.PartModel.has(item.get("part", "")) else plain
+
+
 ## Dock this hook on the launcher (an item; null: a plain claw), and set the off-hand gem in the launcher's boss.
 func show_hook(item) -> void:
 	if _arm == null:
 		return
 	var path := HOOK % ([item.type, ItemDB.look_of(item)] if item != null else ["claw", "rough"])
+	path = _path(item, path) if item != null else path
 	if path != _hook_path:
 		var shown := _hook.visible if _hook else true
 		if _hook:
@@ -524,7 +530,7 @@ func build_staff(equipped: Dictionary) -> void:
 		return
 	_staff_model = Node3D.new()
 	_staff_root.add_child(_staff_model)
-	var body := _load(STAFF % [st.type, ItemDB.look_of(st)], true)
+	var body := _load(_path(st, STAFF % [st.type, ItemDB.look_of(st)]), true)
 	if body == null:
 		has_staff = false
 		return
@@ -626,9 +632,11 @@ func _load(path: String, smooth := false) -> Node3D:
 	if not ResourceLoader.exists(path):
 		push_warning("Offhand3D: missing " + path)
 		return null
-	var n := (Weapon3D.stocked(path) if path.begins_with(HANDS.get_base_dir()) or path.begins_with(SHIELD.get_base_dir()) or path.begins_with(STAFF.get_base_dir()) or path.begins_with(HOOK.get_base_dir()) else load(path) as PackedScene).instantiate() as Node3D
+	var n := (Weapon3D.stocked(path) if path.begins_with(HANDS.get_base_dir()) or path.begins_with(SHIELD.get_base_dir()) or path.begins_with(STAFF.get_base_dir()) or path.begins_with(HOOK.get_base_dir()) or path.begins_with(Weapon3D.PartModel.DIR.get_base_dir()) else load(path) as PackedScene).instantiate() as Node3D
 	Outline.apply(n, ["*"])   # (they have none of their own)
 	_prep(n, null, smooth)
+	if path.begins_with(Weapon3D.PartModel.DIR.get_base_dir()):
+		Weapon3D.PartModel.start(n)
 	return n
 
 

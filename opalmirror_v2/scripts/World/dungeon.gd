@@ -3426,7 +3426,7 @@ func _ruin_package() -> void:
 
 ## A Reflection to take or leave, by where you arrive: developer runs only while it is a test (notes/reflections.md).
 func _ruin_reflection() -> void:
-	if not Game.dev_run or Game.sandbox:
+	if not Game.tree_rules or not Game.dev_run or Game.sandbox:        # (they are parts now: PartFX)
 		return
 	var left := Reflections.LIST.keys().filter(func(id): return not Game.reflections.has(id))
 	if left.is_empty():
@@ -3444,7 +3444,7 @@ func _ruin_reflection() -> void:
 ## The workbench: from floor 3 (Drayton, Dec 23 2026), its back to a wall of the exit room, or of the nearest room to it that has the wall free (on a
 ## boss floor the nearest before the pit).
 func _ruin_workbench() -> void:
-	if Game.floor_num < 3:
+	if Game.floor_num < 3 or not Game.tree_rules:            # (it changes what a part does, and those are fixed: PartFX)
 		return
 	var far := {ruin.exit: 0}                      # rooms by how many doorways they are from the exit
 	var line: Array = [ruin.exit]

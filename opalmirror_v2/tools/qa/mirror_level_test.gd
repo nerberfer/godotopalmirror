@@ -37,6 +37,7 @@ func _first() -> String:
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	_game = root.get_node_or_null("Game")
+	if _game: _game.tree_rules = true
 	if _game == null:
 		return false
 	if _f == 3:

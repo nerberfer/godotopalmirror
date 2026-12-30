@@ -1580,6 +1580,8 @@ func _drop_loot() -> void:
 	var n := 0
 	for i in randi_range(shard_drop.x, shard_drop.y):
 		n += 1 if n == 0 or randf() < share else 0
+	if not Game.tree_rules:                              # (no XP without levels)
+		n = 0
 	for i in n:
 		var s: Node3D = SHARD_SCENE.instantiate()
 		level.add_child(s)
@@ -1600,6 +1602,8 @@ func _drop_loot() -> void:
 		p.global_position = floor_point() + Vector3(0, 0.4, 0)
 	# weapon parts: elites always drop one (better odds), others sometimes
 	var part_chance := 0.0 if is_minion else (1.0 if not elite_traits.is_empty() else 0.12 * share)
+	if not Game.tree_rules and not is_minion:            # a part means more now and doesn't come twice, so fewer (notes/parts.md)
+		part_chance = ItemDB.PartFX.ELITE_DROP if not elite_traits.is_empty() else ItemDB.PartFX.DROP * share
 	if randf() < part_chance:
 		drop_part(0.6 if not elite_traits.is_empty() else 0.0)
 

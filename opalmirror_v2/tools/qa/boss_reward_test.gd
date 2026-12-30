@@ -54,6 +54,7 @@ func _legendaries() -> Array:
 func _physics_process(_d: float) -> bool:
 	_f += 1
 	var game = root.get_node_or_null("Game")
+	if game: game.tree_rules = true
 	if game == null or _f < 3:
 		return false
 	_t += 1

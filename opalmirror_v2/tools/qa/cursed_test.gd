@@ -21,6 +21,7 @@ func _check(name: String, ok: bool, info: String = "") -> void:
 func _physics_process(_delta: float) -> bool:
 	_f += 1
 	game = root.get_node_or_null("Game")
+	if game: game.tree_rules = true
 	if game != null and not _started and _f >= 3:
 		_started = true
 		_run()

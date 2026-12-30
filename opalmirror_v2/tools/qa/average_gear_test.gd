@@ -20,6 +20,7 @@ func _physics_process(_d: float) -> bool:
 	_f += 1
 	if _f == 3:
 		_game = root.get_node("Game")
+		_game.tree_rules = true
 		_run()
 	return false
 

@@ -40,6 +40,9 @@ const GATES := {
 			["statuses", 3, "Unlock 3 statuses"], ["parts", 4, "Unlock 4 weapons or gear"]]},
 	"arcanist_gear": {"price": 5, "gives": "staff:crystal", "after": ["arcanist"], "needs": [["boss:arcanist:", 1, "Beat a boss as Arcanist"]]},
 	CURSED: {"price": 25, "after": ["skills"], "needs": [["boss::grotto", 1, "Beat floor 4's boss"]]}}
+## While the skill tree is off every part and status turns up from the start, and only these are sold (an in-between, until opal buys
+## chests that roll new parts: Drayton, Dec 30 2026; notes/progression.md).
+const NOW := ["grappler", "arcanist", "cursed_items"]
 const MASTER := {"status": 300, "head": 200}      # enemies that took the status, or fell to the head: the merchant takes orders for it
 const TEST_SLOT := 1
 
@@ -138,6 +141,11 @@ static func part_open(save: Dictionary, kind: String, type: String) -> bool:
 	return type in BASIC.get(kind, [type]) or has(save, "%s:%s" % [kind, type]) or part_class(save, kind, type) != ""
 
 
+## Can this named part (PartFX.PARTS) turn up on this save? All of them, until opal chests unlock them.
+static func named_open(_save: Dictionary, _id: String) -> bool:
+	return true
+
+
 ## A class this save has that starts with this part ("" for none): it drops then.
 static func part_class(save: Dictionary, kind: String, type: String) -> String:
 	for cls: String in ItemDB.CLASSES:
@@ -170,6 +178,15 @@ static func tree_open(save: Dictionary) -> bool:
 
 # ---------------- gates and missions ----------------
 
+## The gates there are now.
+static func gates() -> Array:
+	return GATES.keys() if Game.tree_rules else NOW
+
+
+## A gate's missions, those about things that aren't sold now left out.
+static func _needs(gate: String) -> Array:
+	return GATES[gate].needs if Game.tree_rules else GATES[gate].needs.filter(func(n): return n[0].begins_with("boss:"))
+
 ## A gate's name, on the pool and in messages.
 static func gate_name(gate: String) -> String:
 	return {"skills": "Skill Tree", "moves": "Movement", "statuses": "Statuses", "weapons": "Weapons", "gear": "Gear", "combo": "Combo",
@@ -196,12 +213,12 @@ static func _count(save: Dictionary, what: String) -> int:
 
 ## A gate's missions as this save stands: [{"text", "have", "want"}].
 static func missions(save: Dictionary, gate: String) -> Array:
-	return GATES[gate].needs.map(func(n): return {"text": n[2], "have": mini(_count(save, n[0]), n[1]), "want": n[1]})
+	return _needs(gate).map(func(n): return {"text": n[2], "have": mini(_count(save, n[0]), n[1]), "want": n[1]})
 
 
 ## Can it be seen: is what comes before it yours?
 static func shown(save: Dictionary, gate: String) -> bool:
-	return GATES[gate].after.all(func(g): return has(save, g))
+	return gate in gates() and GATES[gate].after.all(func(g): return has(save, g) or not g in gates())
 
 
 ## On sale now.
@@ -210,7 +227,7 @@ static func ready(save: Dictionary, gate: String) -> bool:
 
 
 static func ready_gates(save: Dictionary) -> Array:
-	return GATES.keys().filter(func(g): return ready(save, g))
+	return gates().filter(func(g): return ready(save, g))
 
 
 ## A branch's keystone that is on sale: its weakest one you don't have ("" once you have them all).
@@ -304,7 +321,8 @@ static func first_run(save: Dictionary) -> int:
 		return 0
 	var more := maxi(FIRST_LEAST - int(save.get("opal", 0)), 0)
 	save["opal"] = int(save.get("opal", 0)) + more
-	save["pool_due"] = true
+	if Game.tree_rules:
+		save["pool_due"] = true
 	return more
 
 

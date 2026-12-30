@@ -101,6 +101,7 @@ func _count() -> int:
 func _process(_d: float) -> bool:
 	_f += 1
 	game = root.get_node_or_null("Game")
+	if game: game.tree_rules = true
 	if _f == 3:
 		game.start_run_as("guardian")
 	if _f != 80:

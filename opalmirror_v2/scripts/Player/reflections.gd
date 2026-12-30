@@ -25,6 +25,8 @@ const TWIN_K := 0.5
 const TWIN_PAST := 0.6           # m past the target the twin's cut goes, unless it flies
 const QUICK := 1.4
 const QUICK_DMG := 0.7
+const HEAVY := 0.6               # Great Weight
+const HEAVY_DMG := 1.7
 const TRAIL_T := 3.0
 const TRAIL_STEP := 0.9
 const TRAIL_W := 1.3
@@ -57,17 +59,17 @@ func _drop() -> void:
 
 
 static func has(id: String) -> bool:
-	return (Game.sandbox or Game.dev_run) and Game.practice.is_empty() and (Game.reflections.has(id) or Game.dev_reflections.has(id))
+	return Game.perk(id) or (Game.sandbox or Game.dev_run) and Game.practice.is_empty() and (Game.reflections.has(id) or Game.dev_reflections.has(id))
 
 
 ## How much faster everything you make goes.
 static func pace() -> float:
-	return QUICK if has("quicksilver") else 1.0
+	return (QUICK if has("quicksilver") else 1.0) * (HEAVY if Game.perk("great_weight") else 1.0)
 
 
 ## Every weapon hit is multiplied by this (Player.melee_base, so the red glow knows it).
 static func damage_mult() -> float:
-	return QUICK_DMG if has("quicksilver") else 1.0
+	return (QUICK_DMG if has("quicksilver") else 1.0) * (HEAVY_DMG if Game.perk("great_weight") else 1.0)
 
 
 # ---------------- makers ----------------
