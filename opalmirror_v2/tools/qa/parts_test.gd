@@ -147,7 +147,7 @@ func _run() -> void:
 		game.sandbox = false
 		game.new_run()
 		game._dev_setup(f)
-		kit.append([game.stats.damage, game.stats.max_health])
+		kit.append([game.boons.damage, game.boons.max_health])      # (what the mirrors gave; the rolled gear differs)
 	_check("a developer run on floor 6 is stronger than on floor 2", kit[1][0] > kit[0][0] and kit[1][1] > kit[0][1], kit)
 	print("PARTS TEST %d checks, %d failed" % [_n, _bad])
 	quit(1 if _bad else 0)
