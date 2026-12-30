@@ -21,6 +21,10 @@ const CHAIN_SNAP := 24.0
 const CHAIN_ARM := 0.35           # m from the contact at which a joint gets the full turn
 const REEL_LAG := 0.15            # rad each joint trails the one below it in the reel
 
+## The head follows you between attacks, ahead of the body and up as you jump (`look`).
+const LOOK_TOP := 5.0             # rad/s at most
+const LOOK_MOVE := 0.07           # rad you must be off its aim before it looks again: it glances, it isn't a turret
+
 static var on := true             # F1: off = as before, to compare
 
 var parts := {}                   # joint -> degrees
@@ -28,6 +32,12 @@ var jaw := ""                     # a joint that drops open with the blow...
 var jaw_deg := 0.0                # ... this far
 var chain := ""                   # bone name prefix of a body without parents
 var reel := {}                    # joint -> degrees it rolls round while staggered (a model with no clip for it)
+var look := {}                    # joint -> its share of the turn toward you
+var look_most := Vector2(0.9, 0.5)      # rad to a side, and up or down
+var look_rate := 9.0              # per s: how fast it takes up a new aim
+var forward := Vector3.BACK
+var _look := Vector2.ZERO          # now
+var _look_to := Vector2.ZERO
 var model: Node3D
 var _j: Array[Joint] = []
 var _links: Array[int] = []       # the chain's bones, in order
@@ -44,6 +54,7 @@ class Joint:
 	var most := 0.0               # radians
 	var open := false             # the jaw: always opens, whatever was hit
 	var roll := 0.0
+	var sees := 0.0               # its share of the look
 	var turn := Vector3.ZERO      # now (axis x radians, model space)
 	var speed := Vector3.ZERO
 	var wait := 0.0               # s before the blow reaches it
@@ -63,6 +74,9 @@ func setup(ap: AnimationPlayer) -> void:
 	for nm in reel:
 		if not nm in names:
 			names.append(nm)
+	for nm in look:
+		if not nm in names:
+			names.append(nm)
 	if jaw != "":
 		names.append(jaw)
 	var nodes := false
@@ -80,6 +94,7 @@ func setup(ap: AnimationPlayer) -> void:
 		j.open = nm == jaw
 		j.most = deg_to_rad(absf(jaw_deg) if j.open else float(parts.get(nm, 0.0)))
 		j.roll = deg_to_rad(float(reel.get(nm, 0.0)))
+		j.sees = float(look.get(nm, 0.0))
 		_j.append(j)
 	if nodes and ap:
 		ap.mixer_applied.connect(_turn_nodes)
@@ -166,6 +181,27 @@ func step(delta: float, held: bool, reeling: bool) -> void:
 			j.speed = Vector3.ZERO
 
 
+## Once a frame: the head comes round to `at` (world), or back to its clip if `watching` is off.
+func watch(delta: float, at: Vector3, watching: bool) -> void:
+	if look.is_empty():
+		return
+	var to := Vector2.ZERO
+	if watching and on:
+		var eye := Vector3.ZERO
+		for j in _j:
+			if j.sees > 0.0:
+				eye = _origin(j)
+		var d := get_skeleton().global_transform.affine_inverse() * at - eye
+		to.x = clampf(angle_difference(atan2(forward.x, forward.z), atan2(d.x, d.z)), -look_most.x, look_most.x)
+		to.y = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -look_most.y, look_most.y)
+		if to.distance_to(_look_to) < LOOK_MOVE:
+			to = _look_to
+	_look_to = to
+	_look += ((to - _look) * (1.0 - exp(-look_rate * delta))).limit_length(LOOK_TOP * delta)
+	if not watching and _look.length() < 0.002:
+		_look = Vector2.ZERO
+
+
 ## It is bent out of its clip's pose: whatever aims by where its parts are should wait.
 func bent() -> bool:
 	return _going or _reel_k > 0.0
@@ -173,6 +209,8 @@ func bent() -> bool:
 
 func _turn_of(j: Joint) -> Quaternion:
 	var v := j.turn
+	if j.sees > 0.0:
+		v += (Vector3.UP * _look.x + forward.cross(Vector3.UP) * _look.y) * j.sees
 	if _reel_k > 0.0 and j.roll > 0.0:
 		var a := _t * REEL_RATE
 		var k := smoothstep(0.0, 1.0, _reel_k)
@@ -187,7 +225,7 @@ func _turn_of(j: Joint) -> Quaternion:
 
 
 func _process_modification_with_delta(_delta: float) -> void:
-	if not _going and _reel_k <= 0.0:
+	if not _going and _reel_k <= 0.0 and _look == Vector2.ZERO:
 		return
 	var sk := get_skeleton()
 	for j in _j:

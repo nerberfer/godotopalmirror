@@ -63,6 +63,25 @@ var _aim: Node3D = null
 @export var face_travel := true
 ## Footfalls on a travel clip: clip -> [[phase 0..1 of the clip, Sfx name], ...] (the Opalbuster's feet and fists).
 @export var step_sounds: Dictionary = {}
+## The limbs that walk (Footwork): what touches the floor -> [upper bone, lower bone, where it touches in its own
+## frame, when in the walk's cycle it comes down (0..1), and if not as at
+## rest, the way it bends]. Set, its one walk clip is bent to fit whichever way it travels or turns, and feet that are down stay put.
+@export var gait: Dictionary = {}
+@export var gait_down := 0.5      # how much of the walk's cycle each is on the floor
+@export var gait_stride := 0.6    # m each can be carried back under the body before it must step
+@export var gait_side := 1.0      # times that when it goes sideways
+@export var gait_clear := 0.0     # how far outside its hip a foot in the air keeps (model units; a frog's folded legs)
+@export var gait_loose := false    # its walk swings elbows round freely, so keep them as the clip has them
+## Degrees you can walk round it before it turns its body to follow, with small steps; its head follows on its own
+## (0: the body follows you at once). Off while it attacks.
+@export var turn_slack := 0.0
+## With face_travel: this near you (m) it faces you even so, and walks sideways or backwards.
+@export var face_near := 0.0
+## The joints that turn to look at you between attacks -> their share of the turn, and the most degrees to a side and
+## up or down.
+@export var look: Dictionary = {}
+@export var look_most := Vector2(50.0, 30.0)
+@export var look_rate := 9.0      # per s; a heavy one's head comes round slower
 ## Bone name prefix of hanging chains that trail behind the model as it moves and turns (TentacleDrag,
 ## bones "<prefix><i>_<k>"). Empty: none.
 @export var drag_prefix := ""
@@ -183,6 +202,13 @@ var sprite: Node3D
 var ap: AnimationPlayer
 const HitFlinch := preload("res://scripts/Visual/hit_flinch.gd")
 var _flinch: HitFlinch
+const Footwork := preload("res://scripts/Visual/footwork.gd")
+var _feet: Footwork
+const EYES := 0.6                # m: your eyes over your middle
+const STEP_ROUND := 3.2          # rad/s: how fast it comes round on its feet
+var _spin := 0.0                 # rad/s its body is turning at
+var _stepping := false           # turning on the spot, on its feet
+var _turning := false            # you've gone past turn_slack: it comes round
 var _cut_clip := ""              # the clip a stagger broke into, and where, to go on from there
 var _cut_at := 0.0
 var _model: Node3D
@@ -324,8 +350,26 @@ func _ready() -> void:
 			_flinch.chain = flinch_chain
 			_flinch.reel = flinch_reel
 			_flinch.model = _model
+			_flinch.look = look
+			_flinch.look_most = Vector2(deg_to_rad(look_most.x), deg_to_rad(look_most.y))
+			_flinch.look_rate = look_rate
+			_flinch.forward = forward
 			sks[0].add_child(_flinch)
 			_flinch.setup(ap)
+	if not gait.is_empty() and ap and not move_map.is_empty():
+		_feet = Footwork.new()
+		_feet.clip = move_map.values()[0]
+		_feet.limbs = gait
+		_feet.down = gait_down
+		_feet.stride_most = gait_stride
+		_feet.side_most = gait_side
+		_feet.clear = gait_clear
+		_feet.loose = gait_loose
+		_feet.pace = move_ref_speed
+		var body := _model.find_children("*", "Skeleton3D", true, false)[0]
+		body.add_child(_feet)
+		body.move_child(_feet, 0)                      # before a hit bends it
+		_feet.setup(ap, scene.resource_path)
 	if ap:
 		for nm in ap.get_animation_list():
 			var a := ap.get_animation(nm)
@@ -421,7 +465,14 @@ func _process(delta: float) -> void:
 		if held and ap:
 			ap.speed_scale = 0.0         # a hit's freeze or ice stops its clip as well (_play sets it going again)
 		if not held:
+			var yaw := _model.rotation.y
 			_face(false, delta)
+			_spin = angle_difference(yaw, _model.rotation.y) / maxf(delta, 0.0001)
+		if _feet:
+			_walk_step(delta, held)
+		if _flinch and not held:
+			var you := enemy.get("player") as Node3D
+			_flinch.watch(delta, you.global_position + Vector3.UP * EYES if you else Vector3.ZERO, you != null and _watching())
 	_react(delta)
 	_paint()
 	_work_sand(delta)
@@ -1192,6 +1243,9 @@ func _play() -> void:
 	var clip := _clip_for(game_anim)
 	var ground := _ground_speed()
 	var moving := move_map.has(clip) and ground > 0.3
+	if _feet and HitFlinch.on and move_map.has(clip) and not moving:
+		_stepping = absf(_spin) > (0.25 if _stepping else 0.5)        # round on the spot: on its feet, not like a turntable
+		moving = _stepping
 	if moving:
 		clip = move_map[clip]
 	var reel: bool = stagger_clip != "" and HitFlinch.on and enemy.has_method("is_stunned") and enemy.is_stunned() \
@@ -1230,7 +1284,9 @@ func _play() -> void:
 	if not reel:
 		_was_game = game_anim
 		_was_t = t
-	if moving:
+	if moving and _feet and HitFlinch.on:
+		ap.speed_scale = _feet.rate(_travel(), _spin)
+	elif moving:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
 	elif strike_at.has(clip):
 		# play_attack_anim: speed = impact_frame / windup (impact frame 2), so windup = 2 / speed
@@ -1323,6 +1379,38 @@ func _ground_speed() -> float:
 	return Vector2(v.x, v.z).length() if v is Vector3 else 0.0
 
 
+## Its speed over the ground as its own body sees it (+z ahead).
+func _travel() -> Vector3:
+	if _ground_speed() <= 0.0:
+		return Vector3.ZERO
+	var v: Vector3 = enemy.get("velocity")
+	if enemy is CharacterBody3D and enemy.get("player") != null:
+		v = (enemy as CharacterBody3D).get_real_velocity()               # against a wall it isn't getting anywhere
+	return _model.global_basis.orthonormalized().inverse() * Vector3(v.x, 0.0, v.z)
+
+
+func _walk_step(delta: float, held: bool) -> void:
+	var walking := HitFlinch.on and _clip == _feet.clip and String(ap.current_animation) == _clip
+	_feet.step(delta, walking, held, _travel(), clampf(_spin, -8.0, 8.0), maxf(ap.speed_scale, 0.1),
+			ap.current_animation_position / ap.current_animation_length if walking else 0.0)
+
+
+## It has seen you and isn't busy: its head follows you.
+func _watching() -> bool:
+	if float(enemy.get("winding")) > 0.0 or (enemy.has_method("is_stunned") and enemy.is_stunned()):
+		return false
+	var sm = enemy.get_node_or_null("StateMachine")
+	if sm and sm.get("current_state") and String(sm.current_state.name) == "EnemyWander":
+		return false
+	return _game_anim == String(enemy.get("idle_anim")) or _game_anim in ["walk", "float", "fly"]
+
+
+## Between attacks, on its feet: its body may lag behind you (turn_slack).
+func _at_ease() -> bool:
+	return turn_slack > 0.0 and HitFlinch.on and float(enemy.get("winding")) <= 0.0 \
+			and (move_map.has(_clip) or move_map.values().has(_clip))
+
+
 func _face(snap: bool, delta: float) -> void:
 	if not enemy.has_method("direction_to_player") or enemy.get("player") == null:
 		return
@@ -1333,7 +1421,8 @@ func _face(snap: bool, delta: float) -> void:
 		d = lock                         # an attack has locked its aim: show where it will really hit
 	elif flinch_chain != "" and _flinch and _flinch.bent() and float(enemy.get("winding")) <= 0.0 and not snap:
 		return                           # a worm knocked off line: don't swing the whole body round after its mouth
-	elif face_travel and not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0:
+	elif face_travel and not move_map.is_empty() and _ground_speed() > 0.3 and enemy.collision_layer != 0 \
+			and not (face_near > 0.0 and HitFlinch.on and enemy.distance_to_player() < face_near):
 		d = enemy.velocity               # travelling (and above ground): head the way it goes
 		if move_forward != Vector3.ZERO:
 			fwd = move_forward
@@ -1355,9 +1444,18 @@ func _face(snap: bool, delta: float) -> void:
 	if snap:
 		r.y = want
 	else:
+		var most := max_turn
+		if d != enemy.get("velocity") and _at_ease():
+			var gap := absf(angle_difference(r.y, want))
+			_turning = gap > deg_to_rad(turn_slack if not _turning else 4.0)
+			if not _turning:
+				return
+			most = STEP_ROUND
+		else:
+			_turning = false
 		var to := lerp_angle(r.y, want, clampf(turn_speed * delta, 0.0, 1.0))
-		if max_turn > 0.0:
-			to = r.y + clampf(angle_difference(r.y, to), -max_turn * delta, max_turn * delta)
+		if most > 0.0:
+			to = r.y + clampf(angle_difference(r.y, to), -most * delta, most * delta)
 		r.y = to
 	_model.rotation = r
 
