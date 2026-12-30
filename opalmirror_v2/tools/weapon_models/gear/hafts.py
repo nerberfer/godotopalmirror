@@ -14,7 +14,7 @@ def haft(me, style, kind, L, grip, gl=.075, r=.0165, through=False):
             for y in (g1 + .022, g1 + .030, g1 + .038): ring(me, wood, r * 1.03, .0016, y, seg=16, sides=5)
         if style == 'B' and free > .10: lathe(me, CARVEDOAK(), [(r * 1.01, g1 + .014), (r * 1.07, g1 + .017), (r * 1.07, g1 + min(free * .62, .16)), (r * 1.01, g1 + min(free * .62, .16) + .003)], 16); [ring(me, wire, r * 1.06, .0015, y, seg=16) for y in (g1 + .014, g1 + min(free * .62, .16) + .004)]
         if kind == 'long':                             # bound where a long shaft would split
-            for y in np.linspace(g1 + .035, -.035, max(2, int((L - grip) / .11))):
+            for y in np.linspace(min(g1 + .035, -.012), -.035, max(2, int((L - grip) / .11))):
                 band(me, mt, r * 1.03, y, .009, .0024)
                 for a in range(4): b = a * PI / 2; me.ellipsoid(rm, .0032, .0032, .0032, 6, 4, T(math.cos(b) * (r * 1.03 + .0020), y, math.sin(b) * (r * 1.03 + .0020)))
             if style != 'B': helix(me, wire, g1 + .060, g1 + .085, r * 1.05, .0018, 6)
@@ -26,7 +26,7 @@ def haft(me, style, kind, L, grip, gl=.075, r=.0165, through=False):
         for y, s in ((-.012, -1), (g1 + .010, 1)): dags(me, fit, r * 1.10, y, .010, 7, .0018, s, .008); band(me, mt, r * 1.14, y - s * .006, .0030, .0022)
         lathe(me, wood, [(r * .92, g0), (r * .92, g1)], 12)
     if kind == 'iron':                                 # an iron bar, beaten eight-sided, twisted hot in the middle
-        a0, a1 = g1 + .020, -.018; m0, m1 = (a0 + (a1 - a0) * .28, a0 + (a1 - a0) * .72); lathe(me, mt, [(r * 1.0, -L), (r * .96, m0)], 8); lathe(me, mt, [(r * .96, m1), (r * 1.0, 0)], 8); fluted(me, mt, [(r * .96, m0), (r * .96, m1)], 4, .12, 9 if style != 'C' else 6, 16, max(int((m1 - m0) / .006), 6), sharp=True)
+        a0, a1 = min(g1 + .020, -.0205), -.018; m0, m1 = (a0 + (a1 - a0) * .28, a0 + (a1 - a0) * .72); lathe(me, mt, [(r * 1.0, -L), (r * .96, m0)], 8); lathe(me, mt, [(r * .96, m1), (r * 1.0, 0)], 8); fluted(me, mt, [(r * .96, m0), (r * .96, m1)], 4, .12, 9 if style != 'C' else 6, 16, max(int((m1 - m0) / .006), 6), sharp=True)
         for y in (m0, m1): lathe(me, fit, [(r * .95, y - .008), (r * 1.14, y - .006), (r * 1.05, y - .002), (r * 1.22, y), (r * 1.05, y + .002), (r * 1.14, y + .006), (r * .95, y + .008)], 14)
         band(me, fit, r * .98, g1 + .014, .004, .0028, 14)
     if kind == 'crystal':                              # a rod of smoky quartz, held in riveted iron straps

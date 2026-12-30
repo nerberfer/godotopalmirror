@@ -91,7 +91,7 @@ def hatchet(style):
 
 # ------------------------------------------------------------------ sickle (its real size)
 def sickle(style):
-    me = new(); C = [(-.004, .020), (-.028, .085), (-.036, .160), (-.018, .235), (.028, .305), (.080, .350), (.132, .368)]
+    me = new(); C = [(-.003, .012), (-.018, .040), (-.021, .075), (-.004, .113), (.030, .152), (.080, .191), (.132, .211)]
     wl, wr = {'C': ([.006, .009, .011, .012, .010, .007, .001], [.007, .012, .015, .016, .014, .009, .0005]), 'A': ([.008, .011, .013, .013, .011, .007, .0005], [.009, .014, .018, .020, .017, .010, .0]), 'B': ([.009, .013, .014, .014, .012, .008, .0005], [.010, .017, .020, .022, .018, .010, .0])}[style]
     L, R, c = ribbon(C, wl, wr); tn = np.gradient(c, axis=0); tn /= np.linalg.norm(tn, axis=1)[:, None]; nl = np.c_[-tn[:, 1], tn[:, 0]]
     if style == 'C':
@@ -110,18 +110,18 @@ def sickle(style):
         if style == 'B': s.forge(.62, .04, .35, .8, 8, 220, '#1d1d22', 1.2)
         engraved(s, np.abs(b - .0060), .0014, .45); ground(s, e, gw, {'C': '#8b867e', 'A': '#bcbfc5', 'B': '#c3c6cc'}[style], {'C': .5, 'A': .1, 'B': .05}[style], 1.0)
         t = [(p, p + np.array([-g[1], g[0]]) * .0050 + g * .0026) for p, g in along(E, .0026, .06, .93)]; engraved(s, dist(shapely.multilinestrings(t), X, Y), .0008, .28 if style != 'C' else .16)      # toothed along the edge with a chisel, as reaping hooks are
-        if style == 'A': engraved(s, dist(mark(-.030, .118, .0042, 1), X, Y), .0013, .5); q = [p for p, g in along(LineString(c[30:-18]), .0070)]; punched(s, X, Y, q, .0011, .4)
-        if style == 'B': inlaid(s, np.where((Y > .19) & (X < .10), np.abs(b - .0030), 1), .0015); engraved(s, np.where(e > gw + .0015, dist(vine(LineString(c[46:-16] + nl[46:-16] * -.0005), .010, .017), X, Y), 1), .0011, .4)
+        if style == 'A': engraved(s, dist(mark(-.0105, .098, .0042, 1), X, Y), .0013, .5); q = [p for p, g in along(LineString(c[30:-18]), .0070)]; punched(s, X, Y, q, .0011, .4)
+        if style == 'B': inlaid(s, np.where((Y > .050) & (X < .10), np.abs(b - .0030), 1), .0015); engraved(s, np.where(e > gw + .0015, dist(vine(LineString(c[46:-16] + nl[46:-16] * -.0005), .010, .017), X, Y), 1), .0011, .4)
         arris(s, D, .0014, .35 if style == 'C' else .65)
     plate(me, style.lower() + '_sick', pl, h, paint, base=base, seed=seed, step=.0028 if style != 'B' else .0020, inner=2.2 if style != 'B' else 3.4, rough={'C': .72, 'A': .5, 'B': .42}[style], met={'C': .3}.get(style, .5))
     if style == 'C': lathe(me, IRON(), [(.0125, -.014), (.0148, -.012), (.0148, .010), (.0115, .013), (.008, .028), (.0001, .030)], 12); helix(me, CORD(), -.011, .007, .0158, .0023, 3.8); tails(me, CORD(), -.008, .0156, .040, .0019, .7); stud(me, IRON(), (-.004, .022, .0072), .0030, 'z', 1, .6, 6)
     if style == 'A':
         lathe(me, DARK(), [(.0130, -.016), (.0152, -.013), (.0146, -.004), (.0162, -.001), (.0146, .002), (.0146, .008), (.0170, .012), (.0152, .018), (.0100, .032), (.0001, .036)], 14); ring(me, IRONWIRE(), .0150, .0016, -.009); ring(me, IRONWIRE(), .0150, .0016, .005)
-        for s in (1, -1): stud(me, STEEL(), (-.011, .044, .0060 * s), .0034, 'z', s, .6)
+        for s in (1, -1): stud(me, STEEL(), (-.010, .032, .0060 * s), .0034, 'z', s, .6)
     if style == 'B':
         fluted(me, BLACK(), [(.0140, -.026), (.0150, -.010), (.0145, .008)], 8, .07, 8, 32, 10); lathe(me, BLACK(), [(.0145, .008), (.0180, .014), (.0165, .020), (.0110, .032), (.0001, .040)], 8); [band(me, BRASS(), .0148, y, .0026, .0026, 16) for y in (-.026, .008)]; ring(me, WIRE(), .0166, .0016, .0185)
-        for s in (1, -1): stud(me, BRASS(), (-.012, .046, .0060 * s), .0034, 'z', s, .6)
-    sides(me, style, .0074, -.022, .076, .0050); return me
+        for s in (1, -1): stud(me, BRASS(), (-.011, .036, .0060 * s), .0034, 'z', s, .6)
+    sides(me, style, .0074, -.0165, .060, .0050); return me
 
 # ------------------------------------------------------------------ war pick
 def beak(me, mt, pts, rad, n=8):

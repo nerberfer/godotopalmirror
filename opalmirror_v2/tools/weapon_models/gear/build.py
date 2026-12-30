@@ -22,9 +22,9 @@ HEADS = {'hatchet': heads.hatchet, 'pick': heads.pick, 'maul': heads.mace, 'spea
 EDGE = {'hatchet': {'A': ((.172, -.070), (.188, .132)), 'B': ((.166, -.048), (.180, .146)), 'C': ((.162, -.034), (.166, .126))},
         'pick': {'A': ((-.086, .062), (.234, .068)), 'B': ((-.090, .062), (.234, .066)), 'C': ((-.084, .060), (.232, .067))},
         'maul': dict.fromkeys('ABC', ((0, .288), (0, .387))), 'spear': dict.fromkeys('ABC', ((0, .330), (0, .303))),
-        'sickle': dict.fromkeys('ABC', ((.098, .352), (.001, .215)))}
-# length, hand, half the grip, radius of each pool's shaft
-POOLS = {'short': (.50, .36, .075, .0165), 'spear': (.70, .36, .080, .0160), 'maul': (.44, .225, .075, .0180), 'sickle': (.20, .099, .055, .0125)}
+        'sickle': dict.fromkeys('ABC', ((.098, .189), (.001, .052)))}
+# length, hand (Weapon3D.GRIP), half the grip, radius of each pool's shaft
+POOLS = {'short': (.50, .36, .075, .0165), 'spear': (.70, .36, .080, .0160), 'maul': (.44, .225, .075, .0180), 'sickle': (.17, .062, .042, .0125)}
 KINDS = {'wood': 'ash', 'bone': 'bone', 'iron': 'iron', 'crystal': 'crystal', 'long': 'long'}
 LONG = 1.25                 # Weapon3D.LONG
 

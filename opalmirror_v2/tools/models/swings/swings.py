@@ -36,7 +36,7 @@ HEADS = {
              "back": (-0.100, 0.352, 0.0),                              # the back spike (Weapon3D: blade_a)
              "top": (0.0, 0.484, 0.0),                                  # the top spike (Weapon3D.TOP_SPIKE)
              "wrist": 250.0},                                           # a relaxed grip: the wrist kept near straight
-    # the sickle is held a little way up its short grip ("hand": metres from the model's grip point; Offhand3D.HAND_Y).
+    # the sickle is held a little way up its short grip ("hand": metres from the model's grip point; Weapon3D.HAND_Y).
     # Its points here are measured from the hand: the middle of the inner (cutting) edge, and the point of the blade.
     "sickle": {"yaw": 55.0, "grip": "hammer", "hand": 0.18, "strike": (0.038, 0.400, 0.0), "top": (0.120, 0.486, 0.0),
                "wrist": 60.0},

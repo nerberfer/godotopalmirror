@@ -7,13 +7,13 @@ from kit import _m
 from heads import setting, band, cusped, foil
 import hands, glb_kit
 from hands import *
-from hands import _wrap, _Placed
+from hands import _Placed
 from staffs import put, COPPER
 EYE = np.array([.074582, -.000165, -.028321])            # where the rope leaves the docked hook (the game's rope is set to it)
 HOOK = M(T(*(EYE + (0, 0, .0096))), np.array([[0, 0, 1., 0], [1., 0, 0, 0], [0, 1., 0, 0], [0, 0, 0, 1.]]), S(.8, .8, .8))       # hooks: +Y forward, X across the hand, +Z off it
 def glove(me):
     with spread_hand():
-        v = sculpt(lambda F, S_: np.full(F.shape, .0012)); ir = IRON(); V, F, uv = skin_mesh(v, 6600, False); side, where = hands.texels(V, F, uv, 2300); s = Srf3(side, where, '#453022', 76, 2300, .66)
+        v = sculpt(lambda F, S_: np.full(F.shape, .0012)); ir = IRON(); V, F, uv = skin_mesh(v, 6600, False); side, where = hands.texels(V, F, uv, 2300); s = Srf3(side, where, '#453022', 76, 2300, .66, v=v)
         leather(s, v, 1.6); seams(s, 2.75, '#7a6a4e'); points(s, v, '#7a6a4e'); k = s.full(np.where((s.F >= 0) & (np.abs(s.A) > 1.55) & (s.S > .3), 1., 0)); s.lay('#241912', k * .6, .75); pal = s.full(np.clip((CX - .006 - s.P[:, 0]) / .004, 0, 1) * (s.F < 0)); s.lay('#241912', pal * .55, .78)
         for j, a, b in ((1, 1.12, 1.88), (3, 1.15, 1.9), (4, 1.2, 2.0)): q = np.where(s.F == j, np.maximum(np.maximum(a - s.S, s.S - b) * .036, (np.abs(s.A) - 1.1) * .010), 9.); m = s.full((q < 0) * 1.); s.lay('#5d4630', m * .75, .7, 0, .45); stitched(s, np.abs(q + .0020), (s.S * .036 + s.A * .010), .0008, .0034, '#9a865f', .2)
         s.fill(); mt = dressed('fine_l_glove', s, depth=1.5, ao=.35); g = me._g(mt); g[0].extend(V[F].reshape(-1, 3)); g[1].extend(uv.reshape(-1, 2))
@@ -57,14 +57,20 @@ def gear(me):
 
 # ---------------------------------------------------------------- its bones: open, then closed on the rope
 def turn(a, b): a = a / np.linalg.norm(a); b = b / np.linalg.norm(b); v = np.cross(a, b); s = np.linalg.norm(v); k = v / max(s, 1e-9); K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]]); t = math.atan2(s, a @ b); return np.eye(3) + math.sin(t) * K + (1 - math.cos(t)) * K @ K
+# the open hand closed on the rope: each finger's height, width, bones, where it starts (deg, radius), how far out it wraps, its slant
+ROPE = .027
+FINGERS = ((.0325, .0215, (.065, .038, .030), 30, .050, .039, -.0015), (.0100, .0225, (.072, .045, .031), 26, .053, .040, 0.), (-.0125, .0210, (.067, .042, .030), 33, .050, .039, .001), (-.0330, .0178, (.053, .030, .027), 46, .046, .035, .0025))
+def _wrap(p0, L, R):
+    """Where a bone L long from p0 ends (its angle round the grip), at radius R."""
+    r0 = math.hypot(p0[0], p0[2]); return math.atan2(p0[2], p0[0]) + math.acos(max(-1., min(1., (r0 * r0 + R * R - L * L) / (2 * r0 * R))))
 def rig():
     fist = []
     for y, wy, lens, a0, r0, R, dy in FINGERS:
         a0 = math.radians(a0); p = [np.array([r0 * math.cos(a0), y, r0 * math.sin(a0)])]
         for k, L in enumerate(lens): rr = R - .003 * (k == 2); a = min(_wrap(p[-1], L, rr), math.radians(300)); p.append(np.array([rr * math.cos(a), y + dy * (k + 1), rr * math.sin(a)]))
         fist.append(p)
-    fist.append([np.array(p) for p in ((RG + .016, .03, -.04), (.012, .05, -.046), (-.016, .053, -.036), (-.037, .047, -.013))]); root = Node('GripRoot'); jo = [root]; posed, ch, lq = [], [], {}
-    for c, ((op, r), fp) in enumerate(zip(JO, fist)):
+    fist.append([np.array(p) for p in ((ROPE + .016, .03, -.04), (.012, .05, -.046), (-.016, .053, -.036), (-.037, .047, -.013))]); root = Node('GripRoot'); jo = [root]; posed, ch, lq = [], [], {}
+    for c, ((op, r, _), fp) in enumerate(zip(JO, fist)):
         parent, head, R0 = root, np.zeros(3), np.eye(3); q = [op[0]]
         for k in range(3): nd = Node(f'G{c}_{k}', t=tuple(op[k] - head)); parent.add(nd); jo.append(nd); R1 = turn(op[k + 1] - op[k], fp[k + 1] - fp[k]); lq[nd.name] = np.asarray(glb_kit.mat_to_quat(R0.T @ R1), float); q.append(q[-1] + R1 @ (op[k + 1] - op[k])); parent, head, R0 = nd, op[k], R1
         ch.append((op, r * 1.05 if c < 4 else .016)); posed.append(q)

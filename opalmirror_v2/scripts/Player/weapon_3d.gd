@@ -16,7 +16,9 @@ const DIR := "res://assets/models/weapons/"
 const HEADS := ["hatchet", "pick", "maul", "spear", "sickle"]
 ## Which shafts a head sits on (hafts_<pool>.glb), and how far down each the hand is.
 const POOL := {"hatchet": "short", "pick": "short", "maul": "maul", "spear": "spear", "sickle": "sickle"}
-const GRIP := {"short": 0.36, "maul": 0.225, "spear": 0.36, "sickle": 0.099}
+const GRIP := {"short": 0.36, "maul": 0.225, "spear": 0.36, "sickle": 0.062}
+## The fist this far over the pivot (pivot units): the sickle's swings are posed with its hand there (swings.py).
+const HAND_Y := {"sickle": 0.2}
 const LONG := 1.25                 # the Long Shaft's length against the others (and its grip)
 
 
@@ -104,7 +106,7 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	_prep(head_node, head)
 	_blade_a = head_node.find_child("blade_a", true, false)
 	_blade_b = head_node.find_child("blade_b", true, false)
-	_model.position.y = GRIP[pool] * (LONG if haft.type == "long" else 1.0)      # the grip sits on the pivot
+	_model.position.y = GRIP[pool] * (LONG if haft.type == "long" else 1.0) + float(HAND_Y.get(head.type, 0.0))      # the grip sits in the fist
 	set_gems(head_node, gem.type if gem != null else "")
 	looks = Looks.new()
 	_model.add_child(looks)

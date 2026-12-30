@@ -15,7 +15,6 @@ const HANDS := "res://assets/models/hands/hand_%s_%s.glb"
 const SHIELD := "res://assets/models/shield/shield_%s_%s_%s.glb"
 const STAFF := "res://assets/models/staff/staff_%s_%s.glb"
 const HOOK := "res://assets/models/hook/hook_%s_%s.glb"
-const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
 ## How much bigger the hands are drawn than modelled, so every hand is the size of the Grappler's launcher fist on
 ## screen whatever it holds. The sickle is held larger than the other weapons (Viewmodel.HEAD_REST), its hand with it.
 const HAND_SIZE := 1.35
@@ -148,7 +147,7 @@ func set_class(cls: String) -> void:
 func fit_hand(head_type: String) -> void:
 	if not _hand_r:
 		return
-	_hand_y = float(HAND_Y.get(head_type, 0.0))
+	_hand_y = float(Weapon3D.HAND_Y.get(head_type, 0.0))
 	_hand_k = float(HAND_SIZE_HEAD.get(head_type, HAND_SIZE))
 	_yaw = float(GRIP_YAW.get(head_type, HAND_YAW))
 	_swivel.clear()
