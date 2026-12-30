@@ -1,6 +1,6 @@
 ---
 paths:
-  - "opalmirror_v2/scripts/Player/{weapon_movesets,weapon_3d,weapon_looks,viewmodel}.gd"
+  - "opalmirror_v2/scripts/Player/{weapon_movesets,weapon_3d,weapon_looks,viewmodel,hand_motion,hand_acts}.gd"
   - "opalmirror_v2/shaders/weapon/**"
   - "opalmirror_v2/tools/weapon_models/**"
   - "opalmirror_v2/tools/qa/{moves_frames,swing_onion,weapon_looks_test,weapon_looks_shot}.gd"

@@ -2253,7 +2253,7 @@ func _update_staff(delta: float) -> void:
 			skill_fx.on_cast(ItemDB.spell_info(kind).color)
 			Sfx.play({"arcane": "arcane_bolt", "firebolt": "firebolt", "frost": "frost_shards",
 				"spark": "chain_spark", "stone": "stone_fist", "blink": "blink", "ward": "ward_cast"}.get(kind, "arcane_bolt"))
-			viewmodel.cast(ItemDB.spell_info(kind).color)
+			viewmodel.cast(ItemDB.spell_info(kind).color, "arcane" if kind in ["firebolt", "frost"] else kind)
 		else:
 			DamageNumber.spawn(get_parent(), global_position + fwd_point(2.0) + Vector3.UP * 0.8, "NO TARGET", Color(0.7, 0.7, 0.8))
 	var shown := float(spell_charges) + (_spell_reload / maxf(float(st.spell_cd), 0.01) if spell_charges < mx else 0.0)

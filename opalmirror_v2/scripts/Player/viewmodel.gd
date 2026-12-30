@@ -125,6 +125,12 @@ const ARM_RELAX := Vector2(-6, 46)   # where the fist sits at ease, from the aim
 var _speed := 0.0
 const HandMotion := preload("res://scripts/Player/hand_motion.gd")
 var motion := HandMotion.new()   # how the hands trail your turns, jumps, landings and dashes
+const HandActs := preload("res://scripts/Player/hand_acts.gd")
+var acts := HandActs.new()       # weapon changes, the off-hand's moves and each class's way of standing
+var _w_shown := []               # what is in the weapon hand, and in the other, to tell a change of weapon
+var _o_shown := []
+var _w_wait := false             # the old one is on its way down; the new one is built when it is out of sight
+var _o_wait := -1.0
 var _kick := 0.0
 ## 3D swing channels from the combo pose (MeleeCombo paths): x = lean into the scene (deg),
 ## y = twist about the haft (deg), z = depth (x the usual distance). _x_mix blends the lean
@@ -197,13 +203,67 @@ func _ready() -> void:
 	skills.view = self
 	add_child(skills)
 	rebuild()
+	_rebuild_off()
+	_w_shown = _held_parts(WEAPON_PARTS)
+	_o_shown = _held_parts(OFF_PARTS)
+	Game.stats_changed.connect(_refit)
+
+
+const WEAPON_PARTS := ["head", "haft"]
+const OFF_PARTS := ["face", "rim", "emblem", "staff", "hook", "glove"]
+
+func _held_parts(slots: Array) -> Array:
+	var out := [Game.player_class]
+	for sl in slots:
+		var it = Game.equipped.get(sl)
+		out.append([] if it == null else [it.get("type", ""), it.get("rarity", 0), it.get("name", "")])
+	return out
+
+
+## Your gear or your numbers changed. A different weapon or off-hand is put away and the new one brought up; anything
+## else (a gem, a status) just changes on it. A swing never waits for it.
+func _refit() -> void:
+	var w := _held_parts(WEAPON_PARTS)
+	var o := _held_parts(OFF_PARTS)
+	var show: bool = HandMotion.on and is_inside_tree() and w[0] == _w_shown[0] and _t > 0.5
+	if show and w != _w_shown and not (_combo or swinging or _meteor_up):
+		if not _w_wait:
+			acts.start_swap(HandMotion.HEFT.get(Game.equipped.head.type, 1.0))
+			_w_wait = true
+	elif not _w_wait or not show:
+		_w_wait = false
+		rebuild()
+	if show and o != _o_shown:
+		if _o_wait < 0.0:
+			_o_wait = HandActs.AWAY
+			acts.play("off_away")
+	elif _o_wait < 0.0 or not show:
+		_o_wait = -1.0
+		_rebuild_off()
+	_w_shown = w
+	_o_shown = o
+
+
+## The hands' own moves for this frame, and the new weapon built once the old one is down.
+func _step_acts(delta: float) -> void:
+	if _w_wait and (acts.swap_t < 0.0 or acts.swap_t + delta >= HandActs.AWAY or _combo or _meteor_up):
+		_w_wait = false
+		rebuild()
+	if _o_wait >= 0.0:
+		_o_wait -= delta
+		if _o_wait < 0.0:
+			_rebuild_off()
+			acts.play("off_up")
+	acts.step(delta, Game.player_class, _block, _combo or swinging or _meteor_up or _flask_up or _hook_out or _speed > 0.6
+			or not (get_parent() as Player).is_on_floor() or climb_k() > 0.0)
+	if _combo or _meteor_up:
+		acts.swap_t = -1.0
+
+
+func _rebuild_off() -> void:
 	rebuild_shield()
-	Game.stats_changed.connect(rebuild)
-	Game.stats_changed.connect(rebuild_shield)
 	rebuild_grapple()
-	Game.stats_changed.connect(rebuild_grapple)
 	rebuild_staff()
-	Game.stats_changed.connect(rebuild_staff)
 
 
 ## Re-assemble both sides of the shield (hidden with no face).
@@ -286,8 +346,9 @@ func set_spell_color(c: Color) -> void:
 
 
 ## Casting: the staff thrusts forward and the tip flares.
-func cast(c: Color) -> void:
+func cast(c: Color, kind: String = "arcane") -> void:
 	_cast_k = 1.0
+	acts.play(kind if HandActs.ACTS.has(kind) else "arcane")
 	set_spell_color(c)
 
 
@@ -327,6 +388,9 @@ func hook_model() -> Array:
 func set_hook_out(out: bool) -> void:
 	if out and not _hook_out:
 		_fire_k = 1.0
+		acts.play("fire")
+	elif _hook_out and not out:
+		acts.play("dock")
 	_hook_out = out
 	if _hook_sprite and is_instance_valid(_hook_sprite):
 		_hook_sprite.visible = not out
@@ -339,6 +403,8 @@ func set_block(on: bool) -> void:
 ## A hit landed on the raised shield (perfect = flash bright).
 func shield_hit(perfect: bool) -> void:
 	_shield_hit = 1.0
+	if _block:
+		acts.play("perfect" if perfect else "hit")
 	_shield.modulate = Color(1.8, 2.0, 2.2) if perfect else Color(1.25, 1.2, 1.15)
 	if perfect:
 		_flash = 1.0
@@ -347,6 +413,7 @@ func shield_hit(perfect: bool) -> void:
 func bash() -> void:
 	_bash_k = 1.0
 	_flash = 1.0
+	acts.play("bash")
 
 
 ## Re-assemble the sprite from the equipped parts.
@@ -454,6 +521,13 @@ func _process(delta: float) -> void:
 		_rel_k = minf(_rel_k + delta / RETURN_TIME, 1.0)
 		_track_w = _rel_w * (1.0 - _rel_k * _rel_k * (3.0 - 2.0 * _rel_k))
 	_climb_t += delta
+	if HandMotion.on:
+		_step_acts(delta)
+	elif _w_wait or _o_wait >= 0.0:       # switched off halfway
+		_w_wait = false
+		_o_wait = -1.0
+		rebuild()
+		_rebuild_off()
 	_process_main(delta)
 	_process_flask(delta)
 	_move_hands(delta)
@@ -474,6 +548,18 @@ func _move_hands(delta: float) -> void:
 	_shield.position += o
 	_grapple.position += o
 	_staff.position += o
+	if HandMotion.on:
+		var a := acts.out
+		_rig.position += Vector2(a[HandActs.WX], a[HandActs.WY]) * motion.weapon_k
+		o = Vector2(a[HandActs.OX], a[HandActs.OY])
+		_shield.position += o
+		_grapple.position += o
+		_staff.position += o
+
+
+## The off-hand's own drive (a bash, a cast's thrust, the launcher's punch): 0..1, a little below as it recoils.
+func _drive(was: float) -> float:
+	return acts.out[HandActs.DRIVE] if HandMotion.on else was
 
 
 ## The 3D model follows the 2D pose: same grip point, roll, size and wrist turn.
@@ -489,8 +575,9 @@ func _update_3d() -> void:
 	_w3d_rect.modulate = _weapon.modulate * skills.fade()
 	var swing := rad_to_deg(_weapon.rotation - _idle_rot())
 	var mk := motion.weapon_k
-	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation - deg_to_rad(motion.weapon.roll) * mk,
-		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]) * (1.0 + motion.weapon.size * mk), _facing, swing, _x3, _x_mix)
+	var aw := Vector2(acts.out[HandActs.WROLL], acts.out[HandActs.WSIZE]) if HandMotion.on else Vector2.ZERO
+	_w3d.pose((_rig.position + _weapon.position) * k, -_weapon.rotation - deg_to_rad(motion.weapon.roll + aw.x) * mk,
+		absf(_weapon.scale.y) / WEAPON_SCALE * float(_rest()[1]) * (1.0 + (motion.weapon.size + aw.y) * mk), _facing, swing, _x3, _x_mix)
 	var tw := _track_w if _combo or _rel_k < 1.0 else 0.0
 	var fw := _from_w if _combo else 0.0
 	# swings authored with the arm's joints: the arm rig is posed from them (blends run through the joints)
@@ -530,19 +617,21 @@ func _update_3d() -> void:
 		# the 3D off-hand rides on the (hidden) sprites' motion
 		if _off.has_shield:
 			_shield.visible = false
-			var kb := _block_k * _block_k * (3.0 - 2.0 * _block_k)
+			var kb := _guard_k()
 			_off.pose_shield((_shield.position + SHIELD_3D_CARRY.lerp(SHIELD_3D_BLOCK, kb)) * k, kb,
-				sin(_bash_k * PI), _flash)
+				_drive(sin(_bash_k * PI)), _flash)
 		var arm := _off.has_arm and Game.equipped.get("hook") != null     # the launcher needs a hook
 		_off.set_arm_visible(arm)
 		if arm:
 			_grapple.visible = false
-			_off.pose_arm((_grapple.position + ARM_3D) * k, sin(_fire_k * PI * 0.5), _hook_out, _arm_bob, 1.0 - _arm_ready)
+			_off.pose_arm((_grapple.position + ARM_3D) * k, _drive(sin(_fire_k * PI * 0.5)), _hook_out, _arm_bob, 1.0 - _arm_ready)
 		if _off.has_staff:
 			_staff.visible = false
-			var ck := sin(_cast_k * PI * 0.5)
+			var ck := _drive(sin(_cast_k * PI * 0.5))
 			_off.pose_staff((_staff.position - Vector2(30, -22) * ck + STAFF_3D) * k, ck,
 				0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006), _spell_c)
+		if HandMotion.on:
+			_off.turn_off_hand(Vector3(acts.out[HandActs.RX], acts.out[HandActs.RY], acts.out[HandActs.RZ]), acts.out[HandActs.NEAR])
 		_off.pose_climb(climb_k(), _climb_t / maxf(_climb_len, 0.01), _climb_lip, _climb_fwd, (get_parent() as Player).camera)
 
 
@@ -642,9 +731,10 @@ func _screen() -> Vector2:
 func _process_main(delta: float) -> void:
 	_t += delta * (1.0 + _speed * 0.9)
 	var amp := clampf(_speed / 6.0, 0.0, 1.0)
-	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5)
+	_bob = Vector2(sin(_t * 1.0) * 6.0, absf(cos(_t * 1.0)) * 5.0) * amp + Vector2(0, sin(_t * 0.35) * 1.5) * (0.0 if HandMotion.on else 1.0)
 	_kick = move_toward(_kick, 0.0, delta * 6.0)
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _kick * 3.0
+	var still := 0.0 if HandMotion.on else 1.0       # HandActs has its own moves for these
 	# glance bounce: out fast, then eased back to rest
 	_bounce_t = minf(_bounce_t + delta, BOUNCE_TIME)
 	var bu := _bounce_t / BOUNCE_TIME
@@ -657,7 +747,7 @@ func _process_main(delta: float) -> void:
 	_bash_k = move_toward(_bash_k, 0.0, delta * 4.0)
 	_flash = move_toward(_flash, 0.0, delta * 3.5)
 	_shield.modulate = _shield.modulate.lerp(Color.WHITE, minf(1.0, delta * 8.0))
-	var k := _block_k * _block_k * (3.0 - 2.0 * _block_k)
+	var k := _guard_k()
 	var sc: float = lerpf(SHIELD_SCALE, SHIELD_BLOCK_SCALE, k) + 0.3 * sin(_bash_k * PI)
 	# turn: 0 deg = front faces you, 180 = back faces you
 	var turn := lerpf(CARRY_TURN, 180.0, k)
@@ -670,7 +760,7 @@ func _process_main(delta: float) -> void:
 	var width := maxf(absf(c), 0.06)
 	var carry := Vector2(0, screen.y) + Vector2(SHIELD_CARRY.x, -SHIELD_CARRY.y) + Vector2(-_bob.x * 0.6, _bob.y)
 	var raised := Vector2(screen.x * 0.5 - SHIELD_SIZE.x * sc * 0.42, screen.y - SHIELD_SIZE.y * sc * 0.36)
-	_shield.position = carry.lerp(raised, k) + Vector2(-5, 8) * _shield_hit + Vector2(0, -16) * sin(_bash_k * PI) + shake
+	_shield.position = carry.lerp(raised, k) + (Vector2(-5, 8) * _shield_hit + Vector2(0, -16) * sin(_bash_k * PI)) * still + shake
 	_shield.rotation = lerpf(0.28, 0.03, k) - 0.06 * _shield_hit
 	_shield.scale = Vector2(sc * width, sc)
 	# the turned-away edge darkens a touch, so the turn reads as depth
@@ -679,7 +769,7 @@ func _process_main(delta: float) -> void:
 	_back.modulate = Color(shade, shade, shade)
 	# grapple glove: punches toward the middle when the hook fires, eases back
 	_fire_k = move_toward(_fire_k, 0.0, delta * 3.0)
-	var fk := sin(_fire_k * PI * 0.5)
+	var fk := _drive(sin(_fire_k * PI * 0.5))
 	# the launcher arm steps in tandem with the weapon (the same bob, a touch softer and a beat behind)
 	_arm_bob = _arm_bob.lerp(_bob, minf(1.0, delta * 14.0))
 	# at ease unless the grapple is in use: up fast when it fires, down slowly a moment after it comes back
@@ -697,13 +787,18 @@ func _process_main(delta: float) -> void:
 	_grapple.scale = Vector2.ONE * (GLOVE_SCALE + 0.25 * fk)
 	# staff: leans in from the bottom-left, thrusts on a cast, tip pulses
 	_cast_k = move_toward(_cast_k, 0.0, delta * 3.5)
-	var ck := sin(_cast_k * PI * 0.5)
+	var ck := _drive(sin(_cast_k * PI * 0.5))
 	var spos := Vector2(0, screen.y) + STAFF_POS + Vector2(-_bob.x * 0.6, _bob.y)
 	_staff.position = spos + Vector2(30, -22) * ck + shake
 	_staff.rotation = 0.38 - 0.22 * ck
 	_staff.scale = Vector2.ONE * (STAFF_SCALE + 0.2 * ck)
 	if _tip and is_instance_valid(_tip):
 		_tip.scale = Vector2.ONE * (0.8 + 0.15 * sin(Time.get_ticks_msec() * 0.006) + 1.2 * ck)
+
+
+## How far up the shield is.
+func _guard_k() -> float:
+	return acts.guard if HandMotion.on else _block_k * _block_k * (3.0 - 2.0 * _block_k)
 
 
 ## Plays the swing for the current head type. `speed` = attack speed multiplier.
@@ -764,7 +859,10 @@ func combo_end() -> void:
 	_from_w = 0.0
 	_trail_on = false
 	swinging = false
-	rebuild()
+	if _w_shown != _held_parts(WEAPON_PARTS):       # a new head ends the combo too: the old one is put away first
+		_refit()
+	elif not _w_wait:
+		rebuild()
 	_weapon.position = pos
 	_weapon.rotation = rot
 	_weapon.scale = Vector2.ONE * size

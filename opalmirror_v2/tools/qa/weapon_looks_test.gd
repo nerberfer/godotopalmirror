@@ -109,6 +109,7 @@ func _process(_d: float) -> bool:
 	Looks = load("res://scripts/Player/weapon_looks.gd")
 	p = get_first_node_in_group("Player")
 	game.god = true
+	load("res://scripts/Player/hand_motion.gd").on = false       # parts change in one frame, without being put away first
 	var bare := _count()
 	var tree: Object = game.tree
 	game.dev_looks = {"burn": 7}

@@ -382,6 +382,18 @@ func pose_arm(screen_px: Vector2, punch: float, hook_out: bool, sway := Vector2.
 		_hook.visible = not hook_out
 
 
+## Turns what the off-hand holds about the fist (deg, as you see it) and brings it nearer (m): HandActs' share, after
+## it has been posed.
+func turn_off_hand(deg: Vector3, near: float) -> void:
+	if not w3d.cam or (deg == Vector3.ZERO and near == 0.0):
+		return
+	var cb := w3d.cam.global_basis.orthonormalized()
+	var t := cb * Basis.from_euler(deg * (PI / 180.0)) * cb.inverse()
+	for r: Node3D in [_shield_root, _arm_root, _staff_root]:
+		r.basis = t * r.basis
+		r.position += (w3d.cam.position - r.position).normalized() * near
+
+
 func set_arm_visible(on: bool) -> void:
 	_arm_root.visible = on
 
