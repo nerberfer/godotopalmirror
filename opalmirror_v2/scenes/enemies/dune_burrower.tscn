@@ -105,6 +105,7 @@ flinch_reel = {"W14": 4.0, "W16": 4.0, "W18": 4.0, "W20": 4.0, "W22": 4.0, "W24"
 stagger_from = Array[String](["idle", "slither", "bite"])
 flinch_chain = "W"
 death_knock = 0.4
+death_spin = 60.0
 death_thud = -1.0
 death_dust = Color(0.8, 0.68, 0.5, 1)
 death_end = "swallow"

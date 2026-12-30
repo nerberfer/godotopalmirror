@@ -13,6 +13,9 @@ const HOLD := 0.05                # s it stays over at the least (the hit-stop i
 const SPRING_K := 190.0           # then back: one small overshoot, no shaking
 const SPRING_C := 19.0
 const MOST := 1.6                 # times a Solid hit
+const LAST_HOLD := 0.1            # the blow that kills: thrown further, held, then let go of slowly into the death clip
+const LAST_K := 34.0
+const LAST_C := 11.5
 const BUSY := 0.5                 # while an attack winds up, so its pose still reads
 const REEL_RATE := 5.2            # rad/s it rolls round while staggered
 ## A `chain` is a worm: a blow buckles it where it lands and the bend runs out along the body, it doesn't tip over whole.
@@ -43,6 +46,7 @@ var _j: Array[Joint] = []
 var _links: Array[int] = []       # the chain's bones, in order
 var _at_link := {}                # bone -> its joint, on the chain
 var _going := false
+var _last := false                # dead: what it is thrown into is the last thing it does
 var _reel_k := 0.0
 var _droop := Vector3.ZERO         # the axis a chain hangs over
 var _t := 0.0
@@ -115,7 +119,7 @@ func strike(at: Vector3, blow: Vector3, strength: float, busy: bool) -> void:
 	var c := inv * at
 	var f := (inv.basis * blow).normalized()
 	var per_m := sk.global_basis.get_scale().x
-	var s := minf(strength, MOST) * (BUSY if busy else 1.0)
+	var s := strength if _last else minf(strength, MOST) * (BUSY if busy else 1.0)
 	var near := 0.0001
 	var ws: Array[float] = []
 	for j in _j:
@@ -126,7 +130,7 @@ func strike(at: Vector3, blow: Vector3, strength: float, busy: bool) -> void:
 		var j := _j[i]
 		var turn := Vector3.ZERO
 		j.wait = 0.0
-		j.hold = HOLD
+		j.hold = LAST_HOLD if _last else HOLD
 		if j.open:
 			turn = Vector3.RIGHT * deg_to_rad(jaw_deg) * s
 		elif not _links.is_empty() and j.most > 0.0:
@@ -138,9 +142,15 @@ func strike(at: Vector3, blow: Vector3, strength: float, busy: bool) -> void:
 			var r := c - _origin(j)
 			r = (r + Vector3.UP * 0.4 * r.length()).normalized()      # a blow straight at the joint still throws it back
 			turn = r.cross(f).limit_length(1.0) * j.most * s * lerpf(0.25, 1.0, ws[i] / near)
-		j.to = (j.turn * 0.35 + turn).limit_length(j.most * MOST)
+		j.to = (j.turn * 0.35 + turn).limit_length(j.most * (s if _last else MOST))
 		j.speed = Vector3.ZERO
 	_going = true
+
+
+## The blow that kills (EnemyModel._felled).
+func last(at: Vector3, blow: Vector3, strength: float) -> void:
+	_last = on
+	strike(at, blow, strength, false)
 
 
 ## Once a frame (EnemyModel). `held`: stopped by the hit. `reeling`: a stagger has it.
@@ -155,6 +165,8 @@ func step(delta: float, held: bool, reeling: bool) -> void:
 		return
 	var snap := SNAP if _links.is_empty() else CHAIN_SNAP
 	var rest := true
+	var k := LAST_K if _last else SPRING_K
+	var c := LAST_C if _last else SPRING_C
 	for j in _j:
 		if j.wait > 0.0:
 			rest = false
@@ -170,7 +182,7 @@ func step(delta: float, held: bool, reeling: bool) -> void:
 		while left > 0.0:
 			var dt := minf(left, 1.0 / 120.0)
 			left -= dt
-			j.speed += (-j.turn * SPRING_K - j.speed * SPRING_C) * dt
+			j.speed += (-j.turn * k - j.speed * c) * dt
 			j.turn += j.speed * dt
 		if j.turn.length() > 0.002 or j.speed.length() > 0.02:
 			rest = false

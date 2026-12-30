@@ -103,6 +103,7 @@ flinch = {"Body": 9.0, "Crown": 20.0, "Gyro0": 16.0, "Gyro1": 16.0}
 stagger_from = Array[String](["float", "charge_bolt", "sight", "ring_throw", "volley"])
 flinch_reel = {"Body": 13.0, "Crown": 10.0}
 death_knock = 0.8
+death_spin = 110.0
 death_thud = 0.9
 death_dust = Color(0.72, 0.62, 0.85, 1)
 death_end = "dry"

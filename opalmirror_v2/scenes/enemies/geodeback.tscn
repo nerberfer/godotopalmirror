@@ -129,6 +129,7 @@ flinch_jaw_deg = 14.0
 stagger_clip = "stunned"
 stagger_from = Array[String](["idle", "walk", "stomp", "roar", "emerge"])
 death_knock = 0.3
+death_spin = 14.0
 death_thud = 0.75
 death_dust = Color(0.6, 0.55, 0.64, 1)
 death_end = "sand"

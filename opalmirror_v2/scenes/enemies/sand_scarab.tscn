@@ -99,6 +99,7 @@ flinch = {"Head": 26.0, "Body": 9.0, "Abd0": 14.0}
 stagger_clip = "stunned"
 stagger_from = Array[String](["fly"])
 death_knock = 2.2
+death_spin = 100.0
 death_thud = 0.5
 death_dust = Color(0.8, 0.68, 0.5, 1)
 

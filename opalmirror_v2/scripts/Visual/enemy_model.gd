@@ -110,6 +110,11 @@ var _aim: Node3D = null
 @export var death_sink := 1.0
 ## How far a heavy kill knocks the body along the blow (m); an ordinary kill moves it a little.
 @export var death_knock := 0.6
+## The most degrees a sideways cut spins the body round as it goes down (a rooted one, "swallow": how far round it
+## comes down toward the way of the cut). 0: only its joints are thrown.
+@export var death_spin := 0.0
+## A rooted body whose heavy clip bursts backward: it is turned so that this goes the way of the blow.
+@export var death_aim := false
 ## Seconds into the death clip when the body hits the floor (dust kicked up), and the same in the heavy clip.
 @export var death_thud := 0.5
 @export var death_thud_heavy := -1.0
@@ -182,6 +187,22 @@ const DRIFT_TIME := 2.0
 const DRIFT_FROM := 0.3
 const KNOCK_TIME := 0.45
 const ORDINARY_KNOCK := 0.15
+## How each weapon's killing blow leaves the body (Drayton approved the animation review, Dec 29 2026), on top of its
+## own death clip: carry = how far it goes along the blow, spin = how much a sideways cut turns it, crush = how far a
+## downward one flattens it, throw = how far its head and limbs go (times a Solid hit's flinch).
+const DEATH_BLOWS := {
+	"sickle": {"carry": 0.8, "spin": 1.2, "crush": 0.3, "throw": 1.5},
+	"hatchet": {"carry": 1.0, "spin": 1.0, "crush": 0.6, "throw": 1.6},
+	"pick": {"carry": 0.8, "spin": 0.6, "crush": 0.6, "throw": 1.7},
+	"spear": {"carry": 1.5, "spin": 0.5, "crush": 0.3, "throw": 1.4},
+	"maul": {"carry": 1.5, "spin": 0.8, "crush": 1.3, "throw": 2.0},
+	"": {"carry": 1.0, "spin": 0.4, "crush": 0.0, "throw": 1.1},      # a spell, a bash, a burn
+}
+const KILL_KNOCK := 0.32        # m an ordinary kill carries the body, times the weapon's carry
+const BLOW_FRESH := 0.3         # s: a death later than this wasn't the blow's (poison, a burn)
+const HOP := 2.4                # m/s a rising cut lifts a light body
+const SWAY_TIME := 1.0          # s a rooted body takes to come round as it falls
+const AIM_MOST := 1.05          # rad (death_aim)
 const GLOW_FADE := 1.2
 const DRY_TIME := 0.9            # "dry": paling to dust before it crumbles
 const PIECE_TIME := 0.45         # each piece crumbling away
@@ -236,6 +257,14 @@ var _tip_v := Vector2.ZERO
 var _sq := 0.0                  # + stretched up, - squashed
 var _sq_v := 0.0
 var _blow := Vector3.ZERO       # direction of the last hit (for the death)
+var _blow_at := Vector3.INF     # where it landed,
+var _blow_way := Vector3.ZERO   # the way it really went, up and down too (ZERO: not a melee hit)
+var _blow_t := 0.0              # and when (s, this node's clock)
+var _clock := 0.0
+var _turn := 0.0                # rad the killing blow turns the body, over _turn_time
+var _turn_time := 0.5
+var _hop_v := 0.0               # m/s up from a rising cut
+var _way := {}                  # what the weapon that killed it does to a body (DEATH_BLOWS)
 var _shrug := -1.0              # s into a break-free shrug (< 0: none)
 var _box := AABB()              # the model's bounds in this node's space
 var _heavy := false             # the last hit was a finisher or Flawless
@@ -443,11 +472,13 @@ static func _mipped(tex: Texture2D) -> Texture2D:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	if _end >= 0.0:
 		_end_step(delta)
 		return
 	if _dead:
 		if _flinch:
+			_flinch.watch(delta, Vector3.ZERO, false)
 			_flinch.step(delta, false, false)       # the blow that killed it springs back as it falls
 		_die_step(delta)
 		return
@@ -527,6 +558,9 @@ func hit(dir: Vector3, strength: float, heavy: bool = false, at := Vector3.INF, 
 	dir = dir.normalized()
 	_blow = dir
 	_heavy = heavy
+	_blow_at = at
+	_blow_way = blow
+	_blow_t = _clock
 	var resist: float = 1.0 - 0.4 * float(enemy.get("knockback_resist"))
 	var worn: float = 1.0 + 0.5 * (1.0 - float(enemy.call("poise_frac"))) if enemy.has_method("poise_frac") else 1.0
 	_tip_v += Vector2(dir.x, dir.z) * HIT_KICK * strength * resist * worn
@@ -654,6 +688,8 @@ func _start_death() -> void:
 	var dir := _blow
 	if dir == Vector3.ZERO and enemy.has_method("direction_to_player"):
 		dir = -(enemy.direction_to_player() as Vector3)
+	if HitFlinch.on and _clock - _blow_t < BLOW_FRESH and Vector2(_blow_way.x, _blow_way.z).length() > 0.05:
+		dir = _blow_way                  # the way it really went: a chop drives it away from you, not to the side
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3.BACK
 	# outlive the enemy node (it frees itself 0.4 s after dying): carry on in the level
@@ -674,7 +710,8 @@ func _start_death() -> void:
 	_fall = maxf(_model.global_position.y - floor_y, 0.0)
 	if death_fall == "drift":
 		_fall *= death_sink
-	var heavy := _heavy and _blow != Vector3.ZERO
+	var fresh := _clock - _blow_t < BLOW_FRESH
+	var heavy := _heavy and _blow != Vector3.ZERO and (fresh or not HitFlinch.on)
 	var clip := death_clip
 	if heavy and death_heavy_clip != "" and ap and ap.has_animation(death_heavy_clip):
 		clip = death_heavy_clip
@@ -692,6 +729,8 @@ func _start_death() -> void:
 			ap.speed_scale = 0.0                       # no death clip: it freezes where it was
 	# the blow carries the body a little (a heavy kill throws it), never through a wall
 	var dist := death_knock if heavy else minf(ORDINARY_KNOCK, death_knock)
+	if HitFlinch.on:
+		dist = _felled(dir, dist, heavy, fresh, clip == death_heavy_clip)
 	if dist > 0.0:
 		var from := Vector3(_death_base.x, floor_y + 0.5, _death_base.z)
 		var q := PhysicsRayQueryParameters3D.create(from, from + dir * (dist + 0.5), 1)
@@ -702,6 +741,37 @@ func _start_death() -> void:
 	if death_puff:
 		FX.puffs(get_parent(), enemy.call("center") if enemy.has_method("center") else global_position,
 				death_dust, 30 if heavy else 20, 2.2, 0.22, -0.6, 1.2)
+
+
+## The killing blow's own mark on the death: which way and how far the body is carried, spun, flattened or lifted and
+## its head and limbs thrown. The clip, its landing and anything that bursts keep their times. Returns the distance.
+func _felled(dir: Vector3, dist: float, heavy: bool, fresh: bool, bursts: bool) -> float:
+	var melee := fresh and _blow_way != Vector3.ZERO
+	var w = Game.equipped.get("head")
+	_way = DEATH_BLOWS.get(str(w.type) if melee and w != null else "", DEATH_BLOWS[""])
+	var light := 1.0 - 0.6 * float(enemy.get("knockback_resist"))
+	var way := _blow_way.normalized() if melee else dir
+	if _flinch and fresh:
+		var mid: Vector3 = enemy.call("center") if enemy.has_method("center") else global_position
+		_flinch.last(_blow_at if _blow_at != Vector3.INF else mid, way, float(_way.throw) * (1.15 if heavy else 1.0))
+	if not melee:
+		return dist
+	if death_spin > 0.0:
+		# a cut across the near side drags that side with it; one through the middle, or straight at it, doesn't turn it
+		var arm := _blow_at - global_position
+		arm.y = 0.0
+		var pull := arm.normalized().cross(way).y if arm.length() > 0.05 else 0.0
+		_turn = deg_to_rad(death_spin) * clampf(pull * 1.3, -1.0, 1.0) * float(_way.spin) * (1.0 if heavy else 0.7)
+		_turn_time = SWAY_TIME if death_end == "swallow" else 0.6
+		if way.y > 0.35:
+			_hop_v = HOP * light * way.y
+	elif death_aim and bursts:
+		var back := -(global_basis * _model.basis * forward)
+		_turn = clampf(angle_difference(atan2(back.x, back.z), atan2(dir.x, dir.z)), -AIM_MOST, AIM_MOST)
+		_turn_time = 0.12
+	if way.y < -0.3:
+		_sq_v -= 9.0 * float(_way.crush) * -way.y * light
+	return minf((death_knock if heavy else KILL_KNOCK) * float(_way.carry), death_knock * 1.5)
 
 
 func _die_step(delta: float) -> void:
@@ -717,7 +787,8 @@ func _die_step(delta: float) -> void:
 		if _fallen >= _fall and _fall > 0.3:
 			_thud = minf(_thud, _death_t)              # hit the floor before the clip's own thud
 	var k := clampf(_death_t / KNOCK_TIME, 0.0, 1.0)
-	global_position = _death_base + _knock * (1.0 - (1.0 - k) * (1.0 - k)) + Vector3.DOWN * _fallen
+	var hop := maxf(_hop_v * _death_t - 0.5 * DEATH_FALL * _death_t * _death_t, 0.0)
+	global_position = _death_base + _knock * (1.0 - (1.0 - k) * (1.0 - k)) + Vector3.UP * (hop - _fallen)
 	# the recoil tip and squash settle out
 	_tip = _tip.lerp(Vector2.ZERO, minf(delta * 8.0, 1.0))
 	_sq = lerpf(_sq, 0.0, minf(delta * 8.0, 1.0))
@@ -725,6 +796,9 @@ func _die_step(delta: float) -> void:
 	var b := Basis.from_scale(Vector3(1.0 - 0.5 * _sq, 1.0 + _sq, 1.0 - 0.5 * _sq) * _size)
 	if axis.length() > 0.0001:
 		b = Basis(axis.normalized(), _tip.length()).orthonormalized() * b
+	if _turn != 0.0:
+		var u := clampf(_death_t / _turn_time, 0.0, 1.0)
+		b = b * Basis(Vector3.UP, _turn * (smoothstep(0.0, 1.0, u) if death_end == "swallow" else 1.0 - pow(1.0 - u, 3.0)))
 	transform.basis = b
 	# dust where it lands
 	if _thud >= 0.0 and _death_t >= _thud:

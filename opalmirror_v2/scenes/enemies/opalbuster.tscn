@@ -132,6 +132,7 @@ flinch_jaw_deg = 14.0
 stagger_clip = "stunned"
 stagger_from = Array[String](["idle", "walk", "slam", "rampage", "throw", "land"])
 death_knock = 1.0
+death_spin = 22.0
 death_thud = 1.4
 death_break = 2.2
 death_break_heavy = 0.34
