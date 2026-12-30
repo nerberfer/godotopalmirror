@@ -1,0 +1,124 @@
+extends SceneTree
+## Makes the menus' item pictures (assets/ui/items/<kind>_<type>.png) from the game's own 3D models: every item ItemDB
+## knows, empty flasks, the healing draught and the merchant's order. Run it again whenever a model changes
+## (weapon heads, shafts, gems, shield parts, staffs, hooks, wares.glb), then --import.
+## Usage: xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 320x180 --fixed-fps 60 -s tools/ui/item_pictures.gd
+## ONLY=head,gem makes just those kinds. OUT=<folder> writes somewhere else.
+const KINDS := ["head", "haft", "gem", "armor", "boots", "face", "rim", "emblem", "hook", "chain", "glove", "staff", "scroll", "flask"]
+const SHOT := 1024              # drawn this big, then shrunk: smooth edges without the outline going thin
+const SIZE := 192
+const EDGE := 6                 # empty pixels left round the item
+## How far each kind is turned to the side, in degrees.
+const YAW := {"head": -28.0, "gem": 18.0, "armor": -24.0, "boots": -22.0, "face": -26.0, "rim": -26.0, "emblem": -20.0, "hook": -20.0,
+	"glove": -20.0, "flask": -15.0, "potion": -15.0, "order": -30.0}
+## Long thin heads lie across the corner, so they fill the picture (degrees).
+const LEAN := {"head_pick": 38.0, "head_spear": -42.0, "head_sickle": -14.0}
+## Dark iron and wood are lifted, so they read on a dark slot (1 = as lit).
+const LIFT := {"head": 0.66, "haft": 0.72, "staff": 0.75, "hook": 0.8, "chain": 0.75, "glove": 0.85}
+
+var _wares
+var _queue: Array = []
+var _view: SubViewport
+var _pivot: Node3D
+var _f := 0
+var _i := -1
+
+
+func _process(_d: float) -> bool:
+	_f += 1
+	if _f < 3:
+		return false
+	if _f == 3:
+		_setup()
+		return false
+	match (_f - 4) % 3:
+		0:
+			_i += 1
+			if _i >= _queue.size():
+				print("ITEM PICTURES ", _queue.size())
+				quit()
+				return true
+			for c in _pivot.get_children():
+				c.free()
+			_pivot.add_child(_model(_queue[_i]))
+			_pivot.rotation_degrees = Vector3(14 if _queue[_i][0] == "order" else 8, YAW.get(_queue[_i][0], 0.0), LEAN.get("%s_%s" % [_queue[_i][0], _queue[_i][1]], 0.0))
+		2:
+			_save(_queue[_i])
+	return false
+
+
+func _model(q: Array) -> Node3D:
+	if q[0] == "order":
+		var p: Node3D = load("res://assets/models/props/package.glb").instantiate()
+		Outline.apply(p)
+		var box := AABB()
+		for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+			var x := Transform3D.IDENTITY
+			var n: Node = m
+			while n != p:
+				x = (n as Node3D).transform * x
+				n = n.get_parent()
+			var b := x * m.mesh.get_aabb()
+			box = b if box.size == Vector3.ZERO else box.merge(b)
+		var k := 0.55 / maxf(box.size.x, box.size.y)
+		p.scale = Vector3.ONE * k
+		p.position = -box.get_center() * k
+		return p
+	var it: Node3D = _wares.loose(q[0], q[1], 0.12)
+	if q[2]:
+		_wares.drain(it)
+	return it
+
+
+func _save(q: Array) -> void:
+	var img := _view.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	var used := img.get_used_rect()
+	if used.size.x == 0:
+		push_error("nothing drawn for %s" % [q])
+		return
+	img = img.get_region(used)
+	var k := float(SIZE - EDGE * 2) / maxi(used.size.x, used.size.y)
+	img.resize(maxi(roundi(used.size.x * k), 1), maxi(roundi(used.size.y * k), 1), Image.INTERPOLATE_LANCZOS)
+	var lift: float = LIFT.get(q[0], 1.0)
+	if lift != 1.0:
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				img.set_pixel(x, y, Color(pow(c.r, lift), pow(c.g, lift), pow(c.b, lift), c.a))
+	var out := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	out.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), (Vector2i(SIZE, SIZE) - img.get_size()) / 2)
+	var dir := OS.get_environment("OUT") if OS.get_environment("OUT") != "" else "res://assets/ui/items"
+	out.save_png("%s/%s%s%s.png" % [dir, q[0], "_" + q[1] if q[1] != "" else "", "_empty" if q[2] else ""])
+
+
+
+func _setup() -> void:
+	_wares = load("res://scripts/World/ware_model.gd")
+	var db = load("res://scripts/Items/item_db.gd")
+	_view = SubViewport.new()
+	_view.size = Vector2i(SHOT, SHOT)
+	_view.transparent_bg = true
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(_view)
+	_view.add_child(load("res://scripts/UI/item_view.gd").room())
+	_pivot = Node3D.new()
+	_view.add_child(_pivot)
+	var cam := Camera3D.new()
+	cam.fov = 20
+	cam.position = Vector3(0, 0, 3.0)
+	_view.add_child(cam)
+	cam.make_current()
+	var only := OS.get_environment("ONLY").split(",", false)
+	for k in ["potion", "order"] + KINDS:
+		if not only.is_empty() and not k in only:
+			continue
+		if k in ["potion", "order"]:
+			_queue.append([k, "", false])
+			continue
+		for t in db.table_for(k):
+			_queue.append([k, t, false])
+			if k == "flask":
+				_queue.append([k, t, true])

@@ -4,24 +4,17 @@ extends Button
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const C_OPAL := Color(0.62, 0.9, 1.0)
-const STONE := Color("211c2c")
-const INK := Color("0d0a14")
-const SIGNS := preload("res://assets/textures/hub/class_signs.png")
-## Pictures for what has no icon of its own, a letter a pixel.
-const GLYPHS := {
-	"dash": ["...............", "...............", "......##...##..", ".......##...##.", ".###....##...##", ".........##...#", "..###....##...#", ".........##...#", ".###....##...##", ".......##...##.", "......##...##..", "...............", "..............."],
-	"jump": [".......#.......", "......###......", ".....#####.....", "....###.###....", "...##..#..##...", "......###......", ".....#####.....", "....###.###....", "...##.....##...", "...............", "..###########..", "...............", "..............."],
-	"slide": ["...............", "...##..........", "...###.........", "....##..#......", "....###.##.....", ".....#####.....", "......####.....", ".......#####...", "........#####..", "...........###.", "...............", ".##.#########..", "..............."],
-	"combo": ["...............", "...........###.", "..........##.##", "..........#...#", "......###.##.##", ".....##.####...", ".....#...#.....", "..#####.##.....", ".##.#####......", ".#...#.........", ".##.##.........", "..###..........", "..............."],
-	"wild": [".......#.......", ".......#.......", "...#..###..#...", "....#.###.#....", ".....#####.....", "..###########..", "###############", "..###########..", ".....#####.....", "....#.###.#....", "...#..###..#...", ".......#.......", ".......#......."],
-	"tree": ["......###......", "......###......", "......###......", ".......#.......", "..#....#....#..", ".###...#...###.", "..#....#....#..", "...#...#...#...", "....#..#..#....", ".....#.#.#.....", "......###......", "......###......", "......###......"],
-	"curse": ["....#######....", "...#########...", "..###########..", "..##..###..##..", "..#....#....#..", "..##..###..##..", "..#####.#####..", "...####.####...", "....#######....", "....#.#.#.#....", "....#.#.#.#....", "...............", "..............."],
-}
+const STONE := Color("261c18")
+const INK := Color("0e0908")
+## Pictures that are symbols (ItemDB.SYMBOL), by name; the ones in COLORED keep their own colours.
+const SYMBOLS := {"dash": "dash", "jump": "jump", "slide": "slide", "combo": "links", "wild": "wild", "tree": "tree", "curse": "curse",
+	"opal": "opal", "guardian": "guardian", "grappler": "grappler", "arcanist": "arcanist"}
+const COLORED := ["opal", "guardian", "grappler", "arcanist"]
 
 var id := ""
 var radius := 14.0
 var color := Color.WHITE
-var picture := ""                # a GLYPHS name, a class, or an icon's path
+var picture := ""                # a SYMBOLS name, or a picture's path
 var title := ""                  # under it ("" for none)
 var under := ""                  # the line below that: a price, or what it comes with
 var under_color := C_OPAL
@@ -87,7 +80,7 @@ func _draw() -> void:
 		for i in pips.y:
 			var p := Vector2(x + i * 5.0, y - 4.0)
 			var d := PackedVector2Array([p + Vector2(0, -2.2), p + Vector2(2.2, 0), p + Vector2(0, 2.2), p + Vector2(-2.2, 0)])
-			draw_colored_polygon(d, color if i < pips.x else Color("453d58"))
+			draw_colored_polygon(d, color if i < pips.x else Color("4a3a2c"))
 
 
 func _line(font: Font, y: float, text: String, c: Color) -> void:
@@ -98,22 +91,9 @@ func _line(font: Font, y: float, text: String, c: Color) -> void:
 
 
 func _picture(at: Vector2, tint: Color) -> void:
-	var big := 2.0 if radius > 22.0 else 1.0
-	if GLYPHS.has(picture):
-		var rows: Array = GLYPHS[picture]
-		var from := (at - Vector2(7.5, 6.5) * big).round()
-		var c := (color.lerp(Color.WHITE, 0.25) if mine else color.lerp(Color.WHITE, 0.2)) * tint
-		for pass_ in 2:
-			for j in rows.size():
-				for i in String(rows[j]).length():
-					if rows[j][i] == "#":
-						var r := Rect2(from + Vector2(i, j) * big, Vector2.ONE * big)
-						draw_rect(r.grow(1.0) if pass_ == 0 else r, INK if pass_ == 0 else c)
-		return
-	if ItemDB.CLASSES.has(picture):
-		var s := 21.0 * big
-		draw_texture_rect_region(SIGNS, Rect2((at - Vector2.ONE * s * 0.5).round(), Vector2.ONE * s), Rect2(30.0 * ItemDB.CLASSES.keys().find(picture), 0, 30, 30), tint)
-		return
-	_tex = load(picture)
-	var wide := _tex.get_size() * big
-	draw_texture_rect(_tex, Rect2((at - wide * 0.5).round(), wide), false, tint)
+	var symbol: String = SYMBOLS.get(picture, "")
+	var wide := radius * (1.06 if symbol != "" else 1.5)
+	_tex = ItemDB.picture(ItemDB.SYMBOL % symbol if symbol != "" else picture)
+	if symbol != "" and not symbol in COLORED:
+		tint = color.lerp(Color.WHITE, 0.22) * tint
+	draw_texture_rect(_tex, Rect2(at - Vector2.ONE * wide * 0.5, Vector2.ONE * wide), false, tint)

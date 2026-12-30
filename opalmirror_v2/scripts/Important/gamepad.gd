@@ -696,7 +696,7 @@ func _draw_ring() -> void:
 		var tex: Texture2D = _carry._icon.texture
 		var c := _sel_rect.get_center()
 		var lift := 6.0 + roundf(sin(t * 5.0))
-		var at := (c - tex.get_size() * 0.5 + Vector2(2.0, -lift)).round()
+		var at := c - Vector2.ONE * 13.0 + Vector2(2.0, -lift)
 		_ring.draw_rect(Rect2((c - Vector2(8, 3)).round() + Vector2(0, 7), Vector2(16, 5)), Color(0, 0, 0, 0.35))
-		_ring.draw_texture(tex, at, _carry._icon.modulate)
+		_ring.draw_texture_rect(tex, Rect2(at, Vector2.ONE * 26.0), false, _carry._icon.modulate)
 	_ring.queue_redraw()

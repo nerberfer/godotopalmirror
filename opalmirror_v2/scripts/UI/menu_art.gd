@@ -10,6 +10,11 @@ const C_GOLD := Color8(240, 196, 110)
 const C_BAR := Color8(200, 130, 50)
 const C_MARK := Color8(255, 210, 120)
 const C_NO := Color8(226, 96, 84)
+const C_BRONZE := Color(0.5, 0.33, 0.16)          # quiet edges and rules
+const C_PANEL := Color(0.06, 0.042, 0.036, 0.9)   # behind text
+## The game out of focus behind a menu that fills the screen with text (inventory, chest).
+const SOFT := {"saturation": 0.85, "tint": Color(1.0, 0.92, 0.84), "left": 0.35, "left_reach": 0.7, "right": 0.35, "right_reach": 0.6,
+	"blur": 0.014, "dark": 0.48}
 
 ## Lettering ramps, light to dark: the title's torch gold, and blood for a death.
 const GOLD := [Color(1.0, 0.925, 0.706), Color(0.941, 0.769, 0.431), Color(0.839, 0.588, 0.275)]
@@ -47,7 +52,7 @@ void fragment() {
 ## What's behind the menu, drained and tinted, with a shade over the side the text is on.
 const BACKDROP_SHADER := """
 shader_type canvas_item;
-uniform sampler2D screen : hint_screen_texture, filter_nearest, repeat_disable;
+uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform float amount = 1.0;                 // 0 the plain game .. 1 the menu's look
 uniform float saturation = 1.0;
 uniform vec3 tint = vec3(1.0);
@@ -55,12 +60,22 @@ uniform float left = 0.8;                   // how dark each edge gets, and how 
 uniform float left_reach = 0.6;
 uniform float right = 0.0;
 uniform float right_reach = 0.5;
+uniform float blur = 0.0;                   // how far it is out of focus, as a share of the screen's height
+uniform float dark = 0.0;                   // an even shade over all of it
 void fragment() {
 	vec3 c = textureLod(screen, SCREEN_UV, 0.0).rgb;
+	if (blur > 0.0) {
+		vec2 r = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * blur;
+		for (int i = 1; i < 32; i++) {
+			float a = float(i) * 2.39996;
+			c += textureLod(screen, SCREEN_UV + vec2(cos(a), sin(a)) * r * sqrt(float(i) / 32.0), 0.0).rgb;
+		}
+		c /= 32.0;
+	}
 	vec3 o = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, saturation) * tint;
 	o *= 1.0 - left * (1.0 - smoothstep(0.0, left_reach, UV.x));
 	o *= 1.0 - right * (1.0 - smoothstep(0.0, right_reach, 1.0 - UV.x));
-	o *= 1.0 - 0.5 * smoothstep(0.55, 1.0, abs(UV.y * 2.0 - 1.0));
+	o *= (1.0 - 0.5 * smoothstep(0.55, 1.0, abs(UV.y * 2.0 - 1.0))) * (1.0 - dark);
 	COLOR = vec4(mix(c, o, amount), 1.0);
 }
 """
@@ -194,3 +209,72 @@ static func box(margin: int) -> StyleBoxFlat:
 	sb.set_border_width_all(1)
 	sb.set_content_margin_all(margin)
 	return sb
+
+
+## A column's heading: gold lettering, a quiet note after it and a rule that fades out to the right. `size` in Game.FONT_* pixels.
+## Returns [the row, the heading's Label, the note's Label].
+static func heading(text: String, size: int, note := "") -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := title(text, size)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_constant_override("shadow_offset_x", 1)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("outline_size", 0)
+	row.add_child(l)
+	var n := label(note, size, C_DIM)
+	n.add_theme_font_size_override("font_size", Game.FONT_SMALL)
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	n.visible = note != ""
+	row.add_child(n)
+	var rule := TextureRect.new()
+	rule.texture = _fade(Color(C_BAR, 0.6), Color(C_BAR, 0.0), false)
+	rule.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rule.custom_minimum_size = Vector2(8, 0.5)
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(rule)
+	return [row, l, n]
+
+
+static func _fade(from: Color, to: Color, down: bool) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.set_color(0, from)
+	g.set_color(1, to)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = 1 if down else 128
+	t.height = 128 if down else 1
+	t.fill_to = Vector2(0, 1) if down else Vector2(1, 0)
+	return t
+
+
+## A button's plate. main: solid gold, the thing to press; else a bronze bar fading to the right.
+static func plate(main: bool, hot: bool, margin := 3) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	if main:
+		s.texture = _fade(Color(1.0, 0.95, 0.76) if hot else Color(1.0, 0.875, 0.59), Color(0.95, 0.72, 0.4) if hot else Color(0.84, 0.59, 0.275), true)
+	else:
+		s.texture = _fade(Color(C_BAR, 0.8 if hot else 0.5), Color(C_BAR, 0.35 if hot else 0.12), false)
+	s.set_content_margin_all(margin)
+	s.content_margin_left = margin + 4
+	s.content_margin_right = margin + 4
+	return s
+
+
+## Dresses a plain Button in those plates, whatever its text.
+static func dress(b: Button, main := false, margin := 3) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", plate(main, false, margin))
+	for s in ["hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(s, plate(main, true, margin))
+	var off := StyleBoxFlat.new()
+	off.bg_color = Color(0.12, 0.1, 0.09, 0.8)
+	off.set_content_margin_all(margin)
+	b.add_theme_stylebox_override("disabled", off)
+	b.add_theme_color_override("font_color", C_INK if main else C_TEXT)
+	for s in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(s, C_INK if main else C_MARK)
+	b.add_theme_color_override("font_disabled_color", C_DIM.darkened(0.3))

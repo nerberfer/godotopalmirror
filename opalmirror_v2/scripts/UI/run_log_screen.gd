@@ -8,7 +8,7 @@ const RunLog := preload("res://scripts/Important/run_log.gd")
 const C_TEXT := Color(0.93, 0.9, 0.84)
 const C_DIM := Color(0.62, 0.6, 0.66)
 const C_GOLD := Color(1.0, 0.85, 0.4)
-const C_LINE := Color("453d59")
+const C_LINE := Color("5a4128")
 const C_END := {"won": Color(1.0, 0.85, 0.4), "died": Color(0.95, 0.42, 0.4), "left": Color(0.62, 0.6, 0.66)}
 const TIER := {"gold": Color(1.0, 0.85, 0.4), "silver": Color(0.82, 0.88, 1.0), "bronze": Color(0.85, 0.58, 0.38)}
 const C_OPAL := Color(0.62, 0.9, 1.0)
@@ -39,7 +39,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	var back := ColorRect.new()
-	back.color = Color(0.03, 0.02, 0.05)
+	back.color = Color(0.035, 0.024, 0.02)
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(back)
@@ -102,7 +102,7 @@ func _ready() -> void:
 	var frame := Panel.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.05, 0.09)
+	sb.bg_color = Color(0.06, 0.042, 0.036)
 	sb.border_color = C_LINE
 	sb.set_border_width_all(1)
 	frame.add_theme_stylebox_override("panel", sb)
@@ -216,17 +216,16 @@ func _fill_gear(run: Dictionary) -> void:
 		var p := Panel.new()
 		p.custom_minimum_size = Vector2(SLOT, SLOT)
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.1, 0.085, 0.14)
+		sb.bg_color = Color(0.085, 0.062, 0.052)
 		sb.border_color = col
 		sb.set_border_width_all(1)
 		p.add_theme_stylebox_override("panel", sb)
 		var path := ItemDB.icon_path(g)
 		if ResourceLoader.exists(path):
 			var t := TextureRect.new()
-			t.texture = load(path)
+			t.texture = ItemDB.picture(path)
 			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			t.position = Vector2(1, 1)
 			t.size = Vector2(SLOT - 2, SLOT - 2)
 			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,8 +314,8 @@ func _label(text: String, px: int, col: Color) -> Label:
 func _style(b: Button, on: bool) -> void:
 	for st: String in ["normal", "hover", "pressed"]:
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.17, 0.14, 0.24) if on or st != "normal" else Color(0.09, 0.075, 0.13)
-		sb.border_color = C_GOLD if on else (Color(0.55, 0.9, 0.95) if st != "normal" else Color(0.25, 0.22, 0.34))
+		sb.bg_color = Color(0.24, 0.155, 0.075) if on or st != "normal" else Color(0.09, 0.067, 0.056)
+		sb.border_color = C_GOLD if on else (Color(0.94, 0.77, 0.43) if st != "normal" else Color(0.28, 0.2, 0.13))
 		sb.set_border_width_all(1)
 		sb.set_content_margin_all(0)
 		b.add_theme_stylebox_override(st, sb)

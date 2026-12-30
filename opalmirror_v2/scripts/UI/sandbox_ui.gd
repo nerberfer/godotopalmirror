@@ -1131,12 +1131,12 @@ func _icon_chip(kind: String, type: String) -> Button:
 	_style(b, 1)
 	b.custom_minimum_size = Vector2(24, 24)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.expand_icon = true
 	if type == "":
 		b.text = "-"
 		b.add_theme_color_override("font_color", C_DIM)
 	else:
-		b.icon = load(ItemDB.icon_path({"kind": kind, "type": type}))
+		b.icon = ItemDB.icon({"kind": kind, "type": type})
 	return b
 
 ## Plain action button.

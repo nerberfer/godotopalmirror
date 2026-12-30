@@ -18,14 +18,14 @@ const HIDE_FROM := 30.0          # _name_spots: a name that would cover this muc
 const DRAG_FROM := 3.0           # px the mouse moves with the button down before it's a drag, not a click
 const EDGE := 34.0               # a controller's pick is brought at least this far in from the edge
 const TREE_R := 520.0
-const C_BG := Color("110e1a")
-const C_FILL := Color("1f1a2b")
-const C_LINK := Color("3a3350")
+const C_BG := Color("100b09")
+const C_FILL := Color("251b15")
+const C_LINK := Color("4a3826")
 const C_ON := Color("fff3d6")
 const C_GOLD := Color("ffd966")
-const C_ROAD_EDGE := Color("5a5070")
+const C_ROAD_EDGE := Color("76603f")
 const C_ROAD_NAME := Color("cdbf9e")
-const C_DIM := Color("a99fbd")
+const C_DIM := Color("ab9f94")
 const C_GOOD := Color("8fe39a")
 const C_SHORT := Color("ff7b6e")
 const C_FAR := Color("8f7a45")   # the part of a path your points don't reach
@@ -92,7 +92,7 @@ func _ready() -> void:
 	_pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pop.visible = false
 	_pop_box = StyleBoxFlat.new()
-	_pop_box.bg_color = Color("15101f")
+	_pop_box.bg_color = Color("16100d")
 	_pop_box.set_border_width_all(1)
 	_pop.add_theme_stylebox_override("panel", _pop_box)
 	add_child(_pop)
@@ -102,7 +102,7 @@ func _ready() -> void:
 	_pop_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pop_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pop_text.add_theme_font_size_override("normal_font_size", Game.font_px(8))
-	_pop_text.add_theme_color_override("default_color", Color("e4deee"))
+	_pop_text.add_theme_color_override("default_color", Color("ede6d6"))
 	_pop_text.add_theme_constant_override("line_separation", -1)
 	_pop_text.add_theme_constant_override("table_v_separation", 0)
 	_pop_text.add_theme_constant_override("table_h_separation", 8)
@@ -800,7 +800,7 @@ func _draw_node(font: Font, id: String) -> void:
 			var c: Color = t.COLORS["class"] if mine else (t.COLORS["class"] as Color).darkened(0.55)
 			draw_arc(p, r + 4.0 * zoom, 0.0, TAU, 40, Color(c, 0.5), maxf(1.5 * zoom, 0.5))
 			draw_circle(p, r, c)
-			draw_circle(p, r - maxf(3.0 * zoom, 0.9), Color("2a2a36"))
+			draw_circle(p, r - maxf(3.0 * zoom, 0.9), Color("33291f"))
 			if zoom >= NAMES_FROM:
 				_text(font, Game.font_px(10), p, String(n.name).left(1), c, 0.0)
 				_text(font, Game.font_px(9), p + _start_name(font, n), n.name, c, 0.0)

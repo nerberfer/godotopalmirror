@@ -734,8 +734,16 @@ static func theme_tags_bb(item: Dictionary) -> String:
 const GAIN := "#7ee08a"
 const LOSS := "#ff7a6e"
 
+## The menus' small symbols: one shape each, drawn as vectors (assets/ui/symbols/*.svg, white ones take a colour). The .tres
+## beside each draws it smooth at any size, where the project's own setting is hard pixels.
+const SYMBOL := "res://assets/ui/symbols/%s.tres"
+
+## A status's own symbol (flame, drop, snowflake...): filled where something applies it, an outline where it is boosted.
+static func status_icon(theme: String, boost := false) -> String:
+	return SYMBOL % ("status_" + theme + ("_boost" if boost else ""))
+
 static func sign_icon(gain: bool) -> String:
-	return "res://assets/ui/categories/%s.png" % ("sign_gain" if gain else "sign_loss")
+	return SYMBOL % ("sign_gain" if gain else "sign_loss")
 
 ## The bold green + or red - in front of a gained or lost line (or after a number).
 static func sign_bb(gain: bool) -> String:
@@ -805,7 +813,7 @@ const CATEGORIES := {
 }
 
 static func cat_icon(cat: String) -> String:
-	return "res://assets/ui/categories/%s.png" % ("legend" if cat == "curse" else cat)
+	return SYMBOL % ("legend" if cat == "curse" else cat)
 
 ## A category header line: its 7 px icon and name in its colour, then an optional dim note.
 static func cat_head_bb(cat: String, title: String = "", note: String = "") -> String:
@@ -821,13 +829,15 @@ static func cat_head_bb(cat: String, title: String = "", note: String = "") -> S
 const THEME_VERBS := {"burn": "burns", "poison": "poisons", "chill": "chills", "charge": "shocks",
 	"crit": "exposes", "blood": "siphons"}
 
-## The marker in front of a status line: a filled diamond applies the status, a hollow one boosts it,
+## The marker in front of a status line: the status's symbol, filled where it is applied, an outline where it is boosted (a diamond
+## for no status in particular),
 ## a crown is a legendary. `dim` greys it (a gem's off-hand effect, listed under its weapon effect).
 static func role_bb(theme: String, role: String, dim: bool = false) -> String:
 	var col := "#6f6a7a" if dim else _hex(theme_color(theme))
 	if role == "legend":
 		return "[img=11x11 color=#ffb347]%s[/img] " % cat_icon("legend")
-	return "[img=9x9 color=%s]res://assets/ui/categories/%s.png[/img] " % [col, "role_off" if role == "boosts" else "role_on"]
+	var boost := role == "boosts"
+	return "[img=9x9 color=%s]%s[/img] " % [col, status_icon(theme, boost) if THEMES.has(theme) else SYMBOL % ("role_off" if boost else "role_on")]
 
 ## A source label: the slot's own caption ("shaft", "boots"); F1 test effects say "test".
 static func src_label(slot: String) -> String:
@@ -1341,7 +1351,26 @@ static func item_name(item: Dictionary) -> String:
 	return "%s %s" % [RUSTED.name if item.get("rusted", false) else Curses.NAME if item.has("curse") else RARITIES[item.rarity].name, base_name(item)]
 
 static func icon_path(item: Dictionary) -> String:
-	return "res://assets/weapons/icons/%s_%s.png" % [item.kind, item.type]
+	return PICTURE % ("%s_%s" % [item.kind, item.type])
+
+## Pictures of items for the menus, made from their 3D models by tools/ui/item_pictures.gd (Drayton, Dec 30 2026).
+const PICTURE := "res://assets/ui/items/%s.png"
+static var _pictures := {}
+
+## A picture or symbol from its path, drawn smooth at any size. (192 px: give it a size of its own.) Kept for good: a texture let
+## go of before the frame is drawn comes out as a plain square.
+static func picture(path: String) -> Texture2D:
+	if not _pictures.has(path) and path.ends_with(".tres"):
+		_pictures[path] = load(path)
+	if not _pictures.has(path):
+		var t := CanvasTexture.new()
+		t.diffuse_texture = load(path)
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_pictures[path] = t
+	return _pictures[path]
+
+static func icon(item: Dictionary) -> Texture2D:
+	return picture(icon_path(item))
 
 static func sprite_path(item: Dictionary) -> String:
 	return "res://assets/weapons/%s_%s.png" % [item.kind, item.type]

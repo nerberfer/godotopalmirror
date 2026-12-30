@@ -9,10 +9,8 @@ signal left
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const MenuList := preload("res://scripts/UI/menu_list.gd")
-const ICON_COIN := preload("res://assets/ui/coin_icon.png")
-const ICON_REFORGE := preload("res://assets/ui/reforge_icon.png")
-const ICON_ORDER := preload("res://assets/ui/order_icon.png")
-const ICON_POTION := preload("res://assets/sprites/potion.png")
+const ICON_COIN := preload("res://assets/ui/symbols/coin.tres")
+const ICON_REFORGE := preload("res://assets/ui/symbols/reforge.tres")
 const LOOK := {"saturation": 0.85, "tint": Color(0.92, 0.86, 0.8), "left": 0.92, "left_reach": 0.58, "right": 0.85, "right_reach": 0.5}
 const FADE := 0.15
 const ROW := Vector2(182, 28)
@@ -297,7 +295,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			col = ItemDB.rarity_color(offer.item)
 		"potion":
 			slot.set_item(null)
-			slot._icon.texture = ICON_POTION
+			slot._icon.texture = ItemDB.picture(ItemDB.PICTURE % "potion")
 			name_ = "Healing Draught"
 			kind = "+1 flask dose"
 		"reforge":
@@ -307,7 +305,7 @@ func _row(i: int, offer: Dictionary) -> void:
 			kind = "Replace one bonus"
 		"order":
 			slot.set_item(null)
-			slot._icon.texture = ICON_ORDER
+			slot._icon.texture = ItemDB.picture(ItemDB.PICTURE % "order")
 			name_ = "Order"
 			kind = "Something you mastered"
 	var poor: bool = Game.coins < offer.price
@@ -392,7 +390,8 @@ func _buy(i: int) -> void:
 static func _icon(tex: Texture2D, at: Vector2, size_: Vector2) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = tex
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t.position = at
 	t.size = size_

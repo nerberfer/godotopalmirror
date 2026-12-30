@@ -183,6 +183,7 @@ func _ready() -> void:
 	_skill_panel.gear.pressed.connect(_open_inventory)
 	_inventory = InventoryUI.new()
 	add_child(_inventory)
+	_inventory.visibility_changed.connect(_hide_hud)
 	_inventory.closed.connect(func():
 		_menu_open = _skill_panel.visible or _chest_screen.aside      # (back to what it was opened from)
 		_skill_panel.set_process_input(true)
@@ -190,6 +191,7 @@ func _ready() -> void:
 			_chest_screen.bring_back())
 	_chest_screen = ChestScreen.new()
 	add_child(_chest_screen)
+	_chest_screen.visibility_changed.connect(_hide_hud)
 	_chest_screen.closed.connect(func(): _menu_open = false)
 	_chest_screen.gear.pressed.connect(_open_inventory)
 	_chest_screen.tree.pressed.connect(func(): show_skills())
@@ -1320,7 +1322,7 @@ func _build_menus() -> void:
 	_bench_panel = WorkbenchScreen.new()
 	add_child(_bench_panel)
 	_bench_panel.left.connect(_close_shop)
-	for menu: Control in [_death_panel, _pause_panel, _settings, _shop_panel, _bench_panel]:
+	for menu in [_death_panel, _pause_panel, _settings, _shop_panel, _bench_panel]:
 		menu.visibility_changed.connect(_hide_hud)
 
 
@@ -1334,6 +1336,7 @@ func fade_in(secs: float, after: float) -> void:
 ## The health bar, minimap and floating text make way for a full-screen menu.
 func _hide_hud() -> void:
 	var up := _death_panel.visible or _pause_panel.visible or _settings.visible or _shop_panel.visible or _bench_panel.visible or _opal_screen != null and _opal_screen.visible \
-			or _unlock_popup != null and _unlock_popup.visible
+			or _unlock_popup != null and _unlock_popup.visible or _inventory != null and _inventory.visible \
+			or _chest_screen != null and (_chest_screen.visible or _chest_screen.aside)
 	_hud_root.visible = not up
 	_world_text.visible = not up

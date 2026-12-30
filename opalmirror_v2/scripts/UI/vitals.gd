@@ -5,15 +5,15 @@ extends Control
 ## shield fills (frosted with Winter Heart). Drawn at the world's pixel size.
 
 const Art := preload("res://scripts/UI/hud_art.gd")
-const COIN := preload("res://assets/ui/coin_icon.png")
-const NO_FLASK := preload("res://assets/sprites/potion.png")
+const COIN := preload("res://assets/ui/symbols/coin.tres")
 const MID := Vector2(33, 33)          # the glass's middle
 const R := 28.0                       # to the ring's outer edge
 const SIDE := 66.0                    # where the coins and flasks start
 const COIN_Y := 21.0                  # the middle of the coins' row
 const FLASK_Y := 40.0                 # and of the flasks'
-const COIN_ZOOM := 1.15               # icon sizes, rounded to whole screen pixels (_zoom)
-const FLASK_ZOOM := 0.9
+const COIN_SIZE := 10.5
+const FLASK_SIZE := 18.0
+const NO_FLASK := ItemDB.PICTURE % "potion"
 const MAX_FLASKS := 6                 # more charges than this: one flask and "7/8"
 const TRAIL_WAIT := 0.35              # s before the health just lost starts to drain
 const HEAL_SLOSH := 0.2               # the choppiest a heal makes the blood (a hit: up to 1)
@@ -182,8 +182,8 @@ func set_flask(n: int, mx: int, item, key: String) -> void:
 	charges = n
 	max_charges = mx
 	_key = key
-	_flask_full = load(ItemDB.icon_path(item)) if item != null else NO_FLASK
-	_flask_empty = load(ItemDB.icon_path(item).replace(".png", "_empty.png")) if item != null else NO_FLASK
+	_flask_full = ItemDB.icon(item) if item != null else ItemDB.picture(NO_FLASK)
+	_flask_empty = ItemDB.picture(ItemDB.icon_path(item).replace(".png", "_empty.png")) if item != null else ItemDB.picture(NO_FLASK)
 	_flask_tint = ItemDB.RUST_TINT if item != null and item.get("rusted", false) else Color.WHITE
 	queue_redraw()
 
@@ -214,7 +214,7 @@ func _draw() -> void:
 		Art.gem(self, g, 14, Color(0.72, 0.52, 0.2), true, _gold)
 	Art.text(self, str(level), g.x, g.y + 4.5, Game.FONT_HEAD if level < 10 else Game.FONT_BODY, Art.C_TEXT, 0.5)
 	# coins
-	var cz := COIN.get_size() * _zoom(COIN_ZOOM)
+	var cz := Vector2.ONE * COIN_SIZE
 	draw_texture_rect(COIN, Rect2(Vector2(SIDE, COIN_Y - cz.y * 0.5), cz), false)
 	Art.text(self, str(coins), SIDE + cz.x + 3.0, COIN_Y + 4.5, Game.FONT_HEAD, Art.C_GOLD)
 	# the flask's key, then one flask for each charge (Drayton, Dec 23 2026: the key sits next to the flasks)
@@ -222,10 +222,10 @@ func _draw() -> void:
 	draw_rect(Rect2(SIDE, FLASK_Y - 6.0, kw, 12), Color(0.04, 0.03, 0.04, 0.7))
 	draw_rect(Rect2(SIDE + 0.25, FLASK_Y - 5.75, kw - 0.5, 11.5), Color(Art.C_DIM, 0.7), false, 0.5)
 	Art.text(self, _key, SIDE + 3.0, FLASK_Y + 4.0, Game.FONT_BODY, Art.C_DIM)
-	var x := SIDE + kw + 1.0                     # (the art has empty columns at its sides)
-	var step := 17.0 * _zoom(FLASK_ZOOM)
+	var x := SIDE + kw + 1.0
+	var step := FLASK_SIZE - 3.0
 	if max_charges <= 0:
-		_flask(x, NO_FLASK, 0.35)
+		_flask(x, ItemDB.picture(NO_FLASK), 0.35)
 	elif max_charges > MAX_FLASKS:
 		_flask(x, _flask_full if charges > 0 else _flask_empty, 1.0)
 		Art.text(self, "%d/%d" % [charges, max_charges], x + step + 3.0, FLASK_Y + 4.5, Game.FONT_HEAD, Art.C_TEXT)
@@ -234,13 +234,7 @@ func _draw() -> void:
 			_flask(x + i * step, _flask_full if i < charges else _flask_empty, 1.0 if i < charges else 0.55)
 
 
-## The nearest size to `k` at which an icon's pixels are whole screen pixels.
-func _zoom(k: float) -> float:
-	var s := get_viewport().get_screen_transform().get_scale().x
-	return maxf(roundf(k * s), 1.0) / s
-
-
 func _flask(x: float, tex: Texture2D, a: float) -> void:
 	if tex:
-		var sz := tex.get_size() * _zoom(FLASK_ZOOM)
+		var sz := Vector2.ONE * FLASK_SIZE
 		draw_texture_rect(tex, Rect2(Vector2(x, FLASK_Y - sz.y * 0.5), sz), false, Color(_flask_tint, a))

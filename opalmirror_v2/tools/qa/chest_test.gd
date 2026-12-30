@@ -222,10 +222,10 @@ func _process(_d: float) -> bool:
 			_wait = 4
 		7:
 			_check("a controller starts on the first option", _g.pad._sel_ctrl == scr._rows[0])
-			_g.pad._dpad(Vector2.DOWN)
+			_g.pad._dpad(Vector2.RIGHT)
 			_wait = 4
 		8:
-			_check("down previews the next one", _g.pad._sel_ctrl == scr._rows[1] and scr._sel == 1, "sel %d" % scr._sel)
+			_check("right previews the next one", _g.pad._sel_ctrl == scr._rows[1] and scr._sel == 1, "sel %d" % scr._sel)
 			_g.pad._dpad(Vector2.UP)
 			_g.pad._dpad(Vector2.UP)
 			var top = _g.pad._sel_ctrl

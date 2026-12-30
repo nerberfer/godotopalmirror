@@ -83,7 +83,7 @@ func _show() -> void:
 	else:
 		_title.text = "The %s" % ItemDB.CLASSES[showing].name
 		_says.text = "%s\n\nChoose it at the mirror." % CLASS_SAYS[showing]
-	_medal.picture = "res://assets/weapons/icons/gem_opal.png" if showing == "pool" else showing
+	_medal.picture = "opal" if showing == "pool" else showing
 	_medal.color = Medal.C_OPAL if showing == "pool" else Color("ffc94d") if tree else Color("e6e9f2")
 	_medal.flash()
 	see_btn.visible = tree and _left.is_empty() and not Game.level_screen     # (there it comes next anyway)

@@ -22,8 +22,8 @@ const C_PART := Color("e0c48a")
 const DOORS := {
 	"tree": ["Skill Tree", "New skills to learn", "tree", Color("ffc94d")],
 	"class": ["Classes", "New ways to fight", "guardian", Color("e6e9f2")],
-	"weapons": ["Weapons", "New weapons to find", "res://assets/weapons/icons/head_maul.png", C_PART],
-	"gear": ["Gear", "New armor, boots and flasks to find", "res://assets/weapons/icons/boots_runner.png", C_PART],
+	"weapons": ["Weapons", "New weapons to find", "res://assets/ui/items/head_maul.png", C_PART],
+	"gear": ["Gear", "New armor, boots and flasks to find", "res://assets/ui/items/boots_runner.png", C_PART],
 	"cursed": ["Cursed Items", "Great power, at a price", "curse", C_CURSED]}
 const DOOR_GATE := {"tree": "skills", "weapons": "weapons", "gear": "gear", "cursed": Unlocks.CURSED}
 const DOORS_AHEAD := 1                                   # locked doors shown: the next one
@@ -235,10 +235,10 @@ static func _picture_of(id: String) -> String:
 	if GATE_PICTURE.has(id):
 		return _picture_of(GATE_PICTURE[id]) if id != "skills" else "tree"
 	if id.contains(":"):
-		return "res://assets/weapons/icons/%s.png" % id.replace(":", "_")
+		return ItemDB.PICTURE % id.replace(":", "_")
 	for gem: String in ItemDB.GEM_THEMES:
 		if ItemDB.GEM_THEMES[gem][0] == id:
-			return "res://assets/weapons/icons/gem_%s.png" % gem
+			return ItemDB.PICTURE % ("gem_" + gem)
 	return id
 
 
@@ -452,7 +452,7 @@ func _cards(rows: Array) -> void:
 		var dress := func(hot: bool) -> void:
 			var sb := MenuArt.box(0)
 			sb.border_color = MenuArt.C_MARK if hot else MenuArt.C_DIM.darkened(0.55)
-			sb.bg_color = Color(0.1, 0.085, 0.12, 0.95) if hot else Color(0.055, 0.045, 0.07, 0.92)
+			sb.bg_color = Color(0.13, 0.088, 0.055, 0.95) if hot else Color(0.06, 0.043, 0.037, 0.92)
 			face.add_theme_stylebox_override("panel", sb)
 		dress.call(false)
 		var m := Medal.new()
@@ -500,7 +500,7 @@ func _cards(rows: Array) -> void:
 func _bar(to: Control, at: Vector2, wide: float, part: float) -> void:
 	for k in 2:
 		var c := ColorRect.new()
-		c.color = Color("2a2436") if k == 0 else C_OPAL
+		c.color = Color("33251a") if k == 0 else C_OPAL
 		c.position = at
 		c.size = Vector2(wide if k == 0 else roundf(wide * part), 3)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -519,7 +519,7 @@ func _pay_button(id: String, wide: float) -> Button:
 	b.add_child(plate)
 	var dress := func(hot: bool) -> void:
 		var box := MenuArt.box(0)
-		box.bg_color = Color("16303a") if can and not hot else (Color("245263") if can else Color("17131f"))
+		box.bg_color = Color("16303a") if can and not hot else (Color("245263") if can else Color("17100c"))
 		box.border_color = C_OPAL if can else MenuArt.C_DIM.darkened(0.6)
 		plate.add_theme_stylebox_override("panel", box)
 	dress.call(false)
@@ -591,7 +591,7 @@ func _fill_side() -> void:
 			y += l.get_minimum_size().y + 2.0
 	elif page != "tree":                                # what it looks like, in the room that is left
 		var art := TextureRect.new()
-		art.texture = load(_art_of(picked))
+		art.texture = ItemDB.picture(_art_of(picked))
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.size = Vector2.ONE * 80.0
@@ -630,7 +630,7 @@ static func _art_of(id: String) -> String:
 	var pic := _picture_of(id)
 	if pic.begins_with("res://"):
 		return pic
-	return "res://assets/weapons/icons/%s.png" % {"grappler": "hook_claw", "arcanist": "staff_ash", "guardian": "face_oak"}.get(id, "head_sickle")
+	return ItemDB.PICTURE % {"grappler": "hook_claw", "arcanist": "staff_ash", "guardian": "face_oak"}.get(id, "head_sickle")
 
 
 func _key_line(id: String, y: float, wide: float) -> void:

@@ -4,7 +4,7 @@ hooks already have models of their own (scripts/World/ware_model.gd picks betwee
 
 Run: python3 wares_rig.py [out.glb]   -> assets/models/props/wares.glb (about 20 s; needs numpy, scipy, scikit-image, bpy)
 
-One node per item, named like its icon in assets/weapons/icons (<kind>_<type>), coloured from it, plus `potion`. Each hangs down
+One node per item, named like its picture in assets/ui/items (<kind>_<type>), coloured from it, plus `potion`. Each hangs down
 from its origin, its front +Z. Metres, about life size."""
 import os
 import sys

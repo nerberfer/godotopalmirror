@@ -15,13 +15,13 @@ static func setup(r: RichTextLabel) -> void:
 
 ## The thin pixel scrollbar on its own (for a ScrollContainer).
 static func style_bar(bar: ScrollBar) -> void:
-	bar.custom_minimum_size.x = 4
+	bar.custom_minimum_size.x = 3
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.1, 0.09, 0.15)
+	track.bg_color = Color(0.08, 0.06, 0.05, 0.8)
 	var grab := StyleBoxFlat.new()
-	grab.bg_color = Color(0.4, 0.38, 0.52)
+	grab.bg_color = Color(0.48, 0.34, 0.2)
 	var grab_hi := StyleBoxFlat.new()
-	grab_hi.bg_color = Color(0.55, 0.9, 0.95)
+	grab_hi.bg_color = Color(0.94, 0.77, 0.43)
 	bar.add_theme_stylebox_override("scroll", track)
 	bar.add_theme_stylebox_override("scroll_focus", track)
 	bar.add_theme_stylebox_override("grabber", grab)

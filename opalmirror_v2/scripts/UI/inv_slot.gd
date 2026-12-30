@@ -14,57 +14,79 @@ var slot_name := ""
 var item = null
 
 var _icon: TextureRect
-var _pips: Control        # theme pips over the icon (ItemDB.item_themes)
+var _pips: Control        # status symbols over the picture (ItemDB.item_themes)
 var _pressed_here := false
-var _tier := -1           # border style: -1 empty/plain, 0 Rusted, 1 Common .. 5 Legendary
+var _tier := -1           # -1 empty, 0 Rusted, 1 Common .. 5 Legendary
 var _highlight := false
-var _shine := 0.0         # Legendary: where the shimmer is along the frame (0..1)
+var _hot := false         # the mouse is on it
+var _shine := 0.0         # Legendary: how far the glint is along its line (0..1)
 
-const SHINE_SPEED := 0.35     # laps of the frame per second
-const SHINE_LEN := 5.0        # pixels lit around the shimmer
+const SHINE_SPEED := 0.28     # sweeps along a Legendary's edge per second
+const BAR := 1.4              # the rarity's line along the bottom, in UI pixels
+const HAIR := 0.4
+const C_EMPTY := Color(0.5, 0.36, 0.2, 0.42)
+const C_CHOSEN := Color(1.0, 0.82, 0.47)
+const PIP := 7.0
+
+static var _glow: GradientTexture2D
 
 
-## Forged frame borders, more ornate with rarity:
-## Rusted crumbling; Common plain; Uncommon + corner brackets; Rare + inner line;
-## Epic + corner rivets; Legendary + edge gems and a slow shimmer.
+## Drayton, Dec 30 2026 (the "torchlit gold" mockup): a dark niche lit from below in the item's rarity, a line of that colour
+## along its foot, and the item's picture in it. Rarer: Rare gets corner marks, Epic taller ones, Legendary a whole fine frame
+## and a glint running along its line. Rusted: a broken line. Cursed: cracks. All thin lines and light, no drawn pixels.
 func _draw() -> void:
-	if _tier < 0 or item == null:
+	var w := size.x
+	var h := size.y
+	if item == null:
+		draw_rect(Rect2(0, 0, w, h), Color(0.035, 0.026, 0.022, 0.6))
+		_line_frame(C_EMPTY if not _highlight else C_CHOSEN, HAIR if not _highlight else 1.0)
 		return
-	var c: Color = ItemDB.rarity_color(item)
-	var w := int(size.x)
-	var h := int(size.y)
-	if _tier == 0:
-		_draw_worn(c, w, h)
-	elif item.has("curse"):
-		_draw_cursed(c, w, h)
-	else:
-		_frame(0, 0, w - 1, h - 1, c if _tier > 1 else c.darkened(0.1))
-		if _tier >= 2:
-			_brackets(c.lightened(0.3), w, h, 4)
-		if _tier >= 3:
-			_frame(2, 2, w - 3, h - 3, c.darkened(0.45))
-		if _tier >= 4:
-			for p in [Vector2(1, 1), Vector2(w - 3, 1), Vector2(1, h - 3), Vector2(w - 3, h - 3)]:
-				_stud(p, c.lightened(0.2))
-		if _tier >= 5:
-			var mx := int(w / 2.0)
-			var my := int(h / 2.0)
-			for m in [mx - 1, mx]:
-				_px(Vector2(m, 1), c.lightened(0.4))
-				_px(Vector2(m, h - 2), c.lightened(0.4))
-			for m in [my - 1, my]:
-				_px(Vector2(1, m), c.lightened(0.4))
-				_px(Vector2(w - 2, m), c.lightened(0.4))
-			_gem(Vector2(mx, 1), Color.WHITE)
-			_gem(Vector2(mx, h - 2), Color.WHITE)
-			_draw_shine(c, w, h)
+	var c := ItemDB.rarity_color(item)
+	var top := Color(0.125, 0.092, 0.076, 0.94)
+	var low := Color(0.06, 0.043, 0.038, 0.94)
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([top, top, low, low]))
+	if _glow == null:
+		_glow = _make_glow()
+	draw_texture_rect(_glow, Rect2(0, 0, w, h), false, Color(c, [0.16, 0.24, 0.42, 0.5, 0.6, 0.68][_tier]))
+	draw_rect(Rect2(0, 0, w, HAIR), Color(1, 0.9, 0.75, 0.14))
+	match _tier:
+		0: _broken_bar(c)
+		3: _corners(c, 5.0)
+		4: _corners(c, h * 0.5)
+		5: _line_frame(Color(c, 0.85), HAIR * 1.3)
+	if _tier > 0:
+		draw_rect(Rect2(0, h - BAR, w, BAR), c)
+	if _tier == 5:
+		var at := w * (_shine * 1.6 - 0.3)
+		for i in 9:
+			var x := at + (i - 4) * 0.8
+			if x >= 0.0 and x < w - 0.8:
+				draw_rect(Rect2(x, h - BAR, 0.8, BAR), Color(1, 1, 0.92, 1.0 - absf(i - 4) / 4.5))
+	if item.has("curse"):
+		_cracks(c)
 	if _highlight:
-		_frame(0, 0, w - 1, h - 1, Color.WHITE)
-		_frame(1, 1, w - 2, h - 2, Color(1, 1, 1, 0.6))
+		_line_frame(C_CHOSEN, 1.0)
+	elif _hot:
+		_line_frame(Color(C_CHOSEN, 0.9), 0.7)
+
+
+static func _make_glow() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.set_color(0, Color.WHITE)
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.5, Color(1, 1, 1, 0.36))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 1.05)
+	t.fill_to = Vector2(0.5, 0.1)
+	t.width = 128
+	t.height = 128
+	return t
 
 
 func _ready() -> void:
-	set_process(_tier == 5)      # only Legendary frames animate
+	set_process(_tier == 5)      # only a Legendary's glint moves
 
 
 func _process(delta: float) -> void:
@@ -72,169 +94,97 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Cursed: a heavy frame that has split, the cracks running in from it.
-func _draw_cursed(c: Color, w: int, h: int) -> void:
-	_frame(0, 0, w - 1, h - 1, c)
-	_frame(1, 1, w - 2, h - 2, c.darkened(0.45))
-	var gap := Color(0.05, 0.02, 0.04)
-	for crack: Array in [[Vector2(int(w * 0.3), 0), [Vector2(0, 1), Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1)]],
-			[Vector2(w - 1, int(h * 0.36)), [Vector2(-1, 0), Vector2(-1, 1), Vector2(-1, 0), Vector2(-1, -1), Vector2(-1, 1)]],
-			[Vector2(int(w * 0.62), h - 1), [Vector2(0, -1), Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(0, -1)]],
-			[Vector2(0, int(h * 0.68)), [Vector2(1, 0), Vector2(1, -1), Vector2(1, 0), Vector2(1, 1)]]]:
-		var at: Vector2 = crack[0]
-		_px(at, gap)
-		for i in crack[1].size():
-			at += crack[1][i]
-			_px(at, gap if i < 1 else c.lightened(0.25).lerp(c.darkened(0.3), i / float(crack[1].size())))
+func _line_frame(c: Color, t: float) -> void:
+	draw_rect(Rect2(0, 0, size.x, t), c)
+	draw_rect(Rect2(0, size.y - t, size.x, t), c)
+	draw_rect(Rect2(0, t, t, size.y - t * 2.0), c)
+	draw_rect(Rect2(size.x - t, t, t, size.y - t * 2.0), c)
 
 
-## A bright patch running around the outer frame.
-func _draw_shine(c: Color, w: int, h: int) -> void:
-	var per := float(2 * (w - 1) + 2 * (h - 1))
-	var at := _shine * per
-	for i in range(int(per)):
-		var d := absf(float(i) - at)
-		d = minf(d, per - d)
-		if d > SHINE_LEN:
-			continue
-		var k := 1.0 - d / SHINE_LEN
-		_px(_perimeter(i, w, h), c.lightened(0.85).lerp(c, 1.0 - k) * Color(1, 1, 1, 0.6 + 0.4 * k))
+## Fine lines climbing from the rarity's line, `n` high.
+func _corners(c: Color, n: float) -> void:
+	for x: float in [0.0, size.x - HAIR * 1.3]:
+		draw_rect(Rect2(x, size.y - n, HAIR * 1.3, n), Color(c, 0.85))
 
 
-## The i-th pixel walking clockwise around the frame from the top-left.
-func _perimeter(i: int, w: int, h: int) -> Vector2:
-	if i < w - 1:
-		return Vector2(i, 0)
-	i -= w - 1
-	if i < h - 1:
-		return Vector2(w - 1, i)
-	i -= h - 1
-	if i < w - 1:
-		return Vector2(w - 1 - i, h - 1)
-	i -= w - 1
-	return Vector2(0, h - 1 - i)
-
-
-func _px(at: Vector2, col: Color) -> void:
-	draw_rect(Rect2(at, Vector2.ONE), col)
-
-
-func _frame(x0: int, y0: int, x1: int, y1: int, col: Color) -> void:
-	draw_rect(Rect2(x0, y0, x1 - x0 + 1, 1), col)
-	draw_rect(Rect2(x0, y1, x1 - x0 + 1, 1), col)
-	draw_rect(Rect2(x0, y0, 1, y1 - y0 + 1), col)
-	draw_rect(Rect2(x1, y0, 1, y1 - y0 + 1), col)
-
-
-## L-shaped brackets, n long and 2 thick, on all four corners.
-func _brackets(col: Color, w: int, h: int, n: int) -> void:
-	draw_rect(Rect2(0, 0, n, 2), col)
-	draw_rect(Rect2(0, 0, 2, n), col)
-	draw_rect(Rect2(w - n, 0, n, 2), col)
-	draw_rect(Rect2(w - 2, 0, 2, n), col)
-	draw_rect(Rect2(0, h - 2, n, 2), col)
-	draw_rect(Rect2(0, h - n, 2, n), col)
-	draw_rect(Rect2(w - n, h - 2, n, 2), col)
-	draw_rect(Rect2(w - 2, h - n, 2, n), col)
-
-
-## A 2x2 rivet, lit from the top-left.
-func _stud(at: Vector2, col: Color) -> void:
-	_px(at, col.lightened(0.5))
-	_px(at + Vector2(1, 0), col)
-	_px(at + Vector2(0, 1), col)
-	_px(at + Vector2(1, 1), col.darkened(0.4))
-
-
-## A tiny diamond gem with a bright centre.
-func _gem(at: Vector2, col: Color) -> void:
-	for o in [Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
-		_px(at + o, col.darkened(0.3))
-	_px(at, col)
-
-
-## Rusted: a border that's falling apart (gaps, nicks bitten inward, chipped
-## corners, uneven shading). Seeded by the item so it doesn't flicker.
-func _draw_worn(base: Color, w: int, h: int) -> void:
+## Rusted: the line has rotted into pieces (seeded by the item, so it holds still).
+func _broken_bar(c: Color) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(item.kind) + str(item.type) + slot_name + str(index))
-	var corner := []
-	for k in 4:
-		corner.append(rng.randi_range(1, 3))      # chip off each corner
-	for i in range(w):
-		_worn_px(rng, base, Vector2(i, 0), Vector2(0, 1), i < corner[0] or i >= w - corner[1])
-		_worn_px(rng, base, Vector2(i, h - 1), Vector2(0, -1), i < corner[2] or i >= w - corner[3])
-	for j in range(1, h - 1):
-		_worn_px(rng, base, Vector2(0, j), Vector2(1, 0), j < corner[0] or j >= h - corner[2])
-		_worn_px(rng, base, Vector2(w - 1, j), Vector2(-1, 0), j < corner[1] or j >= h - corner[3])
+	var x := rng.randf_range(0.0, 1.5)
+	while x < size.x:
+		var n := minf(rng.randf_range(1.5, 6.0), size.x - x)
+		var t := BAR * rng.randf_range(0.45, 1.0)
+		draw_rect(Rect2(x, size.y - t, n, t), c.darkened(rng.randf_range(0.0, 0.35)))
+		x += n + rng.randf_range(0.5, 2.0)
 
 
-func _worn_px(rng: RandomNumberGenerator, base: Color, at: Vector2, inward: Vector2, chipped: bool) -> void:
-	if chipped or rng.randf() < 0.14:
-		return                                       # a gap in the rim
-	var c: Color = base.darkened(rng.randf_range(0.0, 0.35)) if rng.randf() < 0.7 else base.lightened(0.15)
-	var depth: int = 2 if rng.randf() < 0.22 else 1      # some edges bitten deeper
-	for d in depth:
-		draw_rect(Rect2(at + inward * d, Vector2.ONE), c)
+## Cursed: cracks run in from the edges.
+func _cracks(c: Color) -> void:
+	var s := size / 28.0
+	_line_frame(Color(c, 0.8), HAIR * 1.3)
+	for crack: Array in [[[8, 0], [9, 3], [7.5, 5.5], [9, 9]], [[28, 10], [24.5, 11], [23, 9], [19.5, 10.5]], [[17, 28], [16, 24], [18, 21.5]], [[0, 19], [3.5, 18], [5, 20], [8, 19]]]:
+		var pts := PackedVector2Array()
+		for p: Array in crack:
+			pts.append(Vector2(p[0], p[1]) * s)
+		draw_polyline(pts, Color(0.02, 0.0, 0.01), 1.1)
+		draw_polyline(pts, c.lightened(0.15), 0.45)
 
 
 func _init() -> void:
 	custom_minimum_size = Vector2(28, 28)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	var room := StyleBoxEmpty.new()
+	room.set_content_margin_all(2)
+	room.content_margin_bottom = 2.5
+	add_theme_stylebox_override("panel", room)
 	_icon = TextureRect.new()
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_icon)
 	_pips = Control.new()
 	_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pips.draw.connect(_draw_pips)
 	add_child(_pips)
-	mouse_entered.connect(func(): hovered.emit(self))
+	mouse_entered.connect(func():
+		_hot = true
+		queue_redraw()
+		hovered.emit(self))
+	mouse_exited.connect(func():
+		_hot = false
+		queue_redraw())
 
 
 func set_item(it, highlight: bool = false) -> void:
 	item = it
-	_icon.texture = load(ItemDB.icon_path(it)) if it != null else null
+	_icon.texture = ItemDB.icon(it) if it != null else null
 	_icon.modulate = ItemDB.RUST_TINT if it != null and it.get("rusted", false) else Color.WHITE
-	var sb := StyleBoxFlat.new()
-	if it == null:
-		sb.bg_color = Color(0.1, 0.09, 0.14)
-		sb.border_color = Color(1, 1, 1) if highlight else Color(0.28, 0.26, 0.36)
-		sb.set_border_width_all(2 if highlight else 1)
-		_tier = -1
-	else:
-		# the frame itself is drawn in _draw (more ornate with rarity)
-		var c := ItemDB.rarity_color(it)
-		sb.bg_color = Color(0.08, 0.075, 0.08) if it.get("rusted", false) else c.darkened(0.8)
-		sb.set_border_width_all(0)
-		_tier = 0 if it.get("rusted", false) else int(it.rarity) + 1
-	_highlight = highlight and it != null
-	add_theme_stylebox_override("panel", sb)
+	_tier = -1 if it == null else (0 if it.get("rusted", false) else int(it.rarity) + 1)
+	_highlight = highlight
 	set_process(_tier == 5)
 	queue_redraw()
 	_pips.queue_redraw()
 
 
-## One small square per theme along the bottom of the icon, right to left, each in a dark ring:
-## a build reads at a glance across the bag (Drayton, Dec 15 2026). A source is a full pip, a boost
-## a hollow one, a legendary property (payoff) a full one with a bright centre.
+## Each status the item feeds, as its symbol in the bottom corner, right to left: a build reads at a glance across the bag
+## (Drayton, Dec 15 2026). Filled: it applies the status; an outline: it boosts it; with a gold gem over it: a legendary
+## property of that status.
 func _draw_pips() -> void:
 	if item == null:
 		return
 	var t := ItemDB.item_themes(item)
-	var order := ItemDB.sorted_themes(t)
-	var x := int(_pips.size.x) - 8
-	var y := int(_pips.size.y) - 8
-	for th in order:
-		var c := ItemDB.theme_color(th)
-		_pips.draw_rect(Rect2(x, y, 5, 5), Color(0.05, 0.04, 0.06))
-		_pips.draw_rect(Rect2(x + 1, y + 1, 3, 3), c)
-		if t[th] == "boost":
-			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(0.05, 0.04, 0.06))
-		elif t[th] == "payoff":                      # a legendary property: a bright centre
-			_pips.draw_rect(Rect2(x + 2, y + 2, 1, 1), Color(1.0, 0.95, 0.8))
-		x -= 4
+	var x := _pips.size.x - PIP + 0.5
+	var y := _pips.size.y - PIP
+	for th in ItemDB.sorted_themes(t):
+		var tex: Texture2D = ItemDB.picture(ItemDB.status_icon(th, t[th] == "boost"))
+		var r := Rect2(x, y, PIP, PIP)
+		for o: Vector2 in [Vector2(-0.6, 0), Vector2(0.6, 0), Vector2(0, -0.6), Vector2(0, 0.6)]:
+			_pips.draw_texture_rect(tex, Rect2(r.position + o, r.size), false, Color(0.04, 0.02, 0.02, 0.85))
+		_pips.draw_texture_rect(tex, r, false, ItemDB.theme_color(th))
+		if t[th] == "payoff":
+			_pips.draw_texture_rect(ItemDB.picture(ItemDB.cat_icon("pip")), Rect2(x + PIP * 0.5 - 1.3, y - 2.0, 2.6, 2.6), false, C_CHOSEN)
+		x -= PIP - 0.3
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -260,8 +210,10 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		return null
 	var preview := TextureRect.new()
 	preview.texture = _icon.texture
-	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	preview.position = Vector2(-10, -10)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.size = Vector2(26, 26)
+	preview.position = Vector2(-13, -13)
 	var holder := Control.new()
 	holder.add_child(preview)
 	set_drag_preview(holder)

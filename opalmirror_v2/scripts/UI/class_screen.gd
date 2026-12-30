@@ -52,12 +52,10 @@ func _card(root: Control, id: String, k: int) -> void:
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(face)
 	b.set_meta("face", face)
-	var tex := AtlasTexture.new()
-	tex.atlas = load(HubSeals.SIGNS)
-	tex.region = Rect2(k * SIGN, 0, SIGN, SIGN)
 	var sign_ := TextureRect.new()
-	sign_.texture = tex
-	sign_.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sign_.texture = load(ItemDB.SYMBOL % id)
+	sign_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sign_.size = Vector2.ONE * SIGN
 	sign_.position = Vector2(7, 7)
 	sign_.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(sign_)
@@ -91,10 +89,9 @@ func _card(root: Control, id: String, k: int) -> void:
 		if it == null:
 			continue
 		var pic := TextureRect.new()
-		pic.texture = load(ItemDB.icon_path(it))
+		pic.texture = ItemDB.icon(it)
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		pic.position = Vector2(x, CARD.y - 28)
 		pic.size = Vector2(22, 22)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -1,19 +1,19 @@
 class_name UiTheme
 ## The game's own look for the controls that don't style themselves: square, 1 px borders,
-## the same dark plum and teal as the hand-styled panels. Merged into the default theme at startup
+## the menus' dark bronze and torch gold (MenuArt). Merged into the default theme at startup
 ## (Game._ready), so any control without its own override falls back to this instead of
 ## Godot's built-in theme, whose boxes, switches, slider handles and scrollbars are rounded
 ## (Noah, Dec 21 2026: everything square). Fonts stay on the project theme.
 
-const C_BG := Color(0.14, 0.12, 0.2)
-const C_BORDER := Color(0.3, 0.28, 0.4)
-const C_HOVER_BG := Color(0.2, 0.3, 0.36)
-const C_ACCENT := Color(0.55, 0.9, 0.95)
-const C_ON := Color(0.25, 0.5, 0.56)
-const C_KNOB_OFF := Color(0.45, 0.42, 0.55)
-const C_KNOB_ON := Color(0.85, 0.95, 1.0)
-const C_TRACK := Color(0.1, 0.09, 0.15)
-const C_GRAB := Color(0.4, 0.38, 0.52)
+const C_BG := Color(0.115, 0.085, 0.07)
+const C_BORDER := Color(0.38, 0.27, 0.16)
+const C_HOVER_BG := Color(0.3, 0.2, 0.1)
+const C_ACCENT := Color(0.94, 0.77, 0.43)
+const C_ON := Color(0.6, 0.39, 0.16)
+const C_KNOB_OFF := Color(0.5, 0.44, 0.38)
+const C_KNOB_ON := Color(1.0, 0.94, 0.8)
+const C_TRACK := Color(0.08, 0.06, 0.05)
+const C_GRAB := Color(0.48, 0.34, 0.2)
 
 
 static func build() -> Theme:
@@ -22,7 +22,7 @@ static func build() -> Theme:
 	var normal := box(C_BG, C_BORDER, 4)
 	var hover := box(C_HOVER_BG, C_ACCENT, 4)
 	var pressed := box(C_ON, C_ACCENT, 4)
-	var disabled := box(Color(0.1, 0.09, 0.13), Color(0.22, 0.2, 0.28), 4)
+	var disabled := box(Color(0.08, 0.065, 0.06), Color(0.2, 0.16, 0.12), 4)
 	var focus := box(Color(0, 0, 0, 0), C_ACCENT, 0)
 	for type in ["Button", "OptionButton", "MenuButton"]:
 		t.set_stylebox("normal", type, normal)

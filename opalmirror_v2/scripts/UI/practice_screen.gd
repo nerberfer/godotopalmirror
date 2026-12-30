@@ -109,9 +109,8 @@ func _tile(id: String, at: Vector2, ground: Color) -> void:
 			back.draw_rect(Rect2(0.5, 0.5, TILE - 1, TILE - 1), Color(0, 0, 0, 0.6), false, 1.0))
 	b.add_child(back)
 	var pic := TextureRect.new()
-	pic.texture = load(FACES % id) if ResourceLoader.exists(FACES % id) else null
+	pic.texture = ItemDB.picture(FACES % id) if ResourceLoader.exists(FACES % id) else null
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pic.position = Vector2.ONE
 	pic.size = Vector2.ONE * (TILE - 2.0)
@@ -160,7 +159,6 @@ func _view() -> void:
 	var pic := TextureRect.new()
 	pic.texture = _stage.get_texture()
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	pic.position = Vector2.ONE
 	pic.size = VIEW.size - Vector2.ONE * 2.0
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE

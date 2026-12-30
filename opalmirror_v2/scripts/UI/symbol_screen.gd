@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal closed
 
+const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const PathSymbol := preload("res://scripts/UI/path_symbol.gd")
 const RunLog := preload("res://scripts/Important/run_log.gd")
 const REVEAL := 0.45             # s the lid takes to open first
@@ -24,7 +25,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	_back = ColorRect.new()
-	_back.color = Color(0.03, 0.02, 0.05)
+	_back.color = Color(0.035, 0.024, 0.02)
 	_back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_back.mouse_filter = Control.MOUSE_FILTER_STOP
 	_back.gui_input.connect(func(e: InputEvent):
@@ -41,7 +42,7 @@ func _ready() -> void:
 	_title.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_title.offset_top = 3.0
 	_back.add_child(_title)
-	_what = _label(9, Color(0.75, 0.72, 0.8))
+	_what = _label(9, MenuArt.C_DIM)
 	_what.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_what.offset_top = -40.0
 	_what.offset_bottom = -26.0
@@ -55,13 +56,7 @@ func _ready() -> void:
 	_go.offset_right = 40.0
 	_go.offset_top = -24.0
 	_go.offset_bottom = -5.0
-	for st in [["normal", Color(0.14, 0.12, 0.2), Color(0.3, 0.28, 0.4)], ["hover", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)],
-			["pressed", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)]]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = st[1]
-		sb.border_color = st[2]
-		sb.set_border_width_all(1)
-		_go.add_theme_stylebox_override(st[0], sb)
+	MenuArt.dress(_go, true)
 	_go.pressed.connect(_on_go)
 	_back.add_child(_go)
 

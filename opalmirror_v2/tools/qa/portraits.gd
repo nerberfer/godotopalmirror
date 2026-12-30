@@ -3,7 +3,7 @@ extends SceneTree
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 -s tools/qa/portraits.gd
 ## Run it after changing an enemy's looks, then --import, and commit the pictures with their .import files.
 
-const SIZE := 72                 # two pixels to one of the menu's
+const SIZE := 240                # smooth on a 1440p screen (the menu shows them 36 units wide)
 const WIDE := 288                # the first look, to find where its edges are
 const EDGE := 1.08
 

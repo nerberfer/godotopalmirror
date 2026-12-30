@@ -3,8 +3,9 @@ extends ColorRect
 ## mockups): the map (SkillTreeView), the points to spend, and on the right everything the tree gives you so far.
 ## The HUD owns pausing and closing. No class_name on purpose (see skill_tree.gd).
 
+const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const C_TEXT := Color(0.93, 0.9, 0.84)
-const C_LINE := Color("453d59")
+const C_LINE := Color("5a4128")
 const SIDE_W := 106.0
 const TOP := 30.0
 const GEAR_W := 82.0
@@ -24,7 +25,7 @@ var _totals: RichTextLabel
 
 
 func _init() -> void:
-	color = Color("0d0a14")
+	color = Color("0b0706")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
@@ -32,6 +33,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	title = _label(16, Color.WHITE)
+	title.material = MenuArt.letter_mat(title)
 	_put(title, 0, 0, 0, 0, M, 3, 150, 26)
 	_gain = _label(9, Color("b8aa88"))
 	_put(_gain, 0, 0, 0, 0, 90, 10, 330, 26)
@@ -45,9 +47,9 @@ func _ready() -> void:
 	view = SkillTreeView.new()
 	_put(view, 0, 0, 1, 1, M, TOP, -M - SIDE_W - 6, -M - 10)
 	_frame(0, 0, 1, 1, M, TOP, -M - SIDE_W - 6, -M - 10)
-	_hint = _label(8, Color("7d7393"))
+	_hint = _label(8, MenuArt.C_DIM)
 	_put(_hint, 0, 1, 1, 1, M + 2, -M - 9, -M - SIDE_W - 7, -M + 4)
-	var head := _label(10, Color.WHITE)
+	var head := _label(10, MenuArt.C_GOLD)
 	head.text = "Your tree gives you"
 	_frame(1, 0, 1, 1, -M - SIDE_W, TOP, -M, -M - 24)
 	_put(head, 1, 0, 1, 0, -M - SIDE_W + 5, TOP + 2, -M, TOP + 16)
@@ -71,13 +73,8 @@ func _button(px: int) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", Game.font_px(px))
-	for st in [["normal", Color(0.14, 0.12, 0.2), Color(0.3, 0.28, 0.4)], ["hover", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)],
-			["pressed", Color(0.2, 0.3, 0.36), Color(0.55, 0.9, 0.95)]]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = st[1]
-		sb.border_color = st[2]
-		sb.set_border_width_all(1)
-		b.add_theme_stylebox_override(st[0], sb)
+	MenuArt.dress(b)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return b
 
 
@@ -128,7 +125,7 @@ func open(heading: String, gain: String, button: String) -> void:
 func _show_points() -> void:
 	var n := Game.skill_points + view.waiting()
 	_points.text = "%d point%s to spend" % [n, "" if n == 1 else "s"]
-	var col: Color = SkillTreeView.C_GOLD if n > 0 else Color("7d7393")
+	var col: Color = SkillTreeView.C_GOLD if n > 0 else MenuArt.C_DIM
 	_points.add_theme_color_override("font_color", col)
 	_points_box.border_color = col
 
@@ -137,8 +134,8 @@ func refresh() -> void:
 	_show_points()
 	var stay := Game.must_spend()                # (the level-up screen: every point first)
 	close.text = "Spend all points" if stay else _leave
-	close.add_theme_color_override("font_color", Color("7d7393") if stay else C_TEXT)
-	close.add_theme_color_override("font_hover_color", Color("7d7393") if stay else Color.WHITE)
+	close.add_theme_color_override("font_color", MenuArt.C_DIM if stay else C_TEXT)
+	close.add_theme_color_override("font_hover_color", MenuArt.C_DIM if stay else Color.WHITE)
 	if Game.pad.active:
 		_hint.text = "%s learns the path, or undoes it · %s and %s zoom" % [Gamepad.XBOX_NAMES.get(JOY_BUTTON_A, "A") if not Gamepad.playstation else Gamepad.PS_NAMES.get(JOY_BUTTON_A, "X"),
 				"L2" if Gamepad.playstation else "LT", "R2" if Gamepad.playstation else "RT"]
@@ -159,7 +156,7 @@ func refresh() -> void:
 		_totals.meta_hover_started.connect(_on_skill_hover)
 		_totals.meta_hover_ended.connect(func(_m): view._set_hover(""))
 	if lines.is_empty():
-		lines.append("[color=#7d7393]Nothing yet. Levels give points to spend at the mirror.[/color]")
+		lines.append("[color=#9e99a8]Nothing yet. Levels give points to spend at the mirror.[/color]")
 	_totals.text = "\n".join(lines)
 	view.refresh()
 

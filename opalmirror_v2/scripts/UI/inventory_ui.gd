@@ -8,18 +8,22 @@ class_name InventoryUI
 
 signal closed
 
-const C_TEXT := Color(0.93, 0.9, 0.84)
-const C_DIM := Color(0.62, 0.6, 0.66)
-const C_HEAD := Color(0.55, 0.9, 0.95)
+const MenuArt := preload("res://scripts/UI/menu_art.gd")
+const ItemView := preload("res://scripts/UI/item_view.gd")
+const C_TEXT := MenuArt.C_TEXT
+const C_DIM := MenuArt.C_DIM
+const C_HEAD := MenuArt.C_GOLD
+const SIZE := Vector2(480, 270)
 
 var _equip := {}                  # slot name (ItemDB.SLOT_DEFS) -> InvSlot
 var _bag: Array[InvSlot] = []
 var _salvage: InvSlot
-var _spell_keys: Label       # Arcanist: key reminder under the spell slots
+var _weapon: ItemView            # your weapon and what your other hand holds, whole
+var _offhand: ItemView
 var _popup: HoverTip
 var _tip: RichTextLabel        # the Character tab's text
 var _hint: Label
-var _bag_title: Label
+var _bag_title: Label            # "5 / 15"
 var _hover: InvSlot = null
 var _over := false
 
@@ -51,7 +55,14 @@ func open(over: bool = false) -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_hover = null
 	refresh()
-	_hint.text = "Drag to move, right-click to equip."
+	_hint.text = _rest_hint()
+
+
+## What the hint line says until you point at something (the keys are read each time, so it follows rebinding).
+func _rest_hint() -> String:
+	if Game.player_class == "arcanist":
+		return "%s: Arcane Bolt. Dash, jump or slide first: its scroll." % Game.key_name("block")
+	return "Drag to move, right-click to equip."
 
 
 func close() -> void:
@@ -100,8 +111,8 @@ func _input(event: InputEvent) -> void:
 func refresh() -> void:
 	if not visible:
 		return
-	if _spell_keys:     # read each time, so it follows rebinding
-		_spell_keys.text = "%s: Arcane Bolt\nDash, jump or slide first: its scroll" % Game.key_name("block")
+	_weapon.show_weapon(Game.equipped)
+	_offhand.show_offhand(Game.equipped)
 	for slot in ItemDB.SLOT_DEFS:
 		if _equip.has(slot):          # only the current class's off-hand slots exist
 			_equip[slot].set_item(Game.equipped.get(slot))
@@ -110,7 +121,7 @@ func refresh() -> void:
 	_salvage.set_item(null)
 	if _hover and _popup.visible_for(_hover):
 		_show_popup(_hover)    # the part under the cursor changed (equip / swap)
-	_bag_title.text = "Bag  %d / %d" % [Game.bag_count(), Game.BAG_SIZE]
+	_bag_title.text = "%d / %d" % [Game.bag_count(), Game.BAG_SIZE]
 	_show_sheet()
 	if _hover != null and _hover.area == "bag" and _hover.item != null:
 		_show_compare(_hover.item)
@@ -135,10 +146,10 @@ func _set_tab(id: String) -> void:
 		var on: bool = t == id
 		var b: Array = _tab_btns[t]
 		var col: Color = ItemDB.CATEGORIES[t].color
-		b[1].modulate = col if on else Color(0.49, 0.47, 0.55)
+		b[1].modulate = col if on else Color(0.55, 0.51, 0.48)
 		b[2].add_theme_color_override("font_color", C_TEXT if on else C_DIM)
-		b[3].color = col if on else Color(0.24, 0.22, 0.32)
-		b[3].custom_minimum_size.y = 2 if on else 1
+		b[3].color = col if on else Color(MenuArt.C_BRONZE, 0.5)
+		b[3].custom_minimum_size.y = 1.0 if on else 0.4
 	_show_sheet()
 
 
@@ -151,7 +162,9 @@ func _tab_button(id: String, title: String) -> Control:
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var ic := TextureRect.new()
 	ic.texture = load(ItemDB.cat_icon(id))
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size.y = 12
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ic)
 	var l := _label(title, Game.FONT_SMALL, C_DIM)
@@ -265,10 +278,17 @@ func _stats_bb() -> String:
 	if float(st.xp_gain) > 0.0: groups[2][1].append(["XP gain", "+%d%%" % (st.xp_gain * 100.0)])
 	var out: Array[String] = []
 	for g in groups:
-		out.append(ItemDB.cat_head_bb("stats", g[0]))
-		var t := "[table=2]"
+		out.append("[color=%s]%s[/color]" % [ItemDB._hex(C_HEAD), g[0]])
+		var t := "[table=3]"
+		var named := 0.0
+		var widest := 0.0
 		for r in g[1]:
-			t += "[cell]%s  [/cell][cell][color=#f4e6b8]%s[/color][/cell]" % r
+			named = maxf(named, Game.ui_font.get_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL).x)
+			widest = maxf(widest, Game.ui_font.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, Game.FONT_SMALL).x)
+		for r in g[1]:
+			# (an expanding column stops short of the sheet's edge, so the gap is measured)
+			var gap: float = RIGHT_W - 12.0 - named - widest
+			t += "[cell]%s[/cell][cell][img width=%d height=1 color=#00000000]%s[/img][/cell][cell][right][color=#fff3d2]%s[/color][/right][/cell]" % [r[0], maxi(int(gap), 4), ItemDB.cat_icon("pip"), r[1]]
 		out.append(t + "[/table]")
 	# what the tree's nodes give that has no number above (Drayton, Dec 23 2026: plain node bonuses belong here)
 	var rest: Array[String] = []
@@ -460,7 +480,9 @@ func _show_popup(s: InvSlot) -> void:
 	elif s.item == null:
 		_popup.hide_tip()
 	else:
-		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, false, _full(), true), ItemDB.rarity_color(s.item))
+		var bag := s.area == "bag"     # (over the character sheet, clear of what it would change)
+		_popup.show_for(s, ItemDB.tooltip_bb(s.item, Game.equipped, Game.boons, false, _full(), true), ItemDB.rarity_color(s.item),
+				null if bag else ItemDB.icon(s.item), _root.global_position.x + MID + MID_W + 2.0 if bag else -1.0)
 
 func _on_hover(s: InvSlot) -> void:
 	_hover = s
@@ -578,8 +600,9 @@ var _cmp: RichTextLabel           # "If equipped" lines while a bag item is hove
 
 
 func _build_kit(parent: Control) -> void:
-	_kit_title = _label("Build", Game.FONT_HEAD, C_HEAD)
-	parent.add_child(_kit_title)
+	var head := MenuArt.heading("Build", Game.FONT_HEAD)
+	_kit_title = head[1]
+	parent.add_child(head[0])
 	_kit_box = VBoxContainer.new()
 	_kit_box.add_theme_constant_override("separation", 2)
 	parent.add_child(_kit_box)
@@ -593,7 +616,7 @@ func _build_kit(parent: Control) -> void:
 	_opal_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_opal_label.mouse_entered.connect(func(): _popup.show_for(_opal_label, _opal_bb(), C_OPAL))
 	_kit_box.add_child(_opal_label)
-	_cmp = _rich(Vector2(150, 58))
+	_cmp = _rich(Vector2(MID_W, 72))
 	_cmp.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
 	_cmp.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
 	_cmp.visible = false
@@ -604,7 +627,7 @@ func _flow() -> HFlowContainer:
 	var f := HFlowContainer.new()
 	f.add_theme_constant_override("h_separation", 2)
 	f.add_theme_constant_override("v_separation", 2)
-	f.custom_minimum_size = Vector2(150, 0)
+	f.custom_minimum_size = Vector2(MID_W, 0)
 	return f
 
 
@@ -689,7 +712,7 @@ func _kit() -> Dictionary:
 func _chip(text: String, color: Color) -> PanelContainer:
 	var chip := PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.1, 0.09, 0.14)
+	st.bg_color = Color(0.07, 0.05, 0.042, 0.85)
 	st.set_border_width_all(1)
 	st.set_content_margin_all(1)
 	st.content_margin_left = 3
@@ -745,104 +768,130 @@ func _slot(area: String) -> InvSlot:
 	s.dropped.connect(_on_drop)
 	return s
 
-func _gear_row(parent: Control, title: String, slots: Array) -> void:
-	parent.add_child(_label(title, Game.FONT_HEAD, C_HEAD))
-	var eq := HBoxContainer.new()
-	eq.add_theme_constant_override("separation", 6)
-	parent.add_child(eq)
-	for slot_name in slots:
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 1)
-		var s := _slot("equip")
-		s.slot_name = slot_name
-		_equip[slot_name] = s
-		v.add_child(s)
-		var cap := _label(ItemDB.SLOT_DEFS[slot_name].label, Game.FONT_BODY, C_DIM)
-		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(cap)
-		eq.add_child(v)
+## A gear slot with its name under it.
+func _gear_slot(slot_name: String, at: Vector2) -> void:
+	var s := _slot("equip")
+	s.slot_name = slot_name
+	_equip[slot_name] = s
+	s.position = at
+	_root.add_child(s)
+	var cap := _label(ItemDB.SLOT_DEFS[slot_name].label, Game.FONT_SMALL, C_DIM)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.position = at + Vector2(-6, 27.5)
+	cap.size = Vector2(40, 12)
+	_root.add_child(cap)
 
+
+func _heading(text: String, note: String, at: Vector2, wide: float) -> Array:
+	var h := MenuArt.heading(text, Game.FONT_HEAD, note)
+	h[0].position = at
+	h[0].size.x = wide
+	_root.add_child(h[0])
+	return h
+
+
+func _view(at: Vector2, size_: Vector2) -> ItemView:
+	var v := ItemView.new()
+	v.position = at
+	v.size = size_
+	_root.add_child(v)
+	return v
+
+
+func _column(at: Vector2, wide: float, gap: int) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.position = at
+	v.custom_minimum_size.x = wide
+	v.add_theme_constant_override("separation", gap)
+	_root.add_child(v)
+	return v
+
+
+const LEFT := 12.0                # the three columns: where each starts and how wide it is
+const LEFT_W := 138.0
+const MID := 165.0
+const MID_W := 152.0
+const RIGHT := 332.0
+const RIGHT_W := 138.0
+var _root: Control
+
+
+## Drayton, Dec 30 2026: "torchlit gold", picked from three mockups (/mnt/project-files/menu-art-overhaul/): no panel, the game
+## out of focus behind, gold headings with a fading rule, what you carry shown whole beside its parts.
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	var back := MenuArt.backdrop(MenuArt.SOFT)
+	add_child(back)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.add_child(center)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_child(center)
+	_root = Control.new()
+	_root.custom_minimum_size = SIZE
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(_root)
 
-	var panel := PanelContainer.new()
-	# fixed size: the panel must not resize (and re-centre) when tooltip text changes
-	panel.custom_minimum_size = Vector2(470, 282)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.05, 0.09, 0.96)
-	sb.border_color = Color(0.35, 0.3, 0.45)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", sb)
-	center.add_child(panel)
+	# ---- left: what you wear
+	_heading("Weapon", "", Vector2(LEFT, 6), LEFT_W)
+	_weapon = _view(Vector2(LEFT, 23), Vector2(LEFT_W, 42))
+	var x := LEFT + 6.0
+	for slot in ["head", "haft", "gem"]:
+		_gear_slot(slot, Vector2(x, 67))
+		x += 48.0
+	# (the off-hand's parts depend on the class)
+	var off: Array = {"guardian": ["Shield", ["face", "rim", "emblem", "sgem"]], "grappler": ["Grapple", ["hook", "chain", "glove", "sgem"]],
+		# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem
+		"arcanist": ["Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"]]}.get(Game.player_class, ["", []])
+	if off[0] != "":
+		_heading(off[0], "right mouse", Vector2(LEFT, 108), LEFT_W)
+	var three: bool = off[1].size() > 4
+	_offhand = _view(Vector2(LEFT, 126), Vector2(22 if three else 56, 76))
+	for i in off[1].size():
+		var across := 3 if three else 2
+		_gear_slot(off[1][i], Vector2(LEFT + (28.0 + (i % across) * 40.0 if three else 66.0 + (i % across) * 42.0), 125.0 + (i / across) * 41.0))
+	_heading("Gear", "", Vector2(LEFT, 209), LEFT_W)
+	x = LEFT + 6.0
+	for slot in ["armor", "boots", "flask"]:
+		_gear_slot(slot, Vector2(x, 226))
+		x += 48.0
 
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 12)
-	panel.add_child(cols)
-
-	# ---- column 1: weapon + stats
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 4)
-	cols.add_child(left)
-	_gear_row(left, "Weapon", ["head", "haft", "gem"])
-	_gear_row(left, "Gear", ["armor", "boots", "flask"])
-	# the off-hand row depends on the class
-	match Game.player_class:
-		"guardian": _gear_row(left, "Shield  (right mouse)", ["face", "rim", "emblem", "sgem"])
-		"grappler": _gear_row(left, "Grapple  (right mouse)", ["hook", "chain", "glove", "sgem"])
-		"arcanist":
-			# Drayton, Dec 13 2026: the movement scroll sockets sit in the staff row, staff > dash > jump > slide > gem
-			_gear_row(left, "Staff", ["staff", "scroll1", "scroll2", "scroll3", "sgem"])
-			_spell_keys = _label("", Game.FONT_SMALL, C_DIM)
-			left.add_child(_spell_keys)
-
-	# ---- column 2: bag + salvage
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", 4)
-	cols.add_child(mid)
-	_bag_title = _label("Bag", Game.FONT_HEAD, C_HEAD)
-	mid.add_child(_bag_title)
+	# ---- middle: the bag, what your build is (or what the hovered item would change), the salvage bin
+	_bag_title = _heading("Bag", " ", Vector2(MID, 6), MID_W)[2]
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 3)
 	grid.add_theme_constant_override("v_separation", 3)
-	mid.add_child(grid)
+	grid.position = Vector2(MID, 24)
+	_root.add_child(grid)
 	for i in Game.BAG_SIZE:
 		var s := _slot("bag")
 		s.index = i
 		_bag.append(s)
 		grid.add_child(s)
-	var bin_row := HBoxContainer.new()
-	bin_row.add_theme_constant_override("separation", 6)
-	mid.add_child(bin_row)
+	_build_kit(_column(Vector2(MID, 118), MID_W, 3))
 	_salvage = _slot("salvage")
-	bin_row.add_child(_salvage)
-	bin_row.add_child(_label("< drop here\n   to salvage", Game.FONT_BODY, C_DIM))
-	_hint = _label("", Game.FONT_BODY, C_DIM)
-	_hint.custom_minimum_size = Vector2(150, 28)
+	_salvage.position = Vector2(MID, 214)
+	_root.add_child(_salvage)
+	var bin := _label("Drop here to salvage", Game.FONT_SMALL, C_DIM)
+	bin.position = Vector2(MID + 34, 222)
+	_root.add_child(bin)
+	_hint = _label("", Game.FONT_SMALL, C_DIM)
+	_hint.position = Vector2(MID, 243)
+	_hint.size = Vector2(MID_W, 24)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.max_lines_visible = 3      # never grow the panel
-	mid.add_child(_hint)
-	_build_kit(mid)
+	_hint.max_lines_visible = 2
+	_hint.add_theme_constant_override("line_spacing", -1)
+	_root.add_child(_hint)
 
-	# ---- column 3: the character sheet, in category tabs
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 2)
-	cols.add_child(right)
-	right.add_child(_label("Character", Game.FONT_HEAD, C_HEAD))
+	# ---- right: the character sheet, in category tabs
+	_heading("Character", "", Vector2(RIGHT, 6), RIGHT_W)
+	var right := _column(Vector2(RIGHT, 25), RIGHT_W, 4)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
-	tabs.custom_minimum_size = Vector2(150, 0)
+	tabs.custom_minimum_size = Vector2(RIGHT_W, 0)
 	right.add_child(tabs)
 	for t in TABS:
 		tabs.add_child(_tab_button(t[0], t[1]))
-	_tip = _rich(Vector2(150, 200))                 # scrolls
+	_tip = _rich(Vector2(RIGHT_W, 208))             # scrolls
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip.mouse_filter = Control.MOUSE_FILTER_PASS    # hoverable lines
 	_tip.meta_underlined = false
@@ -853,4 +902,3 @@ func _build() -> void:
 	_tip.set_meta("pad_targets", _sheet_pad_targets)
 	right.add_child(_tip)
 	_set_tab(_tab)
-	_hint.text = "Tab / Esc to close"

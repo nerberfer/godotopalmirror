@@ -6,11 +6,15 @@ class_name HoverTip
 
 const WIDTH := 150.0
 const OFFSET := Vector2(10, 10)
+const PICTURE := 38.0            # an item's picture beside its text
+const C_EDGE := Color(0.78, 0.51, 0.2)
 
 var _panel: PanelContainer
 var _text: RichTextLabel
 var _owner: Control
 var _style: StyleBoxFlat
+var _pic: TextureRect
+var _left := -1.0                # where it stands across the screen, when it mustn't cover something (-1: beside the mouse)
 
 
 func _ready() -> void:
@@ -19,14 +23,19 @@ func _ready() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style = StyleBoxFlat.new()
-	_style.bg_color = Color(0.05, 0.04, 0.08, 0.97)
-	_style.border_color = Color(0.45, 0.4, 0.58)
-	_style.set_border_width_all(1)
+	_style.bg_color = Color(0.075, 0.052, 0.044, 0.97)
+	_style.border_color = C_EDGE
+	_style.border_width_top = 1
 	_style.set_content_margin_all(5)
-	_style.shadow_color = Color(0, 0, 0, 0.5)
-	_style.shadow_size = 2
+	_style.shadow_color = Color(0, 0, 0, 0.6)
+	_style.shadow_size = 5
 	_panel.add_theme_stylebox_override("panel", _style)
 	add_child(_panel)
+	_panel.draw.connect(func(): _panel.draw_rect(Rect2(Vector2.ONE * 0.2, _panel.size - Vector2.ONE * 0.4), Color(C_EDGE, 0.35), false, 0.4))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(row)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
 	_text.fit_content = true
@@ -37,13 +46,23 @@ func _ready() -> void:
 	_text.add_theme_font_size_override("normal_font_size", Game.FONT_SMALL)
 	_text.add_theme_font_size_override("bold_font_size", Game.FONT_SMALL)
 	_text.add_theme_color_override("default_color", Color(0.93, 0.9, 0.84))
-	_panel.add_child(_text)
+	row.add_child(_text)
+	_pic = TextureRect.new()
+	_pic.custom_minimum_size = Vector2.ONE * PICTURE
+	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_pic)
 	_panel.visible = false
 
 
-func show_for(owner_control: Control, bbcode: String, accent: Color = Color(0.45, 0.4, 0.58)) -> void:
+func show_for(owner_control: Control, bbcode: String, accent: Color = C_EDGE, picture: Texture2D = null, left := -1.0) -> void:
 	_owner = owner_control
+	_left = left
 	_text.text = bbcode
+	_pic.texture = picture
+	_pic.visible = picture != null
 	_style.border_color = accent
 	_panel.visible = true
 	_panel.reset_size()
@@ -79,6 +98,8 @@ func _place() -> void:
 	var pos := mouse + OFFSET
 	if pos.x + sz.x > screen.x - 2:
 		pos.x = mouse.x - OFFSET.x - sz.x
+	if _left >= 0.0:
+		pos.x = _left
 	if pos.y + sz.y > screen.y - 2:
 		pos.y = mouse.y - OFFSET.y - sz.y
 	_panel.position = Vector2(clampf(pos.x, 2, maxf(2, screen.x - sz.x - 2)), clampf(pos.y, 2, maxf(2, screen.y - sz.y - 2)))
