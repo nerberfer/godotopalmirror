@@ -31,6 +31,7 @@ Built Dec 30 2026 by `tools/weapon_models/parts/wear.py [id ...]` (all 16 in abo
 - Epic: Razor's Edge (wings, skirt and collar of knives with lit edges), Wake (wraps streaming off a trail of light).
 - Legendary: Last Stand (a breastplate burst open over a beating gold heart, shards floating, swords in its back), Phantom (black pointed boots in ghost fire, afterimages behind).
 - Boots whose effect trails behind them (Double Dash, Blitz, Wake, Phantom) are modelled side-on (`pair(..., side=True)`), or the trail hides behind the boot.
+- Shafts and pommels (Dec 30 2026, Claude's designs; built by `tools/weapon_models/parts/shafts.py` and `pommels.py`, no Blender). A shaft's own look sits between the hand and the head, since the fist covers the rest; the sickle has no room there, so its butt wears it and is hidden at rest. A shader material stays behind a plain one in its mesh if the piece should keep its black line (Blade Rush). Gold on thin rods is nearly plain (`GILT`): painted marks smear into wood grain there. Meteor Strike's first fire, six loose tongues, looked like an octopus: keep it one body with points torn out of it.
 
 ## Tests
 `tools/qa/parts_test.gd` (every part builds and is on when worn, odds, Fusions, chests, the new effects); `parts_shot.gd` takes pictures of the inventory and a chest. F1 > Items lists every named and cursed part of a slot.
