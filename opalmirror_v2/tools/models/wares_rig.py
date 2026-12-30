@@ -1,10 +1,10 @@
 """The items that had only an icon, as 3D models (Dec 22 2026, for the merchant's cloak, which shows what he is really selling):
-gems, body armour, boots, chains, gloves, scrolls, flasks and the healing draught. Weapon heads, shafts, shield parts, staffs and
+gems, body armour, boots, chains, gloves and scrolls (flasks and the healing draught: scripts/World/flask_model.gd). Weapon heads, shafts, shield parts, staffs and
 hooks already have models of their own (scripts/World/ware_model.gd picks between them).
 
 Run: python3 wares_rig.py [out.glb]   -> assets/models/props/wares.glb (about 20 s; needs numpy, scipy, scikit-image, bpy)
 
-One node per item, named like its picture in assets/ui/items (<kind>_<type>), coloured from it, plus `potion`. Each hangs down
+One node per item, named like its picture in assets/ui/items (<kind>_<type>), coloured from it. Each hangs down
 from its origin, its front +Z. Metres, about life size."""
 import os
 import sys
@@ -64,59 +64,6 @@ def gem(k):
         P = lambda r, y: (r * math.sin(a), y, r * 0.74 * math.cos(a))
         m.tube(G.brass.hi, [P(0.046, -0.05), P(0.082, -0.074), P(0.097, -0.106), P(0.09, -0.124)], [0.007, 0.007, 0.006, 0.004], 5)
     torus(m, G.brass, (0, -0.005, 0), (0, 0, 1), 0.012, 0.004, 8, 5)
-    return m
-
-
-# ===================================================================== flasks and the healing draught
-GLASS = ('#54707c', '#8ca4ae', '#b4c8d0', '#e8f6fa')
-
-
-def bottle(name, prof, fill, liquid, segs=12, sq=1.0, cork=0.02, band=None):
-    """prof: (radius, y) from the bottom up; the liquid stands up to `fill`."""
-    m = Mesh(name, OUTLINE)
-    glass = Tone('w_glass', metal(GLASS, 9, wear=0.1), hi=1.15)
-    wet = Tone('w_' + name, metal(liquid, 9, wear=0.25), glow=0.12)
-    X = S(1, 1, sq)
-    r_at = lambda y: float(np.interp(y, [p[1] for p in prof], [p[0] for p in prof]))
-    low = [p for p in prof if p[1] < fill] + [(r_at(fill), fill)]
-    k = max(1, len(low) // 2)
-    m.lathe(wet.lo, low[:k + 1], segs, X, cap_top=False)
-    m.lathe(wet.mid, low[k:], segs, X, cap_bottom=False, cap_top=False)
-    m.lathe(wet.hi, [(r_at(fill), fill), (r_at(fill + 0.012), fill + 0.012)], segs, X, cap_bottom=False, cap_top=False)
-    m.lathe(glass.mid, [(r_at(fill + 0.012), fill + 0.012)] + [p for p in prof if p[1] > fill + 0.012], segs, X, cap_bottom=False)
-    y, r = prof[-1][1], prof[-1][0]
-    m.lathe(glass.hi, [(r * 1.35, y - 0.012), (r * 1.4, y - 0.004), (r * 1.3, y)], segs, X)
-    m.cork = Mesh(name + '_cork', OUTLINE)
-    m.cork.lathe(G.wood.mid, [(cork * 0.85, y - 0.002), (cork, y + 0.022), (cork * 0.95, y + 0.03)], 8, X)
-    # a streak of light on the shoulder
-    s = [(-0.62 * r_at(q) * 1.03, q, 0.8 * r_at(q) * sq * 1.03) for q in np.linspace(prof[1][1] + 0.03, fill + 0.02, 4)]
-    m.tube(flat('w_shine', '#e8f4f8', 0.15), s, [0.002, 0.005, 0.005, 0.002], 4)
-    return m
-
-
-def flask(k):
-    if k == 'potion':                                                       # a dose of healing: the pickup's sprite
-        return bottle('potion', [(0.03, -0.25), (0.066, -0.236), (0.083, -0.2), (0.078, -0.162), (0.05, -0.125), (0.024, -0.106), (0.022, -0.055)], -0.15, ('#8c1a28', '#cc3038', '#f47868', '#ffc4b4'), cork=0.024)
-    name = 'flask_' + k
-    if k == 'tonic':
-        return bottle(name, [(0.03, -0.25), (0.062, -0.236), (0.078, -0.2), (0.072, -0.162), (0.042, -0.128), (0.02, -0.108), (0.019, -0.05)], -0.195, ('#8c1a28', '#cc2c3c', '#f05060', '#ffc4b4'), cork=0.02)
-    if k == 'deep':
-        m = bottle(name, [(0.075, -0.25), (0.09, -0.238), (0.092, -0.15), (0.074, -0.115), (0.03, -0.09), (0.027, -0.05)], -0.14, ('#54185c', '#8c2c94', '#c050c8', '#f0a8f4'), segs=8, sq=0.72, cork=0.03)
-        return m
-    if k == 'quick':                                                        # a slim vial in gold rings
-        m = bottle(name, [(0.02, -0.26), (0.036, -0.245), (0.036, -0.06), (0.024, -0.045), (0.022, -0.03)], -0.075, ('#3c6ca4', '#6ca4dc', '#a0d0f4', '#e0f4ff'), cork=0.022)
-        for y in (-0.215, -0.15, -0.085):
-            torus(m, G.gold, (0, y, 0), (0, 1, 0.001), 0.038, 0.006, 12, 5)
-        return m
-    m = Mesh(name, OUTLINE)                                                 # draught: a clay jug
-    clay = Tone('w_jug', np.asarray(tile([(140, 88, 58), (168, 108, 74), (188, 124, 86), (206, 146, 104)], 5, 32, spread=3.0))[..., :3].astype(float))
-    m.lathe(clay.lo, [(0.055, -0.25), (0.078, -0.232)], 12)
-    m.lathe(clay.mid, [(0.078, -0.232), (0.088, -0.18), (0.084, -0.14), (0.06, -0.105), (0.03, -0.085), (0.027, -0.05)], 12, cap_bottom=False)
-    m.lathe(clay.hi, [(0.036, -0.06), (0.036, -0.045)], 10)
-    m.lathe(flat('w_jugband', '#62b848', 0.25), [(0.0885, -0.196), (0.0905, -0.18), (0.0885, -0.162)], 12, cap_bottom=False, cap_top=False)
-    m.cork = Mesh(name + '_cork', OUTLINE)
-    m.cork.lathe(G.wood.mid, [(0.024, -0.047), (0.026, -0.02)], 8)
-    m.tube(clay.mid, [(0.07, -0.115, 0), (0.115, -0.115, 0), (0.125, -0.15, 0), (0.115, -0.185, 0), (0.082, -0.195, 0)], [0.011] * 5, 6)
     return m
 
 
@@ -352,7 +299,7 @@ def glove(k):
     return m
 
 
-JOBS = ([(gem, k) for k in GEMS] + [(flask, k) for k in ('potion', 'tonic', 'deep', 'draught', 'quick')] + [(scroll, k) for k in SCROLLS]
+JOBS = ([(gem, k) for k in GEMS] + [(scroll, k) for k in SCROLLS]
         + [(chain, k) for k in ('iron', 'long', 'rope', 'spring')] + [(armor, k) for k in ('gambeson', 'leather', 'chain', 'plate')] + [(boots, k) for k in BOOTS]
         + [(glove, k) for k in ('leather', 'twin', 'slam', 'cling')])
 
@@ -366,8 +313,6 @@ def build():
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as ex:
         for m in ex.map(run, JOBS):
             nd = root.add(Node(m.name, m))
-            if getattr(m, 'cork', None):                                    # (out while you drink)
-                nd.add(Node(m.cork.name, m.cork))
             for q in [m] + [c.mesh for c in nd.children]:
                 g = {}
                 for mat, v in q.groups.items():                             # one copy of each shared material

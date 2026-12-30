@@ -2,11 +2,12 @@ extends RefCounted
 ## A 3D model of any item: hung up as goods (`build`: the merchant's cloak shows what he is really selling), lying about to be
 ## picked up (`loose`: potions and part drops) or in your hand (`raw`: the flask).
 ## Weapon heads, shafts, shield parts, staffs and hooks are the models you fight with; everything that had only an icon
-## (gems, armour, boots, chains, gloves, scrolls, flasks, the healing draught) is in wares.glb, a node per item named like
-## its icon (tools/models/wares_rig.py).
+## (gems, armour, boots, chains, gloves, scrolls) is in wares.glb, a node per item named like its picture
+## (tools/models/wares_rig.py); flasks and the healing draught are built in code (flask_model.gd).
 ## No class_name on purpose: its users preload it.
 
 const WARES := preload("res://assets/models/props/wares.glb")
+const FlaskModel := preload("res://scripts/World/flask_model.gd")
 const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
 const STAFF := "res://assets/models/staff/staff_%s.glb"
 const LAUNCHER := "res://assets/models/hands/hand_grappler_l.glb"
@@ -81,17 +82,13 @@ static func weapon(head: String, haft: String) -> Node3D:
 
 ## A flask with nothing in it.
 static func drain(item: Node3D) -> void:
-	for mat in mats(item):
-		if mat.resource_name.begins_with("w_flask_") or mat.resource_name == "w_jugband":
-			var jug := mat.resource_name == "w_jugband"
-			mat.albedo_texture = null
-			mat.albedo_color = Color(0.45, 0.29, 0.19) if jug else Color(0.36, 0.42, 0.45)
-			mat.emission_enabled = false
+	FlaskModel.drain(item)
 
 
 static func tint(item: Node3D, by: Color) -> void:
 	for mat in mats(item):
 		mat.albedo_color *= by
+	FlaskModel.set_all(item, "tint", by)
 
 
 static func _parts(kind: String, type: String) -> Node3D:
@@ -118,6 +115,9 @@ static func _parts(kind: String, type: String) -> Node3D:
 			_put(item, STAFF % type)
 		"hook":
 			_pick(item, _scene(LAUNCHER), "Hook_" + type)
+		"flask", "potion":
+			item.add_child(FlaskModel.build(kind if type == "" else "%s_%s" % [kind, type]))
+			item.set_meta("lined", FlaskModel.LINED)
 		_:
 			_pick(item, WARES, kind if type == "" else "%s_%s" % [kind, type])
 	item.set_meta("tint", col)
@@ -202,7 +202,9 @@ static func _within(item: Node3D, n: Node3D) -> Transform3D:
 
 ## The game's one outline, and crisp texels that don't flicker from across the room. Its materials are its own from here on.
 static func _dress(item: Node3D, glow := 0.0) -> Node3D:
-	Outline.apply(item, ["*"])
+	Outline.apply(item, item.get_meta("lined", ["*"]))
+	if glow > 0.0:
+		FlaskModel.set_all(item, "glow", glow)
 	var col: Color = item.get_meta("tint")
 	for mi: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
 		if mi.name == Outline.NODE_NAME:

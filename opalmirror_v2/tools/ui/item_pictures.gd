@@ -65,8 +65,11 @@ func _model(q: Array) -> Node3D:
 		p.position = -box.get_center() * k
 		return p
 	var it: Node3D = _wares.loose(q[0], q[1], 0.12)
+	if q[0] in ["flask", "potion"]:                  # (tipped a little, so the liquid's top shows)
+		_wares.FlaskModel.set_all(it, "still", 1.0)
 	if q[2]:
 		_wares.drain(it)
+		_wares.FlaskModel.set_all(it, "body", 0.5)      # (clear glass is lost at the size the HUD draws it)
 	return it
 
 

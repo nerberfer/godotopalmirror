@@ -1,7 +1,8 @@
 extends SceneTree
 ## Items in the world as 3D models: the healing draught, part drops, and the flask in your hand.
 ## Usage: godot --headless --path . -s tools/qa/loot_shot.gd
-##   every kind of drop builds a model; a draught fills the flask; the flask shows while it's raised and hides the weapon; it drains
+##   every kind of drop builds a model; a draught fills the flask; the flask shows while it's raised and hides the weapon; it drains;
+##   its liquid sloshes as it comes up, settles, and stands lower with a dose gone
 ## With a display (xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/qa/loot_shot.gd) and
 ## QA_OUT=<folder> it saves pictures. QA_CLASS=<class>: whose hands and drops.
 const FLASKS := ["tonic", "deep", "draught", "quick"]
@@ -82,7 +83,18 @@ func _run() -> void:
 		_g.recalc()
 		_g.potions = 2
 		_p._flask_up = true
-		await _wait(0.5)
+		await _wait(0.12)
+		var lean: float = vm._flask._lean.length()
+		await _shot("raising_" + ty)
+		await _wait(2.0 if ty == "tonic" else 0.5)
+		if ty == "tonic":
+			_check("the liquid sloshes, then settles", lean > 0.02 and vm._flask._lean.length() < 0.02, "%.3f > %.3f" % [lean, vm._flask._lean.length()])
+			var level := func() -> float: return vm._flask._flask.find_child("Liquid", true, false).get_surface_override_material(0).get_shader_parameter("level")
+			var two: float = level.call()
+			_g.potions = 1
+			await _wait(0.1)
+			_check("a dose gone, it stands lower", level.call() < two - 0.01, "%.3f > %.3f" % [two, level.call()])
+			_g.potions = 2
 		_check("%s: raised, the weapon away" % ty, vm._flask.visible and vm._flask.get_child_count() > 0 and not vm._w3d.pivot.visible)
 		await _shot("held_" + ty)
 		if ty == "tonic":

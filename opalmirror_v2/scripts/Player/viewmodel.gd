@@ -706,14 +706,15 @@ func _process_flask(delta: float) -> void:
 		_rig.position += Vector2(34, 105) * ck * (0.25 if _combo else 1.0)
 		_shield.position += Vector2(-40, 190) * ck
 		_staff.position += Vector2(-60, 230) * ck
+	# (built before it is first raised, so that never hitches; a swig drains the dose it drinks)
+	_flask.build(fl, clampf((Game.potions - clampf(_drink_k, 0.0, 1.0)) / float(maxi(Game.max_potions(), 1)), 0.0, 1.0))
 	if not _flask.visible:
 		return
 	var screen := _screen()
-	var held := Vector2(screen.x * 0.64, screen.y - 46.0) + _bob * 0.6
+	var held := Vector2(screen.x * 0.64, screen.y - 64.0) + _bob * 0.6
 	var mouth := Vector2(screen.x * 0.53, screen.y * 0.5)
 	# a swig: up to the mouth and tipped back, then down again
 	var sw := sin(clampf(_drink_k, 0.0, 1.0) * PI)
-	_flask.build(fl, Game.potions <= 0)
 	_flask.pose((held.lerp(mouth, sw) + Vector2(0, (1.0 - k) * 180.0)) * scale.x, sw)
 
 
