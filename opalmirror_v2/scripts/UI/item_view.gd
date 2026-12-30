@@ -75,7 +75,8 @@ func show_weapon(gear: Dictionary) -> void:
 	if head == null or haft == null:
 		_show("", null)
 		return
-	_show("weapon|%s|%s" % [head.type, haft.type], func(): return WareModel.weapon(head.type, haft.type), Vector3(0, -30, -76), 1.5)
+	var gem: String = gear.gem.type if gear.get("gem") != null else ""
+	_show("weapon|%s|%s|%s|%s|%s" % [head.type, ItemDB.look_of(head), haft.type, ItemDB.look_of(haft), gem], func(): return WareModel.weapon(head, haft, gem), Vector3(0, -30, -76), 1.5)
 
 
 ## What your class holds in its other hand.
@@ -83,7 +84,7 @@ func show_offhand(gear: Dictionary) -> void:
 	var parts: Array = []
 	for k in ["face", "rim", "emblem", "staff", "hook"]:
 		if gear.get(k) != null:
-			parts.append([k, gear[k].type])
+			parts.append([k, gear[k].type, ItemDB.LOOKS.find(ItemDB.look_of(gear[k]))])
 	if parts.is_empty():
 		_show("", null)
 		return
@@ -91,10 +92,12 @@ func show_offhand(gear: Dictionary) -> void:
 	match parts[0][0]:
 		"staff": turn = Vector3(0, -20, -10)
 		"hook": turn = Vector3(-90, 90, 0)
-	_show(str(parts), func() -> Node3D:
+	var gem: String = gear.sgem.type if gear.get("sgem") != null else ""
+	_show(str(parts) + gem, func() -> Node3D:
 		var n := Node3D.new()
 		for p in parts:
-			n.add_child(WareModel.raw(p[0], p[1]))
+			n.add_child(WareModel.raw(p[0], p[1], p[2], gem != "" and gear.get("emblem") == null))
+		Weapon3D.set_gems(n, gem)
 		return n, turn)
 
 

@@ -117,16 +117,9 @@ Not wired into the game yet; the sprites are still what spawns.
 - `vine_concepts.py`: the three directions Drayton chose from (a thorn hydra, a strangler bloom, a root warden), as
   `vine_lasher_<a|b|c>.glb` blockouts in a folder you give it (not the game's assets).
 
-# Arcanist hands and staffs
+# Hands, shields, staffs and hooks
 
-- `arcanist_rig.py` (Dec 15 2026, workshopped with Drayton): run with no arguments to write the Arcanist's hands
-  (`assets/models/hands/hand_arcanist_*.glb`, the Scholar glove Drayton picked) and the four staffs
-  (`assets/models/staff/staff_<ash|bone|crystal|storm>.glb`). `concepts DIR` writes the other hand directions
-  (rune-marked, artificer) for comparison. `hands_rig.py`'s `arcanist` builds the same Scholar glove.
-- Staffs: origin at the middle of the grip, shaft along +Y, turned so their face (gem bezel, skull, cradle, leaves)
-  looks at the player as `Offhand3D.STAFF_BASIS` holds them. Nodes `GemSocket` (the game sets the equipped staff gem
-  there) and `Tip` (the spell-coloured cast glow). Drayton: no scrolls shown on the staff, and a thinner outline
-  (`STAFF_OUT`) than the hands and weapons.
+Built with the weapons, in `tools/weapon_models/gear/` (see its `build.py`).
 
 # Deaths (Dec 20 2026)
 

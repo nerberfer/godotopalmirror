@@ -190,7 +190,7 @@ func _edge() -> void:
 	_mats[HEAD].set_shader_parameter("edge_all", Game.equipped.get("head", {}).get("type", "") in Looks.ALL_OVER)
 	_mats[HEAD].set_shader_parameter("edge_a", a)
 	_mats[HEAD].set_shader_parameter("edge_b", b)
-	_mats[HEAD].set_shader_parameter("edge_out", Looks._edge_out(best, size, a, b))
+	_mats[HEAD].set_shader_parameter("edge_out", Looks._edge_out(Looks._skin(best.mesh, Vector4.ZERO), size, a, b))
 
 
 # ---------------- on the haft: Lucky Seven's studs, Trophy Hunter's teeth ----------------

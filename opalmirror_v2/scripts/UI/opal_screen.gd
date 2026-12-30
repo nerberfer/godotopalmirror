@@ -22,7 +22,7 @@ const C_PART := Color("e0c48a")
 const DOORS := {
 	"tree": ["Skill Tree", "New skills to learn", "tree", Color("ffc94d")],
 	"class": ["Classes", "New ways to fight", "guardian", Color("e6e9f2")],
-	"weapons": ["Weapons", "New weapons to find", "res://assets/ui/items/head_maul.png", C_PART],
+	"weapons": ["Weapons", "New weapons to find", "res://assets/ui/items/head_maul_steel.png", C_PART],
 	"gear": ["Gear", "New armor, boots and flasks to find", "res://assets/ui/items/boots_runner.png", C_PART],
 	"cursed": ["Cursed Items", "Great power, at a price", "curse", C_CURSED]}
 const DOOR_GATE := {"tree": "skills", "weapons": "weapons", "gear": "gear", "cursed": Unlocks.CURSED}

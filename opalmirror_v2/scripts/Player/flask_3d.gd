@@ -53,8 +53,8 @@ func build(item, left: float) -> void:
 	_flask = f
 	FlaskModel.fill(f, _full)
 	_cork = f.find_child("SolidCork", true, false)
-	var hand := (load(HAND % _cls) as PackedScene).instantiate() as Node3D
-	Outline.apply(hand)
+	var hand := Weapon3D.stocked(HAND % _cls).instantiate() as Node3D
+	Outline.apply(hand, ["*"])
 	for mat in WareModel.mats(hand):
 		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	hand.basis = Basis(Vector3.UP, deg_to_rad(HAND_TURN))

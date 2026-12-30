@@ -8,12 +8,13 @@ class_name Offhand3D
 ##   - the Grappler's launcher arm (left), its hook hidden while it's out
 ##   - the Arcanist's staff in the left hand (the Scholar glove), the equipped staff gem set under its head and a
 ##     glow at its head in the selected spell's colour that flares on a cast
-## Models: tools/models/hands_rig.py (assets/models/hands), tools/models/shield_rig.py (assets/models/shield),
-## tools/models/arcanist_rig.py (the Arcanist's hands and assets/models/staff).
+## Models: tools/weapon_models/gear (hands.py, shields.py, staffs.py, launcher.py); shields, staffs and hooks look by their
+## rarity (ItemDB.look_of).
 
 const HANDS := "res://assets/models/hands/hand_%s_%s.glb"
-const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
-const STAFF := "res://assets/models/staff/staff_%s.glb"
+const SHIELD := "res://assets/models/shield/shield_%s_%s_%s.glb"
+const STAFF := "res://assets/models/staff/staff_%s_%s.glb"
+const HOOK := "res://assets/models/hook/hook_%s_%s.glb"
 const HAND_Y := {"sickle": 0.2}               # where the hand sits along the haft (pivot units), per head
 ## How much bigger the hands are drawn than modelled, so every hand is the size of the Grappler's launcher fist on
 ## screen whatever it holds. The sickle is held larger than the other weapons (Viewmodel.HEAD_REST), its hand with it.
@@ -21,7 +22,7 @@ const HAND_SIZE := 1.35
 const HAND_SIZE_HEAD := {"sickle": 1.05}
 const HAND_SIZE_SHIELD := 1.17
 const HAND_SIZE_STAFF := 1.27
-const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands_rig ARM_D, mirrored)
+const ARM_R := Vector3(-0.18, -0.42, -1.0)     # the right forearm's direction in its model (hands.py ARM_D, mirrored)
 const HAND_YAW := -35.0                       # the right fist turned on the grip, knuckles toward the blade
 const ARM_N := Vector3(0.072, -0.782, -0.619)   # the forearm on a straight wrist, in the right fist's terms
 ## A true hammer grip, per head: the fist turned on the haft so its knuckles face the way the edge cuts (the
@@ -35,7 +36,7 @@ const BASH_ROT := Vector3(-16, 196, -10)
 const CARRY_DEPTH := 1.3
 const BLOCK_DEPTH := 1.2
 const BASH_PUSH := 0.3
-# the left gauntlet on the shield's grip bar (shield_rig GRIP_Y / GRIP_Z): back of the hand to you
+# the left gauntlet on the shield's grip bar (gear/shields.py): back of the hand to you
 const GRIP := Vector3(0, 0.049, -0.004)
 const GRIP_BASIS := Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0))
 const GRIP_ROLL := -35.0
@@ -45,7 +46,7 @@ const ARM_ROT := Vector3(38, -8, -12)
 const ARM_DEPTH := 1.1
 # the grab: while the hook is out the left hand rolls thumb-up about the forearm and closes on the rope like a
 # hilt, the rope leaving past the thumb toward the target (Drayton, Dec 18 2026; palm-up, 70, looked unnatural)
-const ARM_AXIS := Vector3(0.18, -0.42, -1.0)    # the forearm in the launcher model (hands_rig ARM_D)
+const ARM_AXIS := Vector3(0.18, -0.42, -1.0)    # the forearm in the launcher model (hands.py ARM_D)
 const ARM_WRIST := Vector3(0.03, -0.006, -0.04) # ... through the wrist
 const SUPINATE := 35.0                          # how far it rolls (deg)
 const GRAB_IN := 6.0                            # the turn and grab take ~1/6 s
@@ -94,7 +95,7 @@ var _shield_parts: Node3D          # the stacked part models (rebuilt on equip)
 var _shield_mats: Array[StandardMaterial3D] = []
 var _arm_root: Node3D
 var _hook: Node3D                  # the docked hook shown: the equipped hook's model
-var _hooks := {}                   # hook type -> its docked model (Hook_<type> in the launcher model)
+var _hook_path := ""               # ... and its file
 var _eye: Node3D                   # RopeEye: where the world rope starts while the hand is open (the hook's eye)
 var _hook_eye: Node3D              # HookEye: the docked hook's cable eye
 var _arm: Node3D                   # the launcher model (turned by the grab)
@@ -308,32 +309,18 @@ func build_shield(equipped: Dictionary) -> void:
 		var it = equipped.get(slot)
 		if it == null:
 			continue
-		var n := _load(SHIELD % [slot, it.type])
+		var n := _load(SHIELD % [slot, it.type, ItemDB.look_of(it)])
 		if n:
+			if slot == "face":                         # the boss stands in for an emblem, to hold a gem
+				(n.find_child("Boss") as Node3D).visible = equipped.get("emblem") == null and equipped.get("sgem") != null
 			_shield_parts.add_child(n)
 			_prep(n, it)
-	var g = equipped.get("sgem")
-	if g != null and ItemDB.GEMS.has(g.type):
-		var gem := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.016
-		sm.height = 0.024
-		sm.radial_segments = 8
-		sm.rings = 3
-		var mat := StandardMaterial3D.new()
-		var c: Color = ItemDB.GEMS[g.type].color
-		mat.albedo_color = c
-		mat.emission_enabled = true
-		mat.emission = c
-		mat.emission_energy_multiplier = 0.6
-		sm.material = mat
-		gem.mesh = sm
-		gem.position = Vector3(0, 0.026, 0.1)      # on the emblem's boss
-		_shield_parts.add_child(gem)
 	var on: Array = []
 	for n in _shield_parts.get_children():
 		on += _meshes(n).filter(func(mi): return mi.name != "Fittings")
 	_dress("shield", _shield_parts, on, Vector4.ZERO)
+	var g = equipped.get("sgem")
+	Weapon3D.set_gems(_shield_parts, g.type if g != null else "")
 	var hl := _load(HANDS % [_cls, "l"], true)
 	if hl:
 		_shield_parts.add_child(hl)
@@ -402,7 +389,7 @@ func _build_left() -> void:
 	for c in _arm_root.get_children():
 		c.queue_free()
 	_hook = null
-	_hooks = {}
+	_hook_path = ""
 	_eye = null
 	_hook_eye = null
 	_arm = null
@@ -424,12 +411,9 @@ func _build_left() -> void:
 				_grip_anim.play("grip")
 				_grip_anim.pause()
 				_grip_anim.seek(curl, true)
-			for n in arm.find_children("Hook_*", "", true, false):
-				_hooks[String(n.name).trim_prefix("Hook_")] = n
-			var h = Game.equipped.get("hook")
-			show_hook(h.type if h != null else "claw")
 			_eye = arm.find_child("RopeEye", true, false)
 			_hook_eye = arm.find_child("HookEye", true, false)
+			show_hook(Game.equipped.get("hook"))
 
 
 ## Where the rope leaves the launcher, as a fraction of the screen (x, y in 0..1); null without the arm.
@@ -443,39 +427,43 @@ func rope_eye_frac():
 	return w3d.cam.unproject_position(p) / Vector2(w3d.size)
 
 
-## Show the docked model for this hook type (ItemDB.HOOKS id; the claw if it has none).
-func show_hook(hook_type: String) -> void:
-	var want: Node3D = _hooks.get(hook_type, _hooks.get("claw"))
-	for n in _hooks.values():
-		if n != want:
-			(n as Node3D).visible = false
-	if want and want != _hook:
-		want.visible = _hook.visible if _hook else true
-	_hook = want
-	if _hook is MeshInstance3D and _arm:
-		Looks.strip(_arm)
-		for mi in _meshes(_arm, true):
-			Looks.strip(mi)
-		var at := (_hook as MeshInstance3D).mesh.get_aabb().get_center()
-		_dress("hook", _arm, [_hook] + _meshes(_arm).filter(func(mi): return mi.name == "Fist"), Vector4(at.x, at.y, at.z, HOOK_WEARS))
+## Dock this hook on the launcher (an item; null: a plain claw), and set the off-hand gem in the launcher's boss.
+func show_hook(item) -> void:
+	if _arm == null:
+		return
+	var path := HOOK % ([item.type, ItemDB.look_of(item)] if item != null else ["claw", "rough"])
+	if path != _hook_path:
+		var shown := _hook.visible if _hook else true
+		if _hook:
+			_hook.get_parent().free()
+			_hook = null
+		_hook_path = path
+		var n := _load(path, true)
+		if n == null:
+			return
+		_arm.add_child(n)
+		_hook = n.find_child("Hook", true, false)
+		_hook.visible = shown
+	var g = Game.equipped.get("sgem")
+	Weapon3D.set_gems(_arm, g.type if g != null else "")
+	for mi in _meshes(_arm, true):
+		Looks.strip(mi)
+	Looks.strip(_arm)
+	var at := (_hook as MeshInstance3D).mesh.get_aabb().get_center()
+	_dress("hook", _arm, [_hook] + _meshes(_arm).filter(func(mi): return mi.name == "Fist"), Vector4(at.x, at.y, at.z, HOOK_WEARS))
 
 
 ## The docked hook's MeshInstance3D (with its materials) and where its eye sits in it (for the hook flying in the world).
 func hook_model() -> Array:
 	if not (_hook and _hook_eye):
 		return []
-	var mi := _hook as MeshInstance3D
-	if mi == null:
-		mi = _hook.find_child("*", true, false) as MeshInstance3D
-	if mi == null:
-		return []
-	return [mi, _hook_eye.position - mi.position]
+	return [_hook, _hook_eye.position]
 
 
 ## The left hand on a ledge you are hauling yourself up (Player's mantle). It lies on the real ledge: `lip` is a point on
 ## its edge in the world and `fwd` the way over it, seen through the player's camera `eye`; k: 0 away .. 1 there; through: 0 .. 1
 ## through the haul. The
-## Guardian and the Arcanist have an open hand for it (hand_<class>_climb.glb, tools/models/hands_rig.py climb), the
+## Guardian and the Arcanist have an open hand for it (hand_<class>_climb.glb, tools/weapon_models/gear/hands.py), the
 ## Grappler's own arm goes there.
 func pose_climb(k: float, through: float, lip: Vector3, fwd: Vector3, eye: Camera3D) -> void:
 	if _climb_cls != _cls:
@@ -537,7 +525,7 @@ func build_staff(equipped: Dictionary) -> void:
 		return
 	_staff_model = Node3D.new()
 	_staff_root.add_child(_staff_model)
-	var body := _load(STAFF % st.type, true)
+	var body := _load(STAFF % [st.type, ItemDB.look_of(st)], true)
 	if body == null:
 		has_staff = false
 		return
@@ -549,27 +537,6 @@ func build_staff(equipped: Dictionary) -> void:
 	if hand:
 		_staff_model.add_child(hand)
 		hand.scale = Vector3.ONE * HAND_SIZE_STAFF
-	var gem = equipped.get("sgem")
-	var sock := body.find_child("GemSocket", true, false) as Node3D
-	if gem != null and sock:
-		var g := MeshInstance3D.new()
-		var m := SphereMesh.new()
-		m.radius = 0.009
-		m.height = 0.012
-		m.radial_segments = 8
-		m.rings = 3
-		var mat := StandardMaterial3D.new()
-		var c: Color = ItemDB.GEMS[gem.type].color
-		mat.albedo_color = c
-		mat.roughness = 0.2
-		mat.emission_enabled = true
-		mat.emission = c
-		mat.emission_energy_multiplier = 0.5
-		m.material = mat
-		g.mesh = m
-		g.position = sock.position
-		g.basis = Basis(Quaternion(Vector3.UP, Vector3(sock.position.x, 0, sock.position.z).normalized()))
-		body.add_child(g)
 	var tip := body.find_child("Tip", true, false) as Node3D
 	# a soft round glow facing the camera (like the old sprite tip), added over the head
 	_staff_glow = MeshInstance3D.new()
@@ -601,6 +568,8 @@ func build_staff(equipped: Dictionary) -> void:
 	if wood:
 		var at := wood.global_transform.affine_inverse() * _staff_glow.global_position
 		_dress("staff", _staff_model, [wood], Vector4(at.x, at.y, at.z, STAFF_WEARS))
+	var gem = equipped.get("sgem")
+	Weapon3D.set_gems(body, gem.type if gem != null else "")
 
 
 ## Place the staff. screen_px: where the left fist sits; cast: 0..1 through a cast thrust; pulse: the glow's
@@ -629,14 +598,14 @@ func _dress(kind: String, root: Node3D, on: Array, near: Vector4) -> void:
 	looks.dress_off(kind, root, on, near, Looks.wanted(true))
 
 
-## A model's own meshes, without outlines (or, with `hidden_too`, the hooks not docked as well).
+## A model's own meshes, without outlines (or, with `hidden_too`, those not shown as well).
 func _meshes(n: Node, hidden_too := false) -> Array:
 	return n.find_children("*", "MeshInstance3D", true, false).filter(func(mi):
 		return mi.name != Outline.NODE_NAME and mi.mesh is ArrayMesh and not mi.has_meta("status_look") and (hidden_too or mi.visible))
 
 
-## The staff head's glowing parts (coal, cracks, orbs, crystals) are built in their own colours; the staffs carry no
-## status of their own (Drayton), so in game they are drawn in grey and tinted with the selected spell's colour.
+## The staff head's glowing parts (coal, crystals, orbs) are painted in grey and wear their own colour (staffs.py): the
+## staffs carry no status of their own (Drayton), so in your hand they take the selected spell's colour.
 ## Returns [{mat, k}]: k is the part's own emission strength.
 func _spell_tinted(n: Node) -> Array:
 	var out := []
@@ -644,51 +613,22 @@ func _spell_tinted(n: Node) -> Array:
 		var mi := c as MeshInstance3D
 		for s in mi.mesh.get_surface_count():
 			var mat := mi.get_surface_override_material(s) as StandardMaterial3D
-			if mat == null or not mat.emission_enabled:
-				continue
-			var e := mat.emission
-			var k := maxf(e.r, maxf(e.g, e.b))
-			mat.albedo_texture = _grey(mat.albedo_texture)
-			if mat.emission_texture:
-				mat.emission_texture = _grey(mat.emission_texture)
-			out.append({"mat": mat, "k": k})
+			if mat != null and mat.resource_name.begins_with("fine_glow_"):
+				out.append({"mat": mat, "k": mat.emission.v / mat.albedo_color.v})
 	return out
-
-
-## The texture's brightness alone, scaled so its brightest texel is white.
-func _grey(t: Texture2D) -> Texture2D:
-	if t == null:
-		return null
-	var img := t.get_image()
-	if img == null:
-		return t
-	img = img.duplicate()
-	if img.is_compressed():
-		img.decompress()
-	img.convert(Image.FORMAT_RGBA8)
-	var top := 0.001
-	for y in img.get_height():
-		for x in img.get_width():
-			top = maxf(top, img.get_pixel(x, y).get_luminance())
-	for y in img.get_height():
-		for x in img.get_width():
-			var p := img.get_pixel(x, y)
-			var l := p.get_luminance() / top
-			img.set_pixel(x, y, Color(l, l, l, p.a))
-	return ImageTexture.create_from_image(img)
 
 
 func _q(deg: Vector3) -> Quaternion:
 	return Quaternion.from_euler(deg * (PI / 180.0))
 
 
-## smooth: the hands' finely drawn textures are filtered (the shields keep crisp texels).
+## smooth: finely drawn textures are filtered.
 func _load(path: String, smooth := false) -> Node3D:
 	if not ResourceLoader.exists(path):
 		push_warning("Offhand3D: missing " + path)
 		return null
-	var n := (load(path) as PackedScene).instantiate() as Node3D
-	Outline.apply(n, ["*"] if path.begins_with(SHIELD.get_base_dir()) else [])   # shield rims had none
+	var n := (Weapon3D.stocked(path) if path.begins_with(HANDS.get_base_dir()) or path.begins_with(SHIELD.get_base_dir()) or path.begins_with(STAFF.get_base_dir()) or path.begins_with(HOOK.get_base_dir()) else load(path) as PackedScene).instantiate() as Node3D
+	Outline.apply(n, ["*"])   # (they have none of their own)
 	_prep(n, null, smooth)
 	return n
 

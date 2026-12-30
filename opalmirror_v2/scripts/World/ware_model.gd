@@ -1,16 +1,16 @@
 extends RefCounted
 ## A 3D model of any item: hung up as goods (`build`: the merchant's cloak shows what he is really selling), lying about to be
 ## picked up (`loose`: potions and part drops) or in your hand (`raw`: the flask).
-## Weapon heads, shafts, shield parts, staffs and hooks are the models you fight with; everything that had only an icon
-## (gems, armour, boots, chains, gloves, scrolls) is in wares.glb, a node per item named like its picture
-## (tools/models/wares_rig.py); flasks and the healing draught are built in code (flask_model.gd).
+## Heads, shafts, shield parts, staffs and hooks look by their rarity (ItemDB.LOOKS) and are the models you fight with;
+## everything that had only an icon (armour, boots, chains, gloves, scrolls) is in wares.glb, a node per item named like
+## its picture (tools/models/wares_rig.py); flasks and the healing draught are built in code (flask_model.gd).
 ## No class_name on purpose: its users preload it.
 
 const WARES := preload("res://assets/models/props/wares.glb")
 const FlaskModel := preload("res://scripts/World/flask_model.gd")
-const SHIELD := "res://assets/models/shield/shield_%s_%s.glb"
-const STAFF := "res://assets/models/staff/staff_%s.glb"
-const LAUNCHER := "res://assets/models/hands/hand_grappler_l.glb"
+const SHIELD := "res://assets/models/shield/shield_%s_%s_%s.glb"
+const STAFF := "res://assets/models/staff/staff_%s_%s.glb"
+const HOOK := "res://assets/models/hook/hook_%s_%s.glb"
 ## The room an item has, width and height in metres, and how much it may be blown up to fill it.
 const ROOM := Vector2(0.34, 0.46)
 const SIDE := 0.175                           # ... and never further than this to one side: the cloak clears that much (merchant_rig.py, HALF)
@@ -31,22 +31,22 @@ const TURN := {"hook": Vector3(-90, 90, 0), "haft": Vector3(0, 0, 4), "staff": V
 ## An offer of the shop's as a model hanging from its origin, its back on the plane z = 0; null for a service.
 static func for_offer(offer: Dictionary) -> Node3D:
 	match offer.type:
-		"part": return build(offer.item.kind, offer.item.type)
+		"part": return build(offer.item.kind, offer.item.type, int(offer.item.get("rarity", 0)))
 		"potion": return build("potion", "")
 	return null
 
 
 ## The item hanging from its origin, its back on the plane z = 0.
-static func build(kind: String, type: String) -> Node3D:
-	var item := _parts(kind, type)
+static func build(kind: String, type: String, rarity := 0) -> Node3D:
+	var item := _parts(kind, type, rarity)
 	_fit(item, kind, type)
 	return _dress(item)
 
 
 ## The item floating round its origin, to turn about Y. glow: how much of its own colour it gives off, so it reads in the dark
 ## as the unlit sprites did.
-static func loose(kind: String, type: String, glow := 0.3) -> Node3D:
-	var item := _parts(kind, type)
+static func loose(kind: String, type: String, rarity := 0, glow := 0.3) -> Node3D:
+	var item := _parts(kind, type, rarity)
 	var turn := Basis.from_euler(LEAN.get(kind, TURN.get(kind + "_" + type, TURN.get(kind, Vector3.ZERO))) * (PI / 180.0))
 	var box := AABB()
 	for mi: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
@@ -59,17 +59,16 @@ static func loose(kind: String, type: String, glow := 0.3) -> Node3D:
 
 
 ## The item as it was modelled, life size.
-static func raw(kind: String, type: String) -> Node3D:
-	return _dress(_parts(kind, type))
+static func raw(kind: String, type: String, rarity := 0, boss := false) -> Node3D:
+	return _dress(_parts(kind, type, rarity, boss))
 
 
 ## A whole weapon, its head on its shaft, life size and centred.
-static func weapon(head: String, haft: String) -> Node3D:
-	var pool: String = Weapon3D.POOL.get(head, "short")
-	var own := Weapon3D.DIR + "haft_%s_%s.glb" % [pool, haft]
+static func weapon(head: Dictionary, haft: Dictionary, gem := "") -> Node3D:
 	var item := Node3D.new()
-	_put(item, own if ResourceLoader.exists(own) else Weapon3D.DIR + Weapon3D.POOL_HAFT[pool]).scale.y = Weapon3D.shaft_len(head)
-	_put(item, Weapon3D.DIR + Weapon3D.HEADS[head]).scale = Weapon3D.HEAD_SCALE.get(head, Vector3.ONE)
+	item.add_child(Weapon3D.haft_model(Weapon3D.POOL[head.type], haft.type, ItemDB.look_of(haft)))
+	item.add_child(Weapon3D.head_model(head.type, ItemDB.look_of(head)))
+	Weapon3D.set_gems(item, gem)
 	item.set_meta("tint", Color.WHITE)
 	var box := AABB()
 	for mi: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
@@ -91,52 +90,41 @@ static func tint(item: Node3D, by: Color) -> void:
 	FlaskModel.set_all(item, "tint", by)
 
 
-static func _parts(kind: String, type: String) -> Node3D:
+## boss: a shield face keeps the boss that holds its gem when it has no emblem.
+static func _parts(kind: String, type: String, rarity: int, boss := false) -> Node3D:
 	var item := Node3D.new()
-	var col := Color.WHITE
 	match kind:
 		"head":
-			_put(item, Weapon3D.DIR + Weapon3D.HEADS[type]).scale = Weapon3D.HEAD_SCALE.get(type, Vector3.ONE)
+			var h := Weapon3D.head_model(type, ItemDB.LOOKS[rarity])
+			Weapon3D.set_gems(h, "")
+			item.add_child(h)
 		"haft":
 			var pool := "short"                       # as it would look on the weapon you carry
 			if Game.equipped.get("head") != null:
 				pool = Weapon3D.POOL.get(Game.equipped.head.type, pool)
-			var own := Weapon3D.DIR + "haft_%s_%s.glb" % [pool, type]
-			var has_own := ResourceLoader.exists(own)
-			var n := _put(item, own if has_own else Weapon3D.DIR + Weapon3D.POOL_HAFT[pool])
-			if not has_own:
-				col = Weapon3D.HAFT_TINT.get(type, col)
-				n.scale.y = Weapon3D.HAFT_STRETCH.get(type, 1.0)
-			if Game.equipped.get("head") != null:
-				n.scale.y *= Weapon3D.shaft_len(Game.equipped.head.type)
+			item.add_child(Weapon3D.haft_model(pool, type, ItemDB.LOOKS[rarity]))
+		"gem":
+			item.add_child(Weapon3D.piece("gems", "loose_" + type))
+			item.get_child(0).basis = Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3.ONE * 0.05)
 		"face", "rim", "emblem":
-			_put(item, SHIELD % [kind, type])
+			var part := Weapon3D.stocked(SHIELD % [kind, type, ItemDB.LOOKS[rarity]]).instantiate() as Node3D
+			if kind == "face" and not boss:
+				part.find_child("Boss").free()
+			Weapon3D.set_gems(part, "")
+			item.add_child(part)
 		"staff":
-			_put(item, STAFF % type)
+			var whole := Weapon3D.stocked(STAFF % [type, ItemDB.LOOKS[rarity]]).instantiate() as Node3D
+			Weapon3D.set_gems(whole, "")
+			item.add_child(whole)
 		"hook":
-			_pick(item, _scene(LAUNCHER), "Hook_" + type)
+			item.add_child(Weapon3D.stocked(HOOK % [type, ItemDB.LOOKS[rarity]]).instantiate())
 		"flask", "potion":
 			item.add_child(FlaskModel.build(kind if type == "" else "%s_%s" % [kind, type]))
 			item.set_meta("lined", FlaskModel.LINED)
 		_:
 			_pick(item, WARES, kind if type == "" else "%s_%s" % [kind, type])
-	item.set_meta("tint", col)
+	item.set_meta("tint", Color.WHITE)
 	return item
-
-
-## The scenes, kept once read: one that nobody holds is read from disk again, and outlined again, for every drop.
-static var _scenes := {}
-
-static func _scene(path: String) -> PackedScene:
-	if not _scenes.has(path):
-		_scenes[path] = load(path)
-	return _scenes[path]
-
-
-static func _put(item: Node3D, path: String) -> Node3D:
-	var n := _scene(path).instantiate() as Node3D
-	item.add_child(n)
-	return n
 
 
 ## One node out of a scene.
@@ -216,7 +204,7 @@ static func _dress(item: Node3D, glow := 0.0) -> Node3D:
 			mat = mat.duplicate()
 			mat.albedo_color *= col
 			mat.albedo_texture = EnemyModel._mipped(mat.albedo_texture)
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if mat.resource_name.begins_with("fine_") else BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 			if glow > 0.0 and not mat.emission_enabled:
 				mat.emission_enabled = true
 				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY

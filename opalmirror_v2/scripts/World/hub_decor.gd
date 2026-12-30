@@ -226,9 +226,9 @@ func _armoury(o: Vector3, wall: float) -> void:
 		_plank(wood, on, Vector3(0, y, 0), Vector3(2.6, 0.12, 0.12))
 	_plank(wood, on, Vector3(0, 0.08, 0.42), Vector3(2.6, 0.1, 0.3))
 	_mesh(wood.commit(), builder._mat("wood", "wood"), Transform3D())
-	var arms := [["hatchet", "iron"], ["maul", "wood"], ["spear", "long"], ["sickle", "bone"], ["pick", "iron"]]   # one of each (Drayton, Dec 24 2026: no second spear)
+	var arms := [["hatchet", "iron", 1], ["maul", "wood", 1], ["spear", "long", 1], ["sickle", "bone", 0], ["pick", "iron", 0]]   # one of each (Drayton, Dec 24 2026: no second spear)
 	for k in arms.size():
-		var w := Hub.WareModel.weapon(arms[k][0], arms[k][1])
+		var w := Hub.WareModel.weapon({"type": arms[k][0], "rarity": arms[k][2]}, {"type": arms[k][1], "rarity": arms[k][2]})
 		var box := AABB()
 		for mi: MeshInstance3D in w.find_children("*", "MeshInstance3D", true, false):
 			var b: AABB = Hub.WareModel._within(w, mi) * mi.mesh.get_aabb()

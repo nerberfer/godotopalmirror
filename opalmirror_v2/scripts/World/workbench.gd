@@ -83,7 +83,7 @@ func _made(_old: Dictionary, item: Dictionary, col: Color) -> void:
 	var spot := _model.find_child("New", true, false) as Node3D
 	Sfx.play_at("workbench_make", spot.global_position)
 	FX.burst(get_parent(), spot.global_position + Vector3.UP * 0.1, col, 22, 2.6)
-	var ware := WareModel.loose(item.kind, item.type)
+	var ware := WareModel.loose(item.kind, item.type, int(item.get("rarity", 0)))
 	ware.scale = Vector3.ONE * 0.7
 	spot.add_child(ware)
 	var tw := create_tween()                             # (then it is with you)

@@ -356,8 +356,9 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
 
     def tex_index(img):
         if id(img) not in tex_ids:
-            b = io.BytesIO(); img.save(b, 'PNG')
-            J["images"].append({"bufferView": view(b.getvalue()), "mimeType": "image/png"})
+            b = io.BytesIO(); jpg = getattr(img, "as_jpeg", False)      # (as_jpeg: a painted surface with no transparency)
+            img.save(b, 'JPEG', quality=90, subsampling=0) if jpg else img.save(b, 'PNG')
+            J["images"].append({"bufferView": view(b.getvalue()), "mimeType": "image/jpeg" if jpg else "image/png"})
             J["textures"].append({"sampler": 0, "source": len(J["images"]) - 1})
             tex_ids[id(img)] = len(J["textures"]) - 1
         return tex_ids[id(img)]
@@ -366,8 +367,14 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
         if m not in mat_ids:
             pbr = {"baseColorFactor": list(m.color), "metallicFactor": m.metal, "roughnessFactor": m.rough}
             d = {"name": m.name, "pbrMetallicRoughness": pbr, "doubleSided": m.double}
-            if m.tex is not None:
+            maps = not getattr(m, "shared", False)              # (shared: the game puts its own copy of this material on, by name)
+            if m.tex is not None and maps:
                 pbr["baseColorTexture"] = {"index": tex_index(m.tex)}
+            if getattr(m, "orm_img", None) is not None and maps:     # roughness in green, metal in blue
+                pbr["metallicRoughnessTexture"] = {"index": tex_index(m.orm_img)}
+                pbr["metallicFactor"] = pbr["roughnessFactor"] = 1.0
+            if getattr(m, "normal_img", None) is not None and maps:
+                d["normalTexture"] = {"index": tex_index(m.normal_img)}
             if m.emissive is not None:
                 d["emissiveFactor"] = [min(1.0, c) for c in m.emissive]
                 strength = max(m.emissive)
@@ -375,7 +382,7 @@ def write_glb(path, root, anims=(), outline_color=(0.0, 0.0, 0.0), smooth_tex=Fa
                     d["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}
                 if getattr(m, "emissive_img", None) is not None:     # an emission map of its own
                     d["emissiveTexture"] = {"index": tex_index(m.emissive_img)}
-                elif m.emissive_tex and m.tex is not None:
+                elif m.emissive_tex and m.tex is not None and maps:
                     d["emissiveTexture"] = {"index": tex_index(m.tex)}
             if m.unlit:
                 d.setdefault("extensions", {})["KHR_materials_unlit"] = {}

@@ -8,38 +8,22 @@ class_name Weapon3D
 ## meteor...). pose() follows that and adds depth: the weapon leans back into the
 ## scene, and swings tip the head away from you as they strike.
 ##
-## Models are modular, built by tools/weapon_models: a head (origin where it meets the
-## haft, markers gem_socket / blade_a / blade_b) and a haft (origin at its head_socket,
-## marker grip). Any head fits any haft.
+## Models are modular, built by tools/weapon_models/gear: a head (origin where it meets the haft, markers blade_a /
+## blade_b, a gem_<shape>_<n> node for each gem) and a haft (origin at the head, running down). Any head fits any haft.
+## Each has three looks by its rarity (Drayton, Dec 30 2026, "All three, by rarity"): notes/weapons.md.
 
 const DIR := "res://assets/models/weapons/"
-const HEADS := {"hatchet": "head_hatchet.glb", "pick": "head_pick.glb", "maul": "head_maul.glb",
-	"spear": "head_spear.glb", "sickle": "head_sickle.glb"}
-## Shaft pools: heads in a pool share the same look of shaft (and its length).
-## Short: hatchet + war pick. Long: maul + spear. The sickle has its own (a short grip).
-const POOL := {"hatchet": "short", "pick": "short", "maul": "long", "spear": "long", "sickle": "sickle"}
-## Each pool's stand-in shaft. A haft type gets its own look once haft_<pool>_<type>.glb
-## exists; until then the stand-in is tinted (bone, iron, crystal) or stretched (long).
-const POOL_HAFT := {"short": "haft_wood.glb", "long": "haft_long.glb", "sickle": "haft_sickle.glb"}
-const HAFT_TINT := {"bone": Color(1.45, 1.38, 1.2), "iron": Color(0.62, 0.64, 0.7), "crystal": Color(0.7, 1.05, 1.3)}
-const HAFT_STRETCH := {"long": 1.25}
-## Per pool: length of its shaft model. The long pool (mace, spear) read as two-handed
-## (Drayton, Dec 24 2026), so it is cut down to a one-handed length.
-const POOL_LEN := {"long": 0.8}
-## Per head: a further cut to its shaft's length (the mace a touch shorter than the spear).
-const HEAD_LEN := {"maul": 0.625}   # x POOL_LEN 0.8 = half its model's length
+const HEADS := ["hatchet", "pick", "maul", "spear", "sickle"]
+## Which shafts a head sits on (hafts_<pool>.glb), and how far down each the hand is.
+const POOL := {"hatchet": "short", "pick": "short", "maul": "maul", "spear": "spear", "sickle": "sickle"}
+const GRIP := {"short": 0.36, "maul": 0.225, "spear": 0.36, "sickle": 0.099}
+const LONG := 1.25                 # the Long Shaft's length against the others (and its grip)
 
 
-## How long a head's shaft is drawn, before the haft type's own stretch.
-static func shaft_len(head_type: String) -> float:
-	return POOL_LEN.get(POOL.get(head_type, "short"), 1.0) * HEAD_LEN.get(head_type, 1.0)
-## Per head: scale of the head model (x: blade width, y: length, z: thickness). The sickle's
-## crescent read as a thin wire, so it is widened and thickened here (the model is unchanged).
-const HEAD_SCALE := {"sickle": Vector3(1.45, 1.0, 2.4)}
 ## Per head: extra turn about the haft (deg), on top of BASE_TURN. The war pick's spike pointed
 ## straight across the screen; turned, it points more forward into the scene.
 const HEAD_TURN := {"pick": -80.0}
-const TOP_SPIKE := {"pick": Vector3(0, 0.178, 0)}   # the spike on top of the head (head model space)
+const TOP_SPIKE := {"pick": Vector3(0, 0.18, 0)}   # the spike on top of the head (head model space)
 const Looks := preload("res://scripts/Player/weapon_looks.gd")
 var looks: Looks             # the statuses you've learned skills in, on the weapon
 enum { STRIKE_EDGE, STRIKE_BACK, STRIKE_TOP }
@@ -63,7 +47,7 @@ var _blade_b: Node3D
 
 
 static func supports(head_type: String) -> bool:
-	return HEADS.has(head_type)
+	return head_type in HEADS
 
 
 func _init() -> void:
@@ -108,53 +92,107 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 		_model.queue_free()
 	_model = Node3D.new()
 	pivot.add_child(_model)
-	var htype: String = haft.type
 	var pool: String = POOL.get(head.type, "short")
-	var own := DIR + "haft_%s_%s.glb" % [pool, htype]
-	var has_own := ResourceLoader.exists(own)
-	var haft_node: Node3D = (load(own if has_own else DIR + POOL_HAFT[pool]) as PackedScene).instantiate()
+	var haft_node := haft_model(pool, haft.type, ItemDB.look_of(haft))
 	_model.add_child(haft_node)
-	var stretch: float = (1.0 if has_own else HAFT_STRETCH.get(htype, 1.0)) * shaft_len(head.type)
-	haft_node.scale = Vector3(1, stretch, 1)
-	_prep(haft_node, Color.WHITE if has_own else HAFT_TINT.get(htype, Color.WHITE), haft)
-	var head_node: Node3D = (load(DIR + HEADS[head.type]) as PackedScene).instantiate()
-	_model.add_child(head_node)       # head origin = haft's head_socket = model origin
+	_prep(haft_node, haft)
+	var head_node := head_model(head.type, ItemDB.look_of(head))
+	_model.add_child(head_node)       # head origin = the haft's top = model origin
 	_head = head_node
 	_head_type = head.type
-	head_node.scale = HEAD_SCALE.get(head.type, Vector3.ONE)
 	head_turn = float(HEAD_TURN.get(head.type, 0.0))
-	_prep(head_node, Color.WHITE, head)
-	if head.type == "sickle":
-		_sickle_collar(head_node.scale)
-	_blade_a = head_node.find_child("blade_a*", true, false)   # (the sickle's are blade_a_001)
-	_blade_b = head_node.find_child("blade_b*", true, false)
-	var grip: Node3D = haft_node.find_child("grip", true, false)
-	var gp := Vector3(0, -0.36, 0) if grip == null else grip.position * stretch
-	_model.position = -gp             # the grip sits on the pivot
-	if gem != null:
-		var sock: Node3D = head_node.find_child("gem_socket", true, false)
-		if sock:
-			for side in [1.0, -1.0]:  # set into both faces of the eye
-				var g := MeshInstance3D.new()
-				var m := SphereMesh.new()
-				m.radius = 0.011
-				m.height = 0.016
-				m.radial_segments = 6
-				m.rings = 2
-				var mat := StandardMaterial3D.new()
-				var c: Color = ItemDB.GEMS[gem.type].color
-				mat.albedo_color = c
-				mat.emission_enabled = true
-				mat.emission = c
-				mat.emission_energy_multiplier = 0.6
-				m.material = mat
-				g.mesh = m
-				g.position = Vector3(sock.position.x, sock.position.y, sock.position.z * side)
-				g.scale = Vector3.ONE / head_node.scale     # keep the gem round
-				head_node.add_child(g)
+	_prep(head_node, head)
+	_blade_a = head_node.find_child("blade_a", true, false)
+	_blade_b = head_node.find_child("blade_b", true, false)
+	_model.position.y = GRIP[pool] * (LONG if haft.type == "long" else 1.0)      # the grip sits on the pivot
+	set_gems(head_node, gem.type if gem != null else "")
 	looks = Looks.new()
 	_model.add_child(looks)
 	looks.dress(head_node, head.type, haft_node, _blade_a, _blade_b, Looks.wanted())
+
+
+static func head_model(type: String, look: String) -> Node3D:
+	return _scene("head_%s_%s" % [type, look]).instantiate() as Node3D
+
+
+static func haft_model(pool: String, type: String, look: String) -> Node3D:
+	return piece("hafts_" + pool, "%s_%s" % [type, look])
+
+
+## Puts the gem in each of a head's sockets, in the setting its look is made with; "" for empty settings.
+static func set_gems(head: Node3D, gem: String) -> void:
+	for sock: Node3D in head.find_children("gem_*", "Node3D", true, false):
+		for c in sock.get_children():
+			sock.remove_child(c)
+			c.queue_free()
+		var name_ := "%s_%s" % [sock.name.get_slice("_", 1), gem if gem != "" else "empty"]
+		var g := piece("gems", name_)
+		if g != null:
+			sock.add_child(g)
+			for mi: MeshInstance3D in _parts(g):
+				_filter(mi)            # (no outline: it would swallow a gem this small)
+
+
+static var _scenes := {}
+
+static func _scene(n: String) -> PackedScene:
+	return stocked(DIR + n + ".glb")
+
+## A model of tools/weapon_models/gear, with the materials it shares with the others on it.
+static func stocked(path: String) -> PackedScene:
+	if not _scenes.has(path):
+		_scenes[path] = load(path)
+		_stock(_scenes[path])
+	return _scenes[path]
+
+
+static var _stuff := {}              # material name -> the metal, wood or leather many parts share
+
+## The models only name their common materials ("fine_iron"): put the shared ones of materials.glb on them, and give
+## every painted map its mipmaps. Changes the loaded meshes, so once per file.
+static func _stock(scene: PackedScene) -> void:
+	var s := scene.instantiate()
+	for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat.albedo_texture == null:
+				if _stuff.is_empty():
+					var stock := (load(DIR + "materials.glb") as PackedScene).instantiate()
+					for m: MeshInstance3D in stock.find_children("*", "MeshInstance3D", true, false):
+						_stuff[m.mesh.surface_get_material(0).resource_name] = _soften(m.mesh.surface_get_material(0))
+					stock.free()
+				if _stuff.has(mat.resource_name):
+					mi.mesh.surface_set_material(i, _stuff[mat.resource_name])
+			else:
+				_soften(mat)
+	s.free()
+
+
+static func _soften(mat: StandardMaterial3D) -> StandardMaterial3D:
+	for slot in [BaseMaterial3D.TEXTURE_ALBEDO, BaseMaterial3D.TEXTURE_NORMAL, BaseMaterial3D.TEXTURE_METALLIC, BaseMaterial3D.TEXTURE_ROUGHNESS]:
+		mat.set_texture(slot, EnemyModel._mipped(mat.get_texture(slot)))
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return mat
+
+
+static var _pieces := {}             # file -> {node name: its mesh}
+
+## One node of a file that holds many.
+static func piece(file: String, n: String) -> Node3D:
+	if not _pieces.has(file):
+		var s := _scene(file).instantiate()
+		_pieces[file] = {}
+		for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			_pieces[file][String(mi.name)] = mi.mesh
+		s.free()
+	if not _pieces[file].has(n):
+		return null
+	var out := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.name = n
+	mi.mesh = _pieces[file][n]
+	out.add_child(mi)
+	return out
 
 
 ## A Flawless hit: opal runs over the head and fades in FLASH s.
@@ -170,10 +208,11 @@ func flash(k: float) -> void:
 		_flash.shader = FLAWLESS
 		_flash.render_priority = 1
 	var worn: Array[Material] = []
-	for mi: MeshInstance3D in _head.find_children("*", "MeshInstance3D", true, false):
-		if mi.has_meta("weapon_part") and mi.material_override:
-			worn.append(mi.material_override)
-			mi.material_override.next_pass = _flash
+	for mi: MeshInstance3D in _parts(_head):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i)
+			worn.append(mat)
+			mat.next_pass = _flash
 	if _flash_tw:
 		_flash_tw.kill()
 	_flash_tw = create_tween()
@@ -183,49 +222,24 @@ func flash(k: float) -> void:
 			m.next_pass = null)
 
 
-## The sickle blade's mesh starts ~2.7 cm above the haft, off to one side of it: an iron
-## collar round the top of the grip and a flat tang up to the blade close the gap.
-func _sickle_collar(head_scale: Vector3) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.3, 0.29, 0.28)
-	mat.metallic = 0.6
-	mat.roughness = 0.55
-	var collar := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.0125
-	cyl.bottom_radius = 0.0135
-	cyl.height = 0.026
-	cyl.radial_segments = 8
-	cyl.rings = 1
-	cyl.material = mat
-	collar.mesh = cyl
-	collar.position = Vector3(0, 0.004, 0)
-	_model.add_child(collar)
-	var tang := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	var x0 := -0.0216 * head_scale.x            # the blade root's spine side ...
-	var x1 := 0.002                             # ... to its edge side (on the haft's axis)
-	box.size = Vector3(x1 - x0, 0.036, 0.004 * head_scale.z)
-	box.material = mat
-	tang.mesh = box
-	tang.position = Vector3((x0 + x1) * 0.5, 0.016, 0)
-	_model.add_child(tang)
+static func _parts(n: Node) -> Array:
+	return n.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.name != Outline.NODE_NAME)
 
 
-## Crisp texels, optional tint, rusted items look it.
-func _prep(n: Node, tint: Color, item: Dictionary) -> void:
-	if item.get("rusted", false):
-		tint *= ItemDB.RUST_TINT
+## Its materials become its own; rusted items look it.
+static func _prep(n: Node, item: Dictionary) -> void:
+	for mi: MeshInstance3D in _parts(n):
+		_filter(mi, ItemDB.RUST_TINT if item.get("rusted", false) else Color.WHITE)
+		mi.set_meta("weapon_part", true)      # (WeaponLooks: not the outline or a gem)
 	Outline.apply(n, ["*"])           # held gear gets the game's one outline too
-	for c in n.find_children("*", "MeshInstance3D", true, false):
-		var mi := c as MeshInstance3D
-		var src := mi.mesh.surface_get_material(0)      # each part is one surface
-		if src is StandardMaterial3D:
-			var mat := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-			mat.albedo_color = mat.albedo_color * tint
-			mi.material_override = mat
-			mi.set_meta("weapon_part", true)      # (WeaponLooks: not the outline or a gem)
+
+
+## Finely painted (_soften): filtered, unlike the game's pixel art.
+static func _filter(mi: MeshInstance3D, tint := Color.WHITE) -> void:
+	for i in mi.mesh.get_surface_count():
+		var mat := (mi.mesh.surface_get_material(i) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		mat.albedo_color *= tint
+		mi.set_surface_override_material(i, mat)
 
 
 ## screen_px: where the grip is, in this viewport's pixels. roll: screen-plane

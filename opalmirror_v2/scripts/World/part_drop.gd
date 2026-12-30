@@ -26,7 +26,7 @@ func _ready() -> void:
 	if item.is_empty():
 		item = ItemDB.roll_part(Game.floor_num)
 	var col := ItemDB.rarity_color(item)
-	icon = WareModel.loose(item.kind, item.type)
+	icon = WareModel.loose(item.kind, item.type, int(item.get("rarity", 0)))
 	if item.get("rusted", false):
 		WareModel.tint(icon, ItemDB.RUST_TINT)
 	icon.rotation.y = randf() * TAU

@@ -1351,7 +1351,15 @@ static func item_name(item: Dictionary) -> String:
 	return "%s %s" % [RUSTED.name if item.get("rusted", false) else Curses.NAME if item.has("curse") else RARITIES[item.rarity].name, base_name(item)]
 
 static func icon_path(item: Dictionary) -> String:
-	return PICTURE % ("%s_%s" % [item.kind, item.type])
+	return PICTURE % ("%s_%s%s" % [item.kind, item.type, "_" + look_of(item) if item.kind in LOOKED else ""])
+
+## How a weapon or off-hand part is made, by its rarity (Drayton, Dec 29 2026, "all three, by rarity"): rough iron and wood,
+## forged steel, or a relic in black iron and brass. Each has models of its own (tools/weapon_models/gear) and a picture.
+const LOOKS := ["rough", "steel", "steel", "relic", "relic"]
+const LOOKED := ["head", "haft", "face", "rim", "emblem", "staff", "hook"]
+
+static func look_of(item: Dictionary) -> String:
+	return LOOKS[clampi(int(item.get("rarity", 0)), 0, LOOKS.size() - 1)]
 
 ## Pictures of items for the menus, made from their 3D models by tools/ui/item_pictures.gd (Drayton, Dec 30 2026).
 const PICTURE := "res://assets/ui/items/%s.png"

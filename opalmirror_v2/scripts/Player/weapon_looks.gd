@@ -171,6 +171,7 @@ func dress(head: Node3D, head_type: String, shaft: Node3D, a: Node3D, b: Node3D,
 	_edge = [a, b]
 	for part: Node3D in [shaft, head]:
 		for mi: MeshInstance3D in _parts(part):
+			_skins[mi] = _skin(mi.mesh, Vector4.ZERO)
 			_coat(mi, part == shaft, head_type in ALL_OVER, a, b, 0)
 			if part == shaft:
 				continue
@@ -351,7 +352,7 @@ func _coat(mi: MeshInstance3D, is_haft: bool, all_over: bool, a: Node3D, b: Node
 	var eb := inv * b.global_position * size
 	m.set_shader_parameter("edge_a", ea)
 	m.set_shader_parameter("edge_b", eb)
-	m.set_shader_parameter("edge_out", 0.0 if is_haft or all_over else _edge_out(mi, size, ea, eb))
+	m.set_shader_parameter("edge_out", 0.0 if is_haft or all_over else _edge_out(_mesh(mi), size, ea, eb))
 	m.set_shader_parameter("all_over", all_over)
 	m.set_shader_parameter("haft", is_haft)
 	m.set_shader_parameter("low", box.position.y * size.y)
@@ -424,14 +425,14 @@ func _size_of(mi: MeshInstance3D) -> Vector3:
 
 
 ## How far from the line between the edge's ends the metal starts (its nearest twentieth).
-static func _edge_out(mi: MeshInstance3D, size: Vector3, a: Vector3, b: Vector3) -> float:
-	if not _outs.has(mi.mesh):
+static func _edge_out(mesh: Mesh, size: Vector3, a: Vector3, b: Vector3) -> float:
+	if not _outs.has(mesh):
 		var far := PackedFloat32Array()
-		for v: Vector3 in _points(mi.mesh)[0]:
+		for v: Vector3 in _points(mesh)[0]:
 			far.append((v * size).distance_to(Geometry3D.get_closest_point_to_segment(v * size, a, b)))
 		far.sort()
-		_outs[mi.mesh] = far[far.size() / 20]
-	return _outs[mi.mesh]
+		_outs[mesh] = far[far.size() / 20]
+	return _outs[mesh]
 
 
 func _surface(mi: MeshInstance3D) -> Array:

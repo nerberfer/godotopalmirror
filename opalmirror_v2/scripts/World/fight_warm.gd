@@ -31,7 +31,8 @@ func _fill() -> void:
 			continue
 		_wares[kind] = true
 		for type: String in (ItemDB.table_for(kind).keys() if kind != "potion" else [""]):
-			WareModel.loose(kind, type).free()       # (its scene and outline stay: WareModel._scenes)
+			for rarity: int in ([0, 1, 3] if kind in ItemDB.LOOKED else [0]):     # (one of each look)
+				WareModel.loose(kind, type, rarity).free()   # (its scene and outline stay: Weapon3D.stocked)
 	for style in [FX.STREAK, FX.PUFF, FX.GRAIN]:
 		var p := CPUParticles3D.new()
 		FX.shape(p, style, 0.1)
