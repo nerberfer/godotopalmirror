@@ -1124,10 +1124,13 @@ func use_potion() -> bool:
 ## Offers: {"type": "part"|"potion"|"reforge", "item": Dictionary?, "price": int, "label": String}
 func roll_shop() -> Array:
 	var offers: Array = []
+	PartFX.offered.clear()
 	for i in 3 if tree_rules else 4:
 		# a floor ahead with more luck than chests, so stock is worth buying late (KAN-22)
 		var it := ItemDB.roll_part(floor_num + 1, 0.8 + 0.25 * i)
+		PartFX.offered[PartFX.key(it)] = true
 		offers.append({"type": "part", "item": it, "price": ItemDB.price(it), "label": ItemDB.item_name(it)})
+	PartFX.offered.clear()
 	if not last_floor() and not orders().is_empty():      # (nothing about orders until there is one to make)
 		offers.append({"type": "order", "price": order_price(), "label": "Order"})
 	offers.append({"type": "potion", "price": 12 + 3 * floor_num, "label": "Healing Draught"})

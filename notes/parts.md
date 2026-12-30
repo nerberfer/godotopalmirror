@@ -9,7 +9,7 @@ Built Dec 30 2026. Drayton: "we are honestly starting to get some bloat ... the 
 - Each slot answers one question. Head: what does a swing do. Shaft: your rhythm and movement strikes. Pommel (new slot): kills and combos. Gem: how your status behaves. Armor: dodges, counters, close calls. Boots: moving. Off-hand: your class.
 - Named boots have their effect instead of their base type's move, so a part does one thing. (`perks: ["none"]`.)
 - Both gems work on weapon hits, and two gems of different statuses make their Fusion (`PartFX.fusions`, texts in `SkillTree.FUSIONS`); all 15 pairs have one. The off-hand gem also still does its off-hand effect.
-- A part you've had this run doesn't turn up again (`Game.had`), so drops are fewer: 4% from an enemy, 40% from an elite (`DROP`, `ELITE_DROP`; they were 12% and always).
+- A part you've had this run doesn't turn up again (`Game.had`), and one chest or merchant never offers the same part twice (`PartFX.offered`; Drayton, Dec 30 2026, saw repeats in a chest), so drops are fewer: 4% from an enemy, 40% from an elite (`DROP`, `ELITE_DROP`; they were 12% and always).
 - Cursed parts are fixed too: each boon has one base type and one price (`CURSED`).
 - Rarity by floor: `ODDS`; a Legendary has a 1% chance on floor 1. An opal gold chest still holds a sure Legendary.
 

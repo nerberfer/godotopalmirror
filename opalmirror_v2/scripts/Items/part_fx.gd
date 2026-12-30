@@ -76,6 +76,8 @@ const ELITE_DROP := 0.4
 const NO_PERK := "none"            # named boots have their effect instead of their base type's move
 
 static var _rows := {}
+## What the chest or merchant being filled already offers (key -> true), so one never shows the same part twice. Empty otherwise.
+static var offered := {}
 
 
 # ---------------- what a part is ----------------
@@ -145,12 +147,12 @@ static func _open(kinds: Array, least: int) -> Array:
 	var out := [[], [], [], [], []]
 	for id: String in PARTS:
 		var p: Array = PARTS[id]
-		if p[2] >= least and p[0] in kinds and not Game.had.has(id) and Game.named_open(id) and ItemDB.type_open(p[0], p[1]):
+		if p[2] >= least and p[0] in kinds and not Game.had.has(id) and not offered.has(id) and Game.named_open(id) and ItemDB.type_open(p[0], p[1]):
 			out[p[2]].append(id)
 	for kind: String in kinds:
 		for type: String in ItemDB.table_for(kind):
 			var r := plain_rarity(kind, type)
-			if r >= least and not Game.had.has("%s:%s" % [kind, type]) and ItemDB.type_open(kind, type):
+			if r >= least and not Game.had.has("%s:%s" % [kind, type]) and not offered.has("%s:%s" % [kind, type]) and ItemDB.type_open(kind, type):
 				out[r].append("%s:%s" % [kind, type])
 	return out
 
@@ -171,8 +173,14 @@ static func pick(kinds: Array, rarity: int, floor_num: int, least: int = 0) -> D
 		return pick(kinds, rarity, floor_num)
 	if kinds.size() == 1:                                  # (all of this kind: something else)
 		return pick(ItemDB.drop_kinds().keys(), rarity, floor_num)
-	var kind: String = kinds.pick_random()                 # (you have had them all)
-	return plain(kind, ItemDB.table_for(kind).keys().filter(func(t): return ItemDB.type_open(kind, t)).pick_random(), floor_num)
+	var again: Array = []                                  # (you have had them all: a plain one again)
+	for kind: String in kinds:
+		for type: String in ItemDB.table_for(kind):
+			if ItemDB.type_open(kind, type):
+				again.append([kind, type])
+	var fresh := again.filter(func(a): return not offered.has("%s:%s" % a))
+	var one: Array = (again if fresh.is_empty() else fresh).pick_random()
+	return plain(one[0], one[1], floor_num)
 
 
 ## One of a base type ("kind:type"): a named one you haven't had, else the plain part.
@@ -181,13 +189,13 @@ static func order(id: String, floor_num: int) -> Dictionary:
 		return make(id, floor_num)
 	var kind := id.get_slice(":", 0)
 	var type := id.get_slice(":", 1)
-	var from := PARTS.keys().filter(func(k): return PARTS[k][0] == kind and PARTS[k][1] == type and not Game.had.has(k) and Game.named_open(k))
+	var from := PARTS.keys().filter(func(k): return PARTS[k][0] == kind and PARTS[k][1] == type and not Game.had.has(k) and not offered.has(k) and Game.named_open(k))
 	return plain(kind, type, floor_num) if from.is_empty() else make(from.pick_random(), floor_num)
 
 
 ## A cursed part of this kind, {} if none is left.
 static func pick_cursed(kind: String, floor_num: int) -> Dictionary:
-	var from := CURSED.keys().filter(func(b): return Curses.BOONS[b].kind == kind and not Game.had.has("curse:" + b) and ItemDB.type_open(kind, CURSED[b][0]))
+	var from := CURSED.keys().filter(func(b): return Curses.BOONS[b].kind == kind and not Game.had.has("curse:" + b) and not offered.has("curse:" + b) and ItemDB.type_open(kind, CURSED[b][0]))
 	return {} if from.is_empty() else cursed(from.pick_random(), floor_num)
 
 

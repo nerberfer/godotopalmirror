@@ -205,9 +205,12 @@ func roll_options() -> void:
 	var luck: float = (VAULT_LUCK if vault else FLOOR_LUCK) if tier == "" else float(CLEAR_LUCK[tier]) + (1.0 if opal else 0.0)
 	var items: Array = []
 	var kinds := {}
+	ItemDB.PartFX.offered.clear()
 	for i in n:
 		var item: Dictionary
 		var find: Dictionary = Game.take_find(luck) if tier == "" and (i > 0 or Game.boots_given) and not Game.sandbox else {}
+		if not find.is_empty() and ItemDB.PartFX.offered.has(ItemDB.PartFX.key(find)):
+			find = {}                                # (already in this chest)
 		# the first chest of every run guarantees boots (movement abilities live on them)
 		if not find.is_empty():
 			item = find                              # bought at the opal pool since the last run
@@ -241,6 +244,8 @@ func roll_options() -> void:
 			if int(item.rarity) < need and Game.tree_rules:
 				item = ItemDB.make_item(item.kind, item.type, need, f)
 		items.append(item)
+		ItemDB.PartFX.offered[ItemDB.PartFX.key(item)] = true
+	ItemDB.PartFX.offered.clear()
 	items.sort_custom(func(a, b): return int(a.rarity) > int(b.rarity))
 	for it in items:
 		options.append({"type": "item", "item": it})

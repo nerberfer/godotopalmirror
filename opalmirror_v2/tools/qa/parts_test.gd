@@ -140,6 +140,35 @@ func _run() -> void:
 		var items: Array = chest.options.filter(func(o): return o.type == "item")
 		_check("a %s chest: %d parts and a draught, no XP" % [tier if tier != "" else "floor", items.size()], items.size() >= (2 if tier == "" else 3)
 				and chest.options.size() == items.size() + 1 and (tier != "gold" or items.any(func(o): return o.item.rarity == 4)), chest.options)
+	# one chest never offers the same part twice (Drayton, Dec 30 2026), on a new save's few parts and late in a run too
+	var had_was: Dictionary = game.had.duplicate()
+	var same := {}
+	for left: String in ["all", "new save", "few"]:
+		game.had = {}
+		for id: String in FX.PARTS:
+			if left == "few" or left == "new save" and not load("res://scripts/Important/unlocks.gd").named_open({}, id):
+				game.had[id] = true
+		for tier in ["", "bronze", "silver", "gold"]:
+			for k in 150:
+				chest.tier = tier
+				chest.opal = k % 2 == 1 and tier != ""
+				chest.roll_options()
+				var inside := {}
+				for o in chest.options:
+					if o.type == "item":
+						var key: String = FX.key(o.item)
+						if inside.has(key):
+							same["%s, %s" % [tier, left]] = int(same.get("%s, %s" % [tier, left], 0)) + 1
+						inside[key] = true
+		for k in 150:
+			var stock := {}
+			for o in game.roll_shop():
+				if o.type == "part":
+					if stock.has(FX.key(o.item)):
+						same["merchant, " + left] = int(same.get("merchant, " + left, 0)) + 1
+					stock[FX.key(o.item)] = true
+	game.had = had_was
+	_check("no chest or merchant offers the same part twice", same.is_empty(), same)
 	chest.free()
 	game.run_live = false
 	var kit: Array = []
