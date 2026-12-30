@@ -24,5 +24,13 @@ Drayton: "we can do away with the tree for now and maybe reincorporate it later"
 ## Looks
 Drayton, same day: "i'd like the parts to have visuals that represent the effect in some way and the higher rarity ones should look cooler and cooler." A part's own model is `assets/models/parts/<id>.glb`, its picture `assets/ui/items/part_<id>.png`; without one it wears its base type's. `scripts/Visual/part_model.gd` says how a file is laid out (an `idle` animation loops, `fx_<name>` materials get `shaders/parts/<name>.gdshader`). The ladder (Claude's): Uncommon a changed shape; Rare a new material or colour; Epic a new silhouette that glows or moves slowly; Legendary unmistakable, light and motion together. Held parts stay about the plain one's size, with no bright red glow (that is the kill glow's).
 
+### Armor and boots
+Built Dec 30 2026 by `tools/weapon_models/parts/wear.py [id ...]` (all 16 in about 20 s; needs `bpy`), in the worn materials of `gear/kit.py`. The looks are Claude's; Drayton hasn't judged them yet. Afterwards make the pictures again: `PARTS=<id>,... tools/ui/item_pictures.gd`.
+- Uncommon: Ghost Step (jerkin torn into tails that bleach away), Slipstream (quilting, capes and sashes streaming back), Steady Hands (two iron hands clasped on the belly), Grit (scoured plate with skid plates at the hips), Earthshaker (stone slab soles), Ground Skimmer (sled runners), Stomp (springs and an iron stamp).
+- Rare: Reprisal (mail in iron briar, a gorget with six status stones), Double Dash (two pairs of fins and chevrons), Air Jump (feather wings), Perpetual Motion (flywheels), Blitz (swept blades, brass lightning).
+- Epic: Razor's Edge (wings, skirt and collar of knives with lit edges), Wake (wraps streaming off a trail of light).
+- Legendary: Last Stand (a breastplate burst open over a beating gold heart, shards floating, swords in its back), Phantom (black pointed boots in ghost fire, afterimages behind).
+- Boots whose effect trails behind them (Double Dash, Blitz, Wake, Phantom) are modelled side-on (`pair(..., side=True)`), or the trail hides behind the boot.
+
 ## Tests
 `tools/qa/parts_test.gd` (every part builds and is on when worn, odds, Fusions, chests, the new effects); `parts_shot.gd` takes pictures of the inventory and a chest. F1 > Items lists every named and cursed part of a slot.
