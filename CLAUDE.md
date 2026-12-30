@@ -53,6 +53,7 @@ Every system's design decisions, numbers and reasons live in one file per system
 - `enemy-models.md`: 3D enemy reactions, deaths, blood and gore.
 - `enemy-looks.md`: How elite traits and statuses show on an enemy, stack counters, elite names.
 - `items.md`: Loot, affixes, gems, statuses, legendaries, inventory, levels at the mirror, the skill tree.
+- `reflections.md`: Reflections (a test, developer runs only): drops that change what strikes, movement and kills do; cuts.
 - `classes.md`: Arcanist, Guardian and Grappler: spells, shield, grapple, hands and staff.
 - `ui-hud.md`: HUD, string list and score, crosshair, timing hint, title screen, full-screen menus (pause, end of a run, merchant, settings), controller.
 - `world-movement.md`: Movement, vaults, level generation, exit mirror, merchant, sandbox and F1 menu.

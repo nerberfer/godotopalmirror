@@ -912,6 +912,7 @@ func _build_effects() -> void:
 	var look_chips := {}
 	top.add_child(_button("Clear all effects", func():
 		Game.dev_effects = {"props": {}, "affix": {}}
+		Game.dev_reflections.clear()
 		Game.dev_looks.clear()
 		Game.dev_off_looks.clear()
 		for at: Array in look_chips:
@@ -921,6 +922,26 @@ func _build_effects() -> void:
 		Game.recalc()
 		Game.inventory_changed.emit()
 		_say("All test effects off.")))
+	var glass := Color(0.72, 0.88, 1.0)
+	r.add_child(_label("Reflections (test)", Game.FONT_BODY, glass))
+	var refl := HFlowContainer.new()
+	refl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	refl.add_theme_constant_override("h_separation", 2)
+	refl.add_theme_constant_override("v_separation", 2)
+	r.add_child(refl)
+	for id: String in Reflections.LIST:
+		var d: Dictionary = Reflections.LIST[id]
+		var b := _chip(d.name, glass)
+		b.set_pressed_no_signal(Game.dev_reflections.has(id))
+		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\n%s" % [d.name, d.text], glass))
+		b.toggled.connect(func(on: bool):
+			if on:
+				Game.dev_reflections[id] = true
+			else:
+				Game.dev_reflections.erase(id)
+			_say("%s %s." % [d.name, "on" if on else "off"]))
+		refl.add_child(b)
+		chips.append(b)
 	# how the weapon and the off-hand look with more of a status on your gear (Drayton, Dec 23 2026)
 	for hand: Array in [["Weapon look", "dev_looks"], ["Offhand look", "dev_off_looks"]]:
 		var looks := _row(r, hand[0])

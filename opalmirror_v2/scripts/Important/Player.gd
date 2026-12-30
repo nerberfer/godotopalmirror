@@ -250,6 +250,7 @@ var _spell_reload := 0.0
 var ward_hp := 0.0
 var legend: PlayerLegends       # blood shield, trails, Cinder Step, Frostglide (legendary properties)
 var skill_fx: PlayerSkills      # what the skill tree's notables and keystones do in a fight
+var reflections: Reflections    # drops that change your strikes and movement (developer runs)
 const PlayerSkills := preload("res://scripts/Player/player_skills.gd")
 var dashed_back := false        # the last dash went backward (Backstep)
 var _bastion_t := 0.0           # the shield held up since the last block (Bastion)
@@ -336,6 +337,7 @@ func _ready():
 	health_component.block_hook = _block_check
 	legend = PlayerLegends.new(self)
 	skill_fx = PlayerSkills.new(self)
+	reflections = Reflections.new(self)
 	health_component.heal_mult = 1.0 + float(Game.stats.get("heal_pct", 0.0))
 	health_component.dodge_hook = _on_dodge
 	health_component.death_hook = _on_lethal
@@ -465,6 +467,7 @@ func _physics_process(delta):
 	if legend != null:
 		legend.tick(delta)
 		skill_fx.tick(delta)
+		reflections.tick(delta)
 	if velocity.y < -SKY_FALL and not _meteor and Game.perk("sky_dancer"):
 		velocity.y = -SKY_FALL
 	# --- on the Gulping Mossback's tongue: dragged in, free only to look, strike, block and cast ---
@@ -623,6 +626,7 @@ func _physics_process(delta):
 		_dash_cd = DASH_GAP
 		_dodge_t = (dash_time + 0.05) * _dash_mult
 		skill_fx.on_dash()
+		reflections.on_dash()
 		_dodged = false
 		_dash_paid = stam_before - stamina            # (nothing on frozen ground)
 		if _meteor:
@@ -1736,7 +1740,7 @@ func _topaz_arc(from: Enemy, dmg: float) -> void:
 ## was travelling (adds a sideways shove); `contact` is where it met the enemy.
 ## Everything but the swing itself that a weapon hit on `enemy` is multiplied by.
 func melee_base(enemy: Enemy) -> float:
-	var k := _momentum_mult() * skill_fx.hit_mult(enemy) * skill_fx.weapon_mult()
+	var k := _momentum_mult() * skill_fx.hit_mult(enemy) * skill_fx.weapon_mult() * Reflections.damage_mult()
 	if legend != null:
 		k *= legend.crimson_mult()                      # Crimson Edge: while the blood shield is up
 	if Game.player_class == "arcanist" and not Game.perk("spellblade"):
@@ -1770,6 +1774,26 @@ func melee_worth(enemy: Enemy, mult: float, crit: bool) -> float:
 
 
 const KILL_MARK := 2.2             # a glowing kill's slash mark is at least as big and gold as this multiplier's
+
+## What your gems do to an enemy a hit for `dmg` landed on. own: your weapon's hit, so skills answer it too (a cut's don't).
+func gear_statuses(enemy: Enemy, dmg: float, was_charged: bool, own: bool = false) -> void:
+	var st: Dictionary = Game.stats
+	if st.burn > 0.0:
+		enemy.apply_burn(dmg * st.burn, 3.0)
+	if own:
+		skill_fx.on_hit(enemy, dmg)
+	if st.slow > 0.0:
+		enemy.apply_chill(st.slow, 2.0)
+	if st.poison > 0.0:
+		enemy.apply_poison(1, float(st.poison))
+	if st.charge > 0.0 and not enemy.is_dead:
+		# Topaz: a hit on an already charged enemy arcs on to the next charged one
+		if was_charged:
+			_topaz_arc(enemy, dmg * st.charge)
+		enemy.apply_charge()
+	if float(st.get("siphon", 0.0)) > 0.0:
+		enemy.apply_siphon(float(st.siphon))          # Emerald
+
 
 func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, push: Vector3 = Vector3.ZERO,
 		contact: Vector3 = Vector3.INF, blood: float = 1.0, hit_sound: String = "hit_flesh",
@@ -1805,21 +1829,7 @@ func deal_melee_hit(enemy: Enemy, mult: float = 1.0, knock_mult: float = 1.0, pu
 	if not is_on_floor() and not enemy.is_dead:
 		enemy.air_struck()                              # an air strike knocks a flyer down (the Crystal Wisp)
 	Game.rumble(0.25 if crit else 0.15, 0.35 * minf(mult, 2.0), 0.08)     # controller: a short thud per hit
-	# gem effects
-	if st.burn > 0.0:
-		enemy.apply_burn(dmg * st.burn, 3.0)
-	skill_fx.on_hit(enemy, dmg)
-	if st.slow > 0.0:
-		enemy.apply_chill(st.slow, 2.0)
-	if st.poison > 0.0:
-		enemy.apply_poison(1, float(st.poison))
-	if st.charge > 0.0 and not enemy.is_dead:
-		# Topaz: a hit on an already charged enemy arcs on to the next charged one
-		if was_charged:
-			_topaz_arc(enemy, dmg * st.charge)
-		enemy.apply_charge()
-	if float(st.get("siphon", 0.0)) > 0.0:
-		enemy.apply_siphon(float(st.siphon))          # Emerald
+	gear_statuses(enemy, dmg, was_charged, true)
 	if wounded:
 		var center: Vector3 = enemy.global_position + Vector3.UP * enemy.body_height * 0.55
 		var away: Vector3 = center - camera.global_position

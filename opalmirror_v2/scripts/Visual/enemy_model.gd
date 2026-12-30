@@ -275,6 +275,7 @@ var _death_base := Vector3.ZERO  # where this node was when it died
 var _death_len := 1.0            # the death clip's length
 var _thud := -1.0                # seconds in when it hits the floor (< 0: done)
 var _knock := Vector3.ZERO       # where the blow carries it, in all
+var hurled := Vector3.ZERO       # ...instead, when it is thrown (Domino, Reflections)
 var _fall := 0.0
 var _fall_v := 0.0
 var _fallen := 0.0
@@ -737,7 +738,7 @@ func _start_death() -> void:
 		var hitw := get_world_3d().direct_space_state.intersect_ray(q)
 		if hitw:
 			dist = clampf(from.distance_to(hitw.position) - 0.5, 0.0, dist)
-	_knock = dir * dist
+	_knock = hurled if hurled != Vector3.ZERO else dir * dist
 	if death_puff:
 		FX.puffs(get_parent(), enemy.call("center") if enemy.has_method("center") else global_position,
 				death_dust, 30 if heavy else 20, 2.2, 0.22, -0.6, 1.2)

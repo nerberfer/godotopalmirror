@@ -62,6 +62,9 @@ var dev_looks := {}
 var dev_off_looks := {}         # the same for the off-hand
 ## F1 > Skills: notables and keystones switched on without learning them (perk -> true).
 var dev_perks := {}
+## Reflections found this run (Reflections.LIST id -> true), and those F1 > Effects switched on.
+var reflections := {}
+var dev_reflections := {}
 var last_theme: int = -1        # LevelTheme index of the previous floor (no repeats)
 var floor_seed: int = -1        # layout seed of the current floor (shown in bug reports)
 var floor_theme: int = -1       # LevelTheme index of the current floor
@@ -426,6 +429,7 @@ func new_run() -> void:
 		if not equipped.has(slot):
 			equipped[slot] = null
 	boots_given = false
+	reflections = {}
 	boons = {"damage": 1.0, "speed": 1.0, "reach": 0.0, "move": 1.0, "max_health": 0.0, "heal_on_kill": 0.0, "dash_cd": 1.0, "spell_cd": 1.0, "kill_charge": 0.0, "back_dash": 0.0, "dmg_taken": 1.0, "jump": 1.0, "stam_regen": 1.0, "stam_max": 0.0}
 	new_tree(randi())
 	# the class passive rides along as a permanent boon

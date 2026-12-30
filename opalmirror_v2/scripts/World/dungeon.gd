@@ -27,6 +27,7 @@ const BOSS_SCENES := {
 	"wisp_boss": preload("res://scenes/enemies/wisp_boss.tscn"),
 }
 const Package := preload("res://scripts/World/package.gd")
+const ReflectionStand := preload("res://scripts/World/reflection_stand.gd")
 const Workbench := preload("res://scripts/World/workbench.gd")
 const PORTAL_SCENE := preload("res://scenes/world/exit_portal.tscn")
 const FightWarm := preload("res://scripts/World/fight_warm.gd")
@@ -2858,6 +2859,7 @@ func _ruin_floor_content() -> void:
 	_taken.append(player.global_position + Vector3.DOWN * 1.1)
 	_ruin_chests()            # (first: its spot is set by the room, so nothing else may take it)
 	_ruin_package()
+	_ruin_reflection()
 	_ruin_workbench()
 	_ruin_enemies()
 	_ruin_loot()
@@ -3419,6 +3421,23 @@ func _ruin_package() -> void:
 	entities.add_child(b)
 	b.global_position = at
 	b.rotation.y = atan2(feet.x - at.x, feet.z - at.z)
+	_taken.append(at)
+
+
+## A Reflection to take or leave, by where you arrive: developer runs only while it is a test (notes/reflections.md).
+func _ruin_reflection() -> void:
+	if not Game.dev_run or Game.sandbox:
+		return
+	var left := Reflections.LIST.keys().filter(func(id): return not Game.reflections.has(id))
+	if left.is_empty():
+		return
+	var at := _room_spot(ruin.start, 0.7)
+	if at == Vector3.INF:
+		return
+	var s := ReflectionStand.new()
+	s.id = left.pick_random()
+	entities.add_child(s)
+	s.global_position = at
 	_taken.append(at)
 
 

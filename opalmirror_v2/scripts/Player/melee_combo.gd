@@ -509,7 +509,7 @@ func _keep_word(e: Enemy, mult: float, crit: bool) -> float:
 func _current_speed() -> float:
 	var base := float(ItemDB.HEADS[_head()].speed)
 	var snare := 1.0 - Player.SNARE_SWING * player.snare_k() if player else 1.0   # caught in a net: slower swings
-	return maxf(float(Game.stats.attack_speed) / maxf(base, 0.1), 0.1) * _tempo() * snare
+	return maxf(float(Game.stats.attack_speed) / maxf(base, 0.1), 0.1) * _tempo() * snare * Reflections.pace()
 
 
 func _tempo() -> float:
@@ -2462,6 +2462,10 @@ func _sweep() -> void:
 		if _step.has("shockwave") and not _shock_done:
 			_shock_done = true
 			_shockwave()
+		var line := (_shape.to as Vector2) - (_shape.from as Vector2)
+		player.reflections.on_strike(float(_step.dmg) * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k),
+				_view_dir_world(line.normalized()) if line.length() > 1.0 else Vector3.ZERO, _perfect and not _sloppy, _hit_ids,
+				_beat_len() / maxf(_speed, 0.001))
 		if not _step_hit and _hit_ids.is_empty() and not _whiffed:
 			_whiff()
 		if _move_chain:
@@ -2663,7 +2667,7 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 			crit_any = true
 		due = due or res.get("due", false)
 		if enemy.is_dead:
-			slain.append([was, float(res.get("damage", 0.0)), res.get("crit", false)])
+			slain.append([was, float(res.get("damage", 0.0)), res.get("crit", false), mult])
 		if not enemy.is_dead:
 			# spacing test: only a clean hit (Solid or Flawless) holds; counters always do
 			var clean := _step_counter or not glance
@@ -2745,9 +2749,17 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 		swept.emit(landed_now)
 	for k: Array in slain:                           # (last: they add to the combo and hit others)
 		kills.strike(k[0], k[1], k[2])
+		_throw_off(k[0].e, slash_dir, k[3])
+	player.reflections.landed(landed_now, new_step)
 	if new_step and _step_grade == 0 and Game.curse("brittle"):
 		lose_combo()
 	return true
+
+
+## Domino (Reflections): a killed enemy goes away from you and along the blade.
+func _throw_off(e: Enemy, along: Vector3, mult: float) -> void:
+	var away := e.global_position - player.global_position
+	player.reflections.felled(e, Vector3(away.x, 0, away.z).normalized() + Vector3(along.x, 0, along.z) * 0.8, mult)
 
 
 ## Gem triggers (ItemDB.COMBO_AFFIXES with GEM_PARTS; Drayton, Dec 14 2026), infusions (status
@@ -3092,6 +3104,7 @@ func _shockwave() -> void:
 			slain.append([was, float(res.get("damage", 0.0)), res.get("crit", false)])
 	for k: Array in slain:
 		kills.strike(k[0], k[1], k[2])
+		_throw_off(k[0].e, Vector3.ZERO, float(_step.dmg))
 	FX.dust_ring(player.get_parent(), pt + Vector3.UP * 0.05, radius * (1.0 if around else 0.6))
 	Sfx.play_at("land_heavy", pt)
 	player.add_shake(0.35)

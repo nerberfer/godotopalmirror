@@ -9,12 +9,14 @@ const KINDS := {
 	"fire": {"color": Color(1.0, 0.45, 0.15), "every": 0.5},
 	"toxic": {"color": Color(0.45, 0.85, 0.3), "every": 0.5},
 	"frost": {"color": Color(0.6, 0.85, 1.0), "every": 1.0},
+	"cut": {"color": Color(0.72, 0.88, 1.0), "every": 99.0},      # Wake (Reflections): the look only
 }
 
 var kind := "fire"
 var a := Vector3.ZERO
 var b := Vector3.ZERO
 var width := 1.4
+var tint := Color.TRANSPARENT    # instead of the kind's own colour
 var life := 3.0
 var power := 1.0                 # the source item's power (ItemDB.item_power) x damage %
 
@@ -74,7 +76,7 @@ static func spawn(parent: Node, kind_: String, from: Vector3, to: Vector3, life_
 
 func _ready() -> void:
 	add_to_group("GroundZone")
-	var col: Color = KINDS[kind].color
+	var col: Color = KINDS[kind].color if tint.a <= 0.0 else tint
 	var mid := (a + b) * 0.5
 	var along := b - a
 	along.y = 0.0
@@ -127,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	elif _mat is StandardMaterial3D:
 		(_mat as StandardMaterial3D).albedo_color.a = 0.5 * k
 	_tick -= delta
-	if _tick > 0.0:
+	if _tick > 0.0 or kind == "cut":
 		return
 	_tick = float(KINDS[kind].every)
 	var col: Color = KINDS[kind].color
