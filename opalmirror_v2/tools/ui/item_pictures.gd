@@ -16,7 +16,7 @@ const YAW := {"head": -28.0, "gem": 18.0, "armor": -24.0, "boots": -22.0, "face"
 ## Long thin heads lie across the corner, so they fill the picture (degrees).
 const LEAN := {"head_pick": 38.0, "head_spear": -42.0, "head_sickle": -14.0}
 ## Dark iron and wood are lifted, so they read on a dark slot (1 = as lit).
-const LIFT := {"gem": 0.78, "head": 0.66, "haft": 0.72, "staff": 0.75, "hook": 0.8, "chain": 0.75, "glove": 0.85}
+const LIFT := {"gem": 0.78, "head": 0.66, "haft": 0.72, "staff": 0.75, "hook": 0.8, "chain": 0.75, "glove": 0.85, "flask": 0.84, "potion": 0.84}
 
 var _wares
 var _db

@@ -3,6 +3,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
+#include "wear.gdshaderinc"
+
 uniform vec3 dark : source_color = vec3(0.2, 0.01, 0.02);
 uniform vec3 mid : source_color = vec3(0.6, 0.04, 0.06);
 uniform vec3 bright : source_color = vec3(1.0, 0.35, 0.25);
@@ -25,21 +27,25 @@ void fragment() {
 		discard;
 	}
 	vec3 n = normalize(NORMAL);
+	vec3 q = vec3(at.y, at.x, at.z);
 	if (FRONT_FACING) {
+		// thick stuff: near black through the middle, its colour only where it is thin or the light comes up through it
 		float ndv = clamp(dot(n, normalize(VIEW)), 0.0, 1.0);
-		vec3 c = mix(dark, mid, smoothstep(0.1, 0.85, ndv));
-		// light comes in at the upper left and gathers low on the other side
-		c = mix(c, bright, 0.6 * smoothstep(0.4, 0.98, dot(n, normalize(vec3(0.5, -0.42, 0.72)))));
-		c = mix(c, dark, 0.35 * smoothstep(-0.03, -0.004, at.x));
-		c = mix(c, bright, smoothstep(-0.0045, -0.003, at.x));                       // the bright ring where it meets the glass
+		float murk = layers(q * vec3(38.0, 60.0, 38.0) + 11.0);
+		vec3 c = mix(dark, mid, 0.15 + 0.55 * smoothstep(0.35, 0.7, murk));
+		c = mix(c, mid, 0.6 * smoothstep(-0.035, -0.002, at.x));
+		c = mix(c, bright, 0.38 * smoothstep(0.5, 1.0, dot(n, normalize(vec3(0.5, -0.35, 0.75)))) * (0.5 + murk));
+		c = mix(dark, c, smoothstep(0.05, 0.5, ndv));
+		c = mix(c, bright * 0.8, 0.5 * smoothstep(-0.0028, -0.0016, at.x));           // a thin bright ring where it meets the glass
 		ALBEDO = c * tint;
-		EMISSION = c * tint * (0.16 + glow);
+		EMISSION = c * tint * (0.12 + glow * 3.0);
 	} else {
-		vec3 c = mix(mid, bright, 0.28);
+		float scum = smoothstep(0.5, 0.72, layers(vec3(at.y, 0.3, at.z) * 70.0 + 3.0));
+		vec3 c = mix(mix(dark, mid, 0.7), bright * 0.6, scum * 0.5);
 		ALBEDO = c * tint;
-		EMISSION = c * tint * (0.16 + glow);
+		EMISSION = c * tint * (0.05 + glow);
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	}
-	ROUGHNESS = 0.25;
-	SPECULAR = 0.3;
+	ROUGHNESS = 0.45;
+	SPECULAR = 0.2;
 }

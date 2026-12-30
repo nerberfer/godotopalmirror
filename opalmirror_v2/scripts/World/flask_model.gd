@@ -1,6 +1,7 @@
 extends RefCounted
-## The flasks and the healing draught as models (Drayton, Dec 30 2026: the old ones "look kinda bad"; they were painted opaque
-## with a white streak stuck on). See-through glass, liquid inside that stays level, and a cork, cord or metal to each.
+## The flasks and the healing draught as models (Drayton, Dec 30 2026: the old ones "look kinda bad"; then of the first new ones,
+## "they look too cartoonish"). Old and used: thick smoky glass, murky liquid that stays level, tarnish, rust and dirt; dark, muted
+## colours, uneven shapes, no clean highlights.
 ## Built here in code, so there is no .glb: a `Lathe` turns a side view into a smooth body, a `Tube` bends round it.
 ## Each hangs from its origin like the rest of the wares (WareModel), front +Z, about life size in metres.
 ## No class_name on purpose: its users preload it.
@@ -11,23 +12,25 @@ const SOLID := preload("res://shaders/flask/solid.gdshader")
 const WALL := 0.0045              # glass between the liquid and the air
 const SEGS := 40
 ## [dark, mid, bright] of each liquid, and how high it stands: [empty, full].
-const LIQUIDS := {"potion": ["2c0208", "8c0c16", "e8442c"], "flask_tonic": ["2c0208", "860a18", "de3a30"],
-	"flask_deep": ["120326", "42106e", "a04ce0"], "flask_quick": ["06204a", "1c64b0", "7cc8f0"]}
+const LIQUIDS := {"potion": ["100102", "4e070a", "a8301c"], "flask_tonic": ["100102", "4a060a", "9c2a1a"],
+	"flask_deep": ["0b0414", "331348", "7a4c98"], "flask_quick": ["050c12", "1d3d4e", "6d99a4"]}
 const LEVELS := {"potion": [-0.24, -0.135], "flask_tonic": [-0.243, -0.146], "flask_deep": [-0.244, -0.13], "flask_quick": [-0.245, -0.072]}
 ## Side views, (radius, y) from the bottom up, rounded off between the points.
 const SHAPES := {
-	"potion": [[0.0, -0.246], [0.044, -0.25], [0.074, -0.232], [0.086, -0.195], [0.077, -0.152], [0.047, -0.12], [0.026, -0.104], [0.0235, -0.085], [0.0235, -0.06]],
-	"flask_tonic": [[0.0, -0.246], [0.036, -0.25], [0.066, -0.236], [0.084, -0.2], [0.082, -0.168], [0.06, -0.134], [0.031, -0.114], [0.021, -0.098], [0.0195, -0.075], [0.0195, -0.05]],
+	"potion": [[0.0, -0.246], [0.044, -0.25], [0.071, -0.241], [0.078, -0.215], [0.076, -0.165], [0.06, -0.13], [0.034, -0.112], [0.025, -0.095], [0.0235, -0.06]],
+	"flask_tonic": [[0.0, -0.246], [0.036, -0.25], [0.069, -0.24], [0.083, -0.214], [0.08, -0.176], [0.062, -0.142], [0.037, -0.114], [0.024, -0.092], [0.02, -0.07], [0.021, -0.05]],
 	"flask_deep": [[0.0, -0.246], [0.064, -0.25], [0.086, -0.238], [0.096, -0.205], [0.096, -0.165], [0.083, -0.127], [0.05, -0.102], [0.03, -0.09], [0.0265, -0.075], [0.0265, -0.05]],
 	"flask_quick": [[0.0, -0.248], [0.02, -0.247], [0.032, -0.236], [0.0345, -0.215], [0.0335, -0.15], [0.0345, -0.085], [0.032, -0.066], [0.023, -0.055], [0.0205, -0.045], [0.0205, -0.034]],
 	"flask_draught": [[0.0, -0.246], [0.052, -0.25], [0.076, -0.236], [0.09, -0.2], [0.089, -0.168], [0.074, -0.13], [0.046, -0.104], [0.03, -0.09], [0.026, -0.072], [0.031, -0.052], [0.0325, -0.047], [0.028, -0.044]]}
-const CORK := ["4a2c18", "a87848", Vector3(120, 60, 120), 0.9]
-const CORD := ["4a3520", "b8955e", Vector3(200, 200, 200), 0.9]
-const LEATHER := ["24130b", "5e3820", Vector3(60, 90, 60), 0.65]
-const BRASS := ["6a4416", "d6a044", Vector3(70, 70, 70), 0.36, 0.75]
-const IRON := ["1c1c20", "56555a", Vector3(70, 50, 70), 0.5, 0.7]
-const WAX := ["5c0a0e", "a01c1e", Vector3(50, 50, 50), 0.35]
-const CLAY := ["6e432a", "a87350", Vector3(50, 130, 50), 0.85]
+const CORK := ["24160d", "6b4a2e", Vector3(150, 90, 150), 0.95]
+const CORD := ["1e160e", "6a5538", Vector3(200, 200, 200), 0.95]
+const LEATHER := ["120a06", "38231a", Vector3(80, 110, 80), 0.75]
+const BRASS := ["2c1f10", "8a6634", Vector3(90, 90, 90), 0.5, 0.6]
+const IRON := ["131214", "3e3b3a", Vector3(90, 70, 90), 0.62, 0.55]
+const WAX := ["24060a", "561214", Vector3(60, 60, 60), 0.6]
+const CLAY := ["42301f", "67503c", Vector3(110, 170, 110), 0.9]
+const RUST := {"stain": Color("3a2014"), "stained": 0.9}
+const VERDIGRIS := {"stain": Color("2a2a1e"), "stained": 0.7}
 
 static var _made := {}            # name -> its parts: [name, mesh, place] (kept as data, so no node outlives the game)
 
@@ -108,21 +111,21 @@ static func _make(name: String) -> Node3D:
 		var c: Array = LIQUIDS[name]
 		_part(root, "Liquid", [_lathe(inside)], _shader(LIQUID, {"dark": Color(c[0]), "mid": Color(c[1]), "bright": Color(c[2]), "level": LEVELS[name][1]}))
 		var lip := _round([[neck, top - 0.004], [neck + 0.008, top], [neck + 0.0085, top + 0.006], [neck + 0.002, top + 0.009], [neck - 0.003, top + 0.008]])
-		_part(root, "Glass", [_lathe(body), _lathe(lip)], _shader(GLASS, {}))
+		_part(root, "Glass", [_lathe(body), _lathe(lip)], _shader(GLASS, {"ends": Vector2(body[0].y, top)}))
 		_cork(root, neck - 0.002, top - 0.012, top + 0.03)
 	match name:
 		"potion":                                    # sealed: wax over the cork and down the neck
 			var wax := [_lathe(_round([[neck + 0.0095, top - 0.004], [neck + 0.0115, top + 0.004], [neck + 0.008, top + 0.012], [neck + 0.003, top + 0.028], [neck - 0.004, top + 0.036], [0.0, top + 0.037]]))]
-			for d in [[0.3, 0.03], [1.5, 0.014], [2.6, 0.022], [3.9, 0.034], [5.2, 0.017]]:
+			for d in [[0.5, 0.02], [2.9, 0.013], [4.4, 0.026]]:
 				var u := Vector3(sin(d[0]), 0, cos(d[0]))
 				wax.append(_tube([u * (neck + 0.007) + Vector3.UP * (top + 0.004), u * (neck + 0.006) + Vector3.UP * (top - d[1] * 0.5),
 						u * (r_at.call(top - d[1]) + 0.002) + Vector3.UP * (top - d[1])], [0.005, 0.0042, 0.0052], 8))
 			_part(root, "SolidWax", wax, _solid(WAX))
 			root.find_child("*Cork", true, false).free()
-		"flask_tonic":                               # cord round the neck, a healer's brass token on it
+		"flask_tonic":                               # cord round the neck, a worn brass token on it
 			_cord(root, r_at, -0.104, 4)
 			var hang: float = r_at.call(-0.15) + 0.004
-			_part(root, "SolidToken", [_disc(0.019, 0.005), _bar(Vector3(0.018, 0.006, 0.004), 0.003), _bar(Vector3(0.006, 0.018, 0.004), 0.003)], _solid(BRASS), Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, -0.146, hang + 0.002)))
+			_part(root, "SolidToken", [_disc(0.0135, 0.0035)], _solid(BRASS, VERDIGRIS), Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, -0.146, hang + 0.002)))
 			_part(root, "SolidString", [_tube([Vector3(0.006, -0.108, 0.026), Vector3(0.004, -0.12, r_at.call(-0.12) + 0.004), Vector3(0, -0.132, r_at.call(-0.132) + 0.004)], [0.0018, 0.0018, 0.0018], 6)], _solid(CORD))
 		"flask_deep":                                # caged in iron straps, leather round the neck
 			var iron := []
@@ -133,7 +136,7 @@ static func _make(name: String) -> Node3D:
 				iron.append(_strap(r_at, a, -0.246, -0.094, 0.0075, 0.0035))
 				for y in [-0.222, -0.142]:
 					iron.append(_ball(Vector3(sin(a), 0, cos(a)) * (r_at.call(y) + 0.0045) + Vector3.UP * y, 0.0048))
-			_part(root, "SolidIron", iron, _solid(IRON))
+			_part(root, "SolidIron", iron, _solid(IRON, RUST))
 			_part(root, "SolidLeather", [_lathe(_band(r_at, -0.097, -0.062, 0.0045))], _solid(LEATHER))
 			_part(root, "SolidCord", [_ring(neck + 0.006, -0.067, 0.0026), _ring(neck + 0.0075, -0.09, 0.0026)], _solid(CORD, {"twist": 60.0 * TAU}))
 		"flask_quick":                               # a vial in a brass foot and collar, a wire wound round it
@@ -148,9 +151,9 @@ static func _make(name: String) -> Node3D:
 				wire.append(Vector3(sin(a), 0, cos(a)) * (r_at.call(y) + 0.0015) + Vector3.UP * y)
 				wide.append(0.0024)
 			brass.append(_tube(wire, wide, 6))
-			_part(root, "SolidBrass", brass, _solid(BRASS))
-		"flask_draught":                             # stoneware, green glaze run down from the shoulder
-			var clay := _solid(CLAY, {"glaze_y": -0.146, "glaze": Color("1f5a2a")})
+			_part(root, "SolidBrass", brass, _solid(BRASS, VERDIGRIS))
+		"flask_draught":                             # stoneware, dipped in a dark ash glaze
+			var clay := _solid(CLAY, {"dent": 0.2, "stained": 0.35, "glaze_y": -0.15, "glaze": Color("1c2418")})
 			var loop := []
 			for p in _smooth([Vector3(0.03, -0.068, 0), Vector3(0.062, -0.058, 0), Vector3(0.099, -0.078, 0), Vector3(0.115, -0.12, 0), Vector3(0.106, -0.158, 0), Vector3(0.082, -0.176, 0)], 5):
 				loop.append(p)
@@ -202,7 +205,10 @@ static func _part(root: Node3D, name: String, shapes: Array, mat: ShaderMaterial
 	var idx := PackedInt32Array()
 	for s in shapes:
 		var base := v.size()
-		v.append_array(s[0])
+		for q: Vector3 in s[0]:                       # nothing was made true: bulged, and leaning a little
+			var a := atan2(q.x, q.z)
+			var k := 1.0 + 0.02 * sin(a * 2.0 + 0.7 + q.y * 14.0) + 0.013 * sin(a * 3.0 + 2.0 - q.y * 31.0)
+			v.append(Vector3(q.x * k + (q.y + 0.25) * 0.045, q.y, q.z * k) if at == Transform3D.IDENTITY else q)
 		n.append_array(s[1])
 		uv.append_array(s[2])
 		for i in s[3]:
@@ -389,17 +395,6 @@ static func _disc(r: float, thick: float) -> Array:
 		s[0][i] = turn * s[0][i]
 		s[1][i] = turn * s[1][i]
 	return s
-
-
-## A little block, its middle at z.
-static func _bar(size: Vector3, z: float) -> Array:
-	var b := BoxMesh.new()
-	b.size = size
-	var a := b.surface_get_arrays(0)
-	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	for i in v.size():
-		v[i].z += z
-	return [v, a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_TEX_UV], a[Mesh.ARRAY_INDEX]]
 
 
 ## A strap down the side at angle a.
