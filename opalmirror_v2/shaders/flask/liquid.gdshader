@@ -32,16 +32,16 @@ void fragment() {
 		// thick stuff: near black through the middle, its colour only where it is thin or the light comes up through it
 		float ndv = clamp(dot(n, normalize(VIEW)), 0.0, 1.0);
 		float murk = layers(q * vec3(38.0, 60.0, 38.0) + 11.0);
-		vec3 c = mix(dark, mid, 0.15 + 0.55 * smoothstep(0.35, 0.7, murk));
+		vec3 c = mix(dark, mid, 0.5 + 0.3 * smoothstep(0.2, 0.8, murk));
 		c = mix(c, mid, 0.6 * smoothstep(-0.035, -0.002, at.x));
-		c = mix(c, bright, 0.38 * smoothstep(0.5, 1.0, dot(n, normalize(vec3(0.5, -0.35, 0.75)))) * (0.5 + murk));
+		c = mix(c, bright, 0.38 * smoothstep(0.5, 1.0, dot(n, normalize(vec3(0.5, -0.35, 0.75)))) * (0.8 + 0.4 * murk));
 		c = mix(dark, c, smoothstep(0.05, 0.5, ndv));
 		c = mix(c, bright * 0.8, 0.5 * smoothstep(-0.0028, -0.0016, at.x));           // a thin bright ring where it meets the glass
 		ALBEDO = c * tint;
 		EMISSION = c * tint * (0.12 + glow * 3.0);
 	} else {
 		float scum = smoothstep(0.5, 0.72, layers(vec3(at.y, 0.3, at.z) * 70.0 + 3.0));
-		vec3 c = mix(mix(dark, mid, 0.7), bright * 0.6, scum * 0.5);
+		vec3 c = mix(mix(dark, mid, 0.7), bright * 0.6, scum * 0.12);
 		ALBEDO = c * tint;
 		EMISSION = c * tint * (0.05 + glow);
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

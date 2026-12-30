@@ -1,7 +1,7 @@
 extends RefCounted
 ## The flasks and the healing draught as models (Drayton, Dec 30 2026: the old ones "look kinda bad"; then of the first new ones,
-## "they look too cartoonish"). Old and used: thick smoky glass, murky liquid that stays level, tarnish, rust and dirt; dark, muted
-## colours, uneven shapes, no clean highlights.
+## "they look too cartoonish"). of the next, "a bit too dirty now"). Used but looked after: clear old glass, dark liquid that stays
+## level, aged metal with a little rust; muted colours, uneven shapes, soft highlights.
 ## Built here in code, so there is no .glb: a `Lathe` turns a side view into a smooth body, a `Tube` bends round it.
 ## Each hangs from its origin like the rest of the wares (WareModel), front +Z, about life size in metres.
 ## No class_name on purpose: its users preload it.
@@ -22,15 +22,15 @@ const SHAPES := {
 	"flask_deep": [[0.0, -0.246], [0.064, -0.25], [0.086, -0.238], [0.096, -0.205], [0.096, -0.165], [0.083, -0.127], [0.05, -0.102], [0.03, -0.09], [0.0265, -0.075], [0.0265, -0.05]],
 	"flask_quick": [[0.0, -0.248], [0.02, -0.247], [0.032, -0.236], [0.0345, -0.215], [0.0335, -0.15], [0.0345, -0.085], [0.032, -0.066], [0.023, -0.055], [0.0205, -0.045], [0.0205, -0.034]],
 	"flask_draught": [[0.0, -0.246], [0.052, -0.25], [0.076, -0.236], [0.09, -0.2], [0.089, -0.168], [0.074, -0.13], [0.046, -0.104], [0.03, -0.09], [0.026, -0.072], [0.031, -0.052], [0.0325, -0.047], [0.028, -0.044]]}
-const CORK := ["24160d", "6b4a2e", Vector3(150, 90, 150), 0.95]
+const CORK := ["3a2617", "7a5636", Vector3(150, 90, 150), 0.95]
 const CORD := ["1e160e", "6a5538", Vector3(200, 200, 200), 0.95]
 const LEATHER := ["120a06", "38231a", Vector3(80, 110, 80), 0.75]
 const BRASS := ["2c1f10", "8a6634", Vector3(90, 90, 90), 0.5, 0.6]
 const IRON := ["131214", "3e3b3a", Vector3(90, 70, 90), 0.62, 0.55]
-const WAX := ["24060a", "561214", Vector3(60, 60, 60), 0.6]
+const WAX := ["34080c", "5e1416", Vector3(60, 60, 60), 0.6]
 const CLAY := ["42301f", "67503c", Vector3(110, 170, 110), 0.9]
-const RUST := {"stain": Color("3a2014"), "stained": 0.9}
-const VERDIGRIS := {"stain": Color("2a2a1e"), "stained": 0.7}
+const RUST := {"stain": Color("3a2014"), "stained": 0.22}
+const VERDIGRIS := {"stain": Color("2a2a1e"), "stained": 0.12}
 
 static var _made := {}            # name -> its parts: [name, mesh, place] (kept as data, so no node outlives the game)
 
@@ -153,7 +153,7 @@ static func _make(name: String) -> Node3D:
 			brass.append(_tube(wire, wide, 6))
 			_part(root, "SolidBrass", brass, _solid(BRASS, VERDIGRIS))
 		"flask_draught":                             # stoneware, dipped in a dark ash glaze
-			var clay := _solid(CLAY, {"dent": 0.2, "stained": 0.35, "glaze_y": -0.15, "glaze": Color("1c2418")})
+			var clay := _solid(CLAY, {"dent": 0.2, "stained": 0.1, "glaze_y": -0.15, "glaze": Color("1c2418")})
 			var loop := []
 			for p in _smooth([Vector3(0.03, -0.068, 0), Vector3(0.062, -0.058, 0), Vector3(0.099, -0.078, 0), Vector3(0.115, -0.12, 0), Vector3(0.106, -0.158, 0), Vector3(0.082, -0.176, 0)], 5):
 				loop.append(p)

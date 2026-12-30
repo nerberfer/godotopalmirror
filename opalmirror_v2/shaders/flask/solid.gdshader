@@ -13,7 +13,7 @@ uniform float metal = 0.0;
 uniform float twist = 0.0;            // cord: strands wound round it
 uniform float dent = 0.35;            // how rough its surface is to the light
 uniform vec3 stain : source_color = vec3(0.05, 0.035, 0.025);
-uniform float stained = 0.5;          // grime, soot or rust in patches
+uniform float stained = 0.12;         // grime, soot or rust in patches
 uniform vec3 glaze : source_color = vec3(0.1, 0.35, 0.12);
 uniform float glaze_y = 9.0;          // clay: glazed above this height, running down in drips
 uniform vec3 tint : source_color = vec3(1.0);
@@ -28,7 +28,7 @@ void vertex() {
 void fragment() {
 	vec3 q = p * grain + 20.0;
 	float w = layers(q);
-	float k = smoothstep(0.12, 0.88, w);
+	float k = smoothstep(0.0, 1.0, w);
 	vec3 bump = vec3(layers(q + vec3(0.35, 0.0, 0.0)), layers(q + vec3(0.0, 0.35, 0.0)), layers(q + vec3(0.0, 0.0, 0.35))) - w;
 	if (twist > 0.0) {
 		k = mix(k, 0.5 + 0.5 * sin(UV.x * twist + UV.y * TAU), 0.75);
@@ -40,7 +40,7 @@ void fragment() {
 	float g = smoothstep(run - 0.004, run + 0.004, p.y + 0.004 * (w - 0.5));
 	c = mix(c, glaze * mix(0.5, 1.5, layers(p * vec3(60.0, 28.0, 60.0) + 3.0)), g * 0.92);
 	r = mix(r, 0.42, g);
-	float s = stained * smoothstep(0.35, 0.8, layers(p * 34.0 + 60.0) * 0.55 + layers(p * 190.0 + 9.0) * 0.45);
+	float s = stained * smoothstep(0.3, 0.9, layers(p * 34.0 + 60.0) * 0.55 + layers(p * 190.0 + 9.0) * 0.45);
 	c = mix(c, stain * mix(0.7, 1.4, w), s);
 	r = mix(r, 0.95, s);
 	NORMAL = normalize(NORMAL - (VIEW_MATRIX * MODEL_MATRIX * vec4(bump, 0.0)).xyz / length(MODEL_MATRIX[1].xyz) * dent * 6.0 * (1.0 - 0.6 * g));
