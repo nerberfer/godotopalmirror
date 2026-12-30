@@ -143,7 +143,7 @@ func showing() -> Dictionary:
 		out.grit = 1.0
 	if Game.perk("bastion") and p._bastion_t > 0.0:
 		out.bastion = minf(p._bastion_t / 1.0, 1.0)
-	if Game.perk("iron_colossus"):
+	if Game.perk("iron_colossus") and not Weapon3D.PartModel.has("iron_colossus"):      # (its own shield, once there is one)
 		out.iron = 1.0
 	if Game.perk("full_strength") and p.health_component.health >= p.health_component.MaxHealth - 0.5:
 		out.polish = 1.0
