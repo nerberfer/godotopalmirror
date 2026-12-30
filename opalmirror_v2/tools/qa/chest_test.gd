@@ -59,6 +59,7 @@ func _rolls() -> void:
 	first.roll_options()
 	_check("the first chest offers boots", first.options.any(func(o): return o.type == "item" and o.item.kind == "boots") and _g.boots_given)
 	first.free()
+	_flask_headline()
 	for kind in KINDS:
 		var why := ""
 		for trial in 25:
@@ -85,6 +86,21 @@ func _rolls() -> void:
 			if why != "":
 				break
 		_check("%s offers %d items, XP and a draught" % [kind, KINDS[kind]], why == "", why)
+
+
+## A card's one number for a flask is every dose together: a Deep Flagon's smaller doses don't read as a downgrade.
+func _flask_headline() -> void:
+	var db = load("res://scripts/Items/item_db.gd")
+	var had = _g.equipped.get("flask")
+	_g.equipped["flask"] = db.make_item("flask", "tonic", 0, 1)
+	_g.recalc()
+	var after: Dictionary = _g.equipped.duplicate()
+	after["flask"] = db.make_item("flask", "deep", 0, 1)
+	var lines: Array = db.compare_lines(_g.stats, db.compute_stats(after, _g.boons))
+	_check("a flask card compares the full flask", lines[0].begins_with("Full flask heals  120% > ") and lines[0].contains("150%") and lines[0].contains(db.sign_bb(true).strip_edges()), lines[0])
+	_check("a slower drink is a loss", lines.any(func(l): return l.begins_with("Drink time") and l.contains(db.sign_bb(false).strip_edges())), str(lines))
+	_g.equipped["flask"] = had
+	_g.recalc()
 
 
 func _press(action: String) -> void:

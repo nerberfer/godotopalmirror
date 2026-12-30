@@ -13,6 +13,7 @@ extends SceneTree
 ## QA_CURSED=1 (with QA_INVENTORY=1) wears a cursed head and gem and hovers a cursed one in the bag (QA_HOVER as below; "worn":
 ## the head you wear). With QA_CHEST it is the chest's first option.
 ## QA_FAST=1 (with --fixed-fps 60): draws only the last frames, several times quicker without a GPU.
+## QA_FLASK=deep,quick (with QA_CHEST) makes the chest's first options those flasks, to check how a card compares them.
 ## QA_ITEMS=1 (with QA_INVENTORY=1) fills the bag with themed parts and hovers bag slot QA_HOVER (0 = first), to check
 ## theme pips, the folded tooltip and the theme compare.
 ## QA_ALLFX=1 (with QA_SANDBOX=1) switches every F1 effect on, to check the Build block when it is full.
@@ -200,6 +201,12 @@ func _process(_d: float) -> bool:
 			var db = load("res://scripts/Items/item_db.gd")
 			_the_chest.open_lid()
 			_the_chest.options[0] = {"type": "item", "item": load("res://scripts/Items/curses.gd").put(db.make_item("armor", "chain", 3, 2), "timeless", "hollow")}
+		if OS.get_environment("QA_FLASK") != "":
+			var fdb = load("res://scripts/Items/item_db.gd")
+			var fl := OS.get_environment("QA_FLASK").split(",")
+			_the_chest.open_lid()
+			for i in fl.size():
+				_the_chest.options[i] = {"type": "item", "item": fdb.make_item("flask", fl[i], 2, 1)}
 		get_first_node_in_group("HUD").show_chest(_the_chest)
 	if _f == _shot_at - 10 and OS.get_environment("QA_CHEST") != "" and OS.get_environment("QA_PICK") != "none":
 		var cs = get_first_node_in_group("HUD")._chest_screen
