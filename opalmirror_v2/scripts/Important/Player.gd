@@ -220,6 +220,7 @@ const HOOK_FLY_SPEED = 75.0
 const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
 const ZIP_STOP = 1.3
 const YANK_TIME = 0.7
+const HOOK_HOLD := 0.18         # s: still held this long after firing, the hook drags the enemy to you; let go sooner, you fly to it
 const CLING_TIME = 1.5
 const CLING_STOP = 0.6          # Climber's Grip, grapple held: reel all the way in to the wall (ZIP_STOP stops short of it)
 const RING_RANGE = 7.0           # vault hook rings only catch from this close
@@ -231,7 +232,9 @@ var _zip_age := 0.0
 var _grapple_strike_t := 0.0
 var hook_charges := 0
 var _hook_reload := 0.0
-var _hook_state := ""            # "", "fly" (hook in the air), "zip" (reeling you in), "hold" (chain on a yanked / pinned enemy)
+var _hook_state := ""            # "", "fly" (hook in the air), "taut" (caught an enemy: fly or pull?), "zip" (reeling you in), "hold" (chain on a pulled enemy)
+var _hook_press := 0.0           # s since the grapple was pressed...
+var _hook_held := false          # ...and it hasn't been let go since
 var _hook_point := Vector3.ZERO
 var _hook_enemy: Enemy = null
 var _hook_miss := false
@@ -2297,7 +2300,11 @@ func _update_grapple(delta: float) -> void:
 		_hook_reload = 0.0
 	if Input.is_action_just_pressed("block") and hook_charges > 0 and _hook_state == "" and _mantle_t <= 0.0 and not _flask_up:
 		_fire_hook()
+	_hook_press += delta
+	_hook_held = _hook_held and Input.is_action_pressed("block")
 	# hook flight
+	if _hook_state == "taut":
+		_hook_choose()
 	if _hook_state == "fly":
 		_hook_t -= delta
 		if _hook_t <= 0.0:
@@ -2319,7 +2326,7 @@ func _update_grapple(delta: float) -> void:
 			k = 1.0 - clampf(_hook_t / maxf(_hook_dist / HOOK_FLY_SPEED, 0.001), 0.0, 1.0)
 			end = hand.lerp(end, k)
 		_grapple_vis.visible = true
-		_grapple_vis.draw(hand, end, String(st.hook), _hook_state, k)
+		_grapple_vis.draw(hand, end, String(st.hook), "zip" if _hook_state == "taut" else _hook_state, k)
 	else:
 		_grapple_vis.retract(hand)        # the hook reels back into the launcher, then hides
 	viewmodel.set_hook_out(_hook_state != "" or _grapple_vis.visible)
@@ -2337,6 +2344,8 @@ func _hook_target() -> Vector3:
 
 func _fire_hook() -> void:
 	_grapple_strike_t = 0.0
+	_hook_press = 0.0
+	_hook_held = true
 	Sfx.play("grapple_fire")
 	var st: Dictionary = Game.stats
 	var from: Vector3 = camera.global_position
@@ -2445,32 +2454,56 @@ func _hook_land() -> void:
 	var e := _hook_enemy
 	if e != null and is_instance_valid(e) and not e.is_dead:
 		_on_hook_enemy(e)
-		var heavy: bool = e.unstoppable or e.knockback_resist >= 0.6 or e.body_radius > 0.75
-		match String(st.hook):
-			"claw":
-				if heavy:
-					_start_zip(true)
-				else:
-					e.yank(self, YANK_TIME)
-					skill_fx.wreck(e, YANK_TIME)
-					e.stagger(0.8)
-					_hook_state = "hold"
-					_hook_t = YANK_TIME
-					_prime_grapple_move()
-			"snare":
-				e.stagger(0.4)
-				e.apply_slow(0.8, 2.0)
-				e.mark_vulnerable(1.2, 2.0)
-				_hook_state = "hold"
-				_hook_t = 0.35
-				_prime_grapple_move()
-			_:
-				_start_zip(true)
+		if st.hook == "snare":
+			e.apply_slow(0.8, 2.0)
+			e.mark_vulnerable(1.2, 2.0)
+		_hook_state = "taut"
+		_prime_grapple_move()
+		_hook_choose()
 		return
 	_hook_enemy = null
 	if Game.perk("free_zip"):
 		_hook_reload += float(st.hook_cd) * 0.5
 	_start_zip(false)
+
+
+## The hook is in an enemy. Let go and you fly to it; keep holding and it's dragged to you (Drayton, Dec 31 2026: your choice, where
+## its size used to decide). Heavy ones only lurch a few steps your way; what can't move at all pulls you in instead.
+func _hook_choose() -> void:
+	var e := _hook_enemy
+	if e == null or not is_instance_valid(e) or e.is_dead:
+		_hook_state = ""
+	elif not _hook_held:
+		_start_zip(true)
+	elif _hook_press >= HOOK_HOLD:
+		if e.rooted():
+			_start_zip(true)
+		else:
+			_pull(e)
+
+
+func _pull(e: Enemy) -> void:
+	var time := YANK_TIME
+	if e.heavy():
+		time = Enemy.LURCH_TIME
+		e.yank(self, time, Enemy.LURCH_SPEED)
+		e.stagger(0.6)
+	else:
+		e.yank(self, time)
+		e.stagger(1.3 if Game.stats.hook == "claw" else 0.6)
+	skill_fx.wreck(e, time)
+	viewmodel.kick(0.6)
+	_hook_state = "hold"
+	_hook_t = time
+
+
+## A grapple strike landed: the hook is ready again (Drayton, Dec 31 2026).
+func hook_back() -> void:
+	var st: Dictionary = Game.stats
+	if st.grapple and hook_charges < int(st.hook_charges):
+		hook_charges += 1
+		_hook_reload = 0.0
+		Sfx.play("grapple_hit", -10.0, 1.5)
 
 
 ## Gem effects on any enemy the hook catches.
@@ -2521,7 +2554,7 @@ func grapple_strike_ready() -> bool:
 		return true
 	if _hook_state == "zip" and not _zip_to_enemy:
 		return true
-	return _hook_state in ["zip", "hold"] and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead
+	return _hook_state in ["zip", "hold", "taut"] and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead
 
 
 ## The swing takes over the reel. A light target keeps its existing yank.

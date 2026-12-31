@@ -173,7 +173,7 @@ func _repeat(mult: float, across: Vector3, timed: bool, move: String) -> void:
 		_refrain.left -= 1
 		var was := _refrain.duplicate()
 		_later(REFRAIN_T, func(): _copy(was))
-	if move in MeleeCombo.MOVE_STRIKES:
+	if move in MeleeCombo.MOVE_STRIKES or move == "grapple":
 		_refrain = {"move": move, "mult": mult, "across": across, "left": REFRAIN}
 
 
@@ -186,7 +186,7 @@ func _copy(was: Dictionary) -> void:
 	var across: Vector3 = was.across
 	var goes := float(Game.stats.reach)
 	match was.move:
-		"dash":
+		"dash", "grapple":
 			goes += REFRAIN_DASH
 		"slide":
 			at = p.global_position + Vector3.DOWN * (Player.FEET - 0.35)
@@ -195,7 +195,7 @@ func _copy(was: Dictionary) -> void:
 		_:
 			across = flat.cross(Vector3.UP) * 0.3 + Vector3.UP
 	var flies := has("loosed_edge")
-	if flies and was.move == "dash" and not has("full_moon"):
+	if flies and was.move in ["dash", "grapple"] and not has("full_moon"):
 		way = _aim(at)
 	Sfx.play_at("whoosh_light", at, -7.0, 1.2)
 	_cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, goes, float(was.mult) * REFRAIN_K, {})

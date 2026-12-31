@@ -193,6 +193,7 @@ var _stun_fx := 0.0
 var _knock := Vector3.ZERO
 var _yank_by: Node3D = null      # grapple: being dragged toward this
 var _yank_t := 0.0
+var _yank_v := YANK_SPEED
 var _vuln_t := 0.0               # snare hook: takes extra damage for a while
 var _vuln_mult := 1.0
 var _anim := ""
@@ -381,7 +382,7 @@ func _physics_process(delta: float) -> void:
 			var to := _yank_by.global_position - global_position
 			to.y = 0.0
 			if to.length() > 1.8 + body_radius:
-				horiz = to.normalized() * YANK_SPEED
+				horiz = to.normalized() * _yank_v
 			else:
 				_yank_t = 0.0
 	if flying:
@@ -1224,13 +1225,26 @@ func apply_charge(time: float = EnemyStatus.CHARGE_TIME) -> void:
 		status.add_charge(time)
 
 const YANK_SPEED := 17.0
+const LURCH_SPEED := 8.0        # a heavy enemy on the hook: about 2.5 m of stumbling your way
+const LURCH_TIME := 0.32
 
-## Grapple (Claw Hook): dragged toward `by` for up to `time` seconds.
-func yank(by: Node3D, time: float) -> void:
+## Too big for the grapple to reel in: a pull only makes it stumble toward you.
+func heavy() -> bool:
+	return knockback_resist >= 0.6 or body_radius > 0.75
+
+
+## Nothing moves it: a pull reels you in instead.
+func rooted() -> bool:
+	return boss or unstoppable or knockback_resist >= 1.0 or (dummy and walk_speed <= 0.0)
+
+
+## On the grapple: dragged toward `by` for up to `time` seconds.
+func yank(by: Node3D, time: float, speed: float = YANK_SPEED) -> void:
 	if unstoppable or boss or (dummy and walk_speed <= 0.0):
 		return
 	_yank_by = by
 	_yank_t = time
+	_yank_v = speed
 
 
 ## Snare Hook, Meat Hook: take `mult` x damage for `time` seconds (the stronger kept).

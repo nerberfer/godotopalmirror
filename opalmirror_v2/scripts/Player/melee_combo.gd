@@ -95,7 +95,7 @@ const DODGE_TIME := 0.35         # s: a dash/jump/slide this soon before an enem
                                  # if that attack lists the move (EnemyAbility.dodged_by); primes a counter
 const COUNTER_SAFE := 0.45       # s: get hit this soon after priming a counter and it's cancelled
 const HOLD_SLACK := 0.6          # s: a combo hit holds its enemy for one beat plus this
-const SURGE := {"dash": 2.0, "slide": 2.0}   # m a dash / slide special surges where you look (not air)
+const SURGE := {"dash": 2.0, "slide": 2.0, "grapple": 2.0}   # m a dash / slide special surges where you look (not air)
                                  # (spacing test: was 3.5 / 3.0; every surge now stops at your sweet range)
                                  # (step "surge" overrides; the old "lunge" nudge is skipped for them)
 const PACE_SETTLE := 0.06         # s into a movement strike's wind-up that its landing is still held to the beat
@@ -1440,7 +1440,7 @@ func player_hit() -> void:
 
 
 func _move_special(kind: String) -> String:
-	if kind in ["grapple", "blink", "ward"]:
+	if kind in ["blink", "ward"]:
 		return kind if _moveset().has("dash") else ""
 	var ctx := kind
 	if kind == "jump":
@@ -1647,7 +1647,8 @@ func _cue_vol() -> float:
 const MOVE_NAMES := {"fore": "Forehand", "back": "Backhand", "slam": "Smash", "cross_smash": "Cross smash", "wide": "Haymaker",
 	"rise": "Uppercut", "spear_cut": "Crescent cut", "stab_down": "Down stab", "hock": "Hock chop",
 	"ankle": "Ankle hook", "passing": "Passing cut", "battering": "Battering ram",
-	"fall_thrust": "Falling cut", "vault_stab": "Low stab"}
+	"fall_thrust": "Falling cut", "vault_stab": "Low stab",
+	"boarding": "Boarding chop", "flank": "Flank spike", "wreck": "Wrecking swing"}
 
 static func move_name(shape_id: String) -> String:
 	if MOVE_NAMES.has(shape_id):
@@ -1810,13 +1811,14 @@ func _end_now() -> void:
 
 ## A movement strike lands no sooner than the weapon's plain swing would (Drayton, Dec 24 2026: "it also can be much faster
 ## to always movement attack"; a move cuts the last swing's follow-through, so it had a head start). What an enemy's attack
-## earned you (a dodge or block counter) stays quick, as does a strike off the grapple's reel or a plunge.
+## earned you (a dodge or block counter) stays quick, as does a plunge. A grapple strike keeps the pace too, since it gives the
+## hook back: a real flight takes about a beat anyway, and hooking what you already stand beside is no faster than swinging.
 func _keeps_pace() -> bool:
-	return _ctx != "" and not _step_counter and _ctx not in ["grapple", "down"]
+	return _ctx != "" and not _step_counter and _ctx != "down"
 
 
 func _weapon_move(ctx: String) -> String:
-	return "dash" if ctx in ["grapple", "blink", "ward"] else ctx
+	return "dash" if ctx in ["blink", "ward"] else ctx
 
 
 func _start_step() -> void:
@@ -2759,6 +2761,8 @@ func _hit_enemies(a: Vector2, b: Vector2, reach: float) -> bool:
 	if _step.get("pogo", false) and not player.is_on_floor():
 		player.combo_pogo()
 	player.on_melee_landed()
+	if new_step and _ctx == "grapple":
+		player.hook_back()
 	if new_step:
 		_counted = true
 		_add_count(_links)                           # (after the hit: a milestone's bonus is for the next ones)

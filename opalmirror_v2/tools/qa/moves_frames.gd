@@ -20,7 +20,8 @@ var _shots: Array = []
 var _label := ""
 var _pressed := false
 var _step_was := -1
-const PLAN := ["chain", "dash_L", "slide_L", "air_L", "dash_R"]
+## QA_PLAN=grapple_L (comma separated) films only those.
+var PLAN: Array = Array(OS.get_environment("QA_PLAN").split(",")) if OS.get_environment("QA_PLAN") != "" else ["chain", "dash_L", "slide_L", "air_L", "dash_R", "grapple_L"]
 func _shot(tag: String) -> void:
 	var path := "/tmp/sk_%02d.png" % _shots.size()
 	root.get_texture().get_image().save_png(path)
