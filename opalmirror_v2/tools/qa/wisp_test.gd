@@ -140,6 +140,10 @@ func _physics_process(delta: float) -> bool:
 		_e = get_nodes_in_group("Enemy")[0]
 		_e.health_component.MaxHealth = 1.0e4
 		_e.health_component.heal(1.0e4)
+		for nm in ["SightLance", "RingSaw", "ShardVolley"]:
+			var a = _e.get_node("StateMachine/" + nm)
+			_check(nm + " winds up quick", is_equal_approx(a.windup, 0.9), "%.2f" % a.windup)
+			a.windup = 1.2                       # (the checks below are timed to the pace the clips were made at)
 		_start("SightLance")
 		var ab = _e.get_node("StateMachine/SightLance")
 		_check("lance wind-up", absf(_e.winding - 1.2) < 0.05 and _e._anim == "sight", "winding=%.2f anim=%s" % [_e.winding, _e._anim])

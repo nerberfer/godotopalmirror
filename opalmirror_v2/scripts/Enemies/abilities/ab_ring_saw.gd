@@ -1,7 +1,7 @@
 extends EnemyAbility
 class_name AbRingSaw
 ## CRYSTAL WISP - Ring saw (Drayton, Dec 20 2026). Its outer ring tips flat and is drawn back to its side, whirling
-## faster (clip `ring_throw`, wisp_rig.py RING_THROW 1.2 s = the wind-up), and is flung at you at knee height: a
+## faster (clip `ring_throw`, wisp_rig.py RING_THROW 1.2 s, hurried into the wind-up), and is flung at you at knee height: a
 ## WispRing that comes at you, flies on, hangs, and comes back through you on its way home. Jump it both times (a
 ## chained dodge: two counter links), or dash or slide out of its lane late. Committed: a hold or stagger can't stop
 ## the throw. While the ring is out the wisp hangs where it is with its cage broken open (the ring gone from round its
@@ -19,7 +19,8 @@ var _ring: WispRing
 func _init() -> void:
 	dodged_by = ["jump"]
 	committed = true
-	windup = WIND_STD
+	windup = WIND_QUICK
+	clip_windup = WIND_STD
 	min_range = 3.0
 	max_range = 10.0
 	cooldown = 6.0
@@ -39,7 +40,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("ring_throw", windup)
 	enemy.telegraph(windup)
-	play_cue(CUE)
+	play_cue(CUE, -4.0, CUE.get_length() - windup)
 
 
 func process(delta: float):

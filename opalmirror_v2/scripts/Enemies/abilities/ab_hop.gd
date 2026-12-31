@@ -3,7 +3,7 @@ class_name AbHop
 ## TOAD LEAPER - Hop, then pounce (Drayton, Dec 18 2026, picked from four ideas: one arc that steered
 ## at you the whole way didn't make it clear you needed a last-moment dodge, and without steering it
 ## was trivial to walk away from).
-##   1. HOP: a croak (toad_croak) and a WIND_STD crouch, then a high arc to where you stood as it
+##   1. HOP: a croak (toad_croak) and a WIND_TOAD crouch, then a high arc to where you stood as it
 ##      left the ground. No steering: walk away from it. It still hurts if you stay (land_radius).
 ##   2. POUNCE: it lands, crouches for POUNCE_GAP, and springs low and fast at you (POUNCE_APEX,
 ##      about 0.65 s in the air), turning with you all the way (up to POUNCE_STEER m/s), so walking
@@ -43,7 +43,9 @@ func _init() -> void:
 	max_range = 12.0
 	cooldown = 2.4
 	weight = 3.0
-	windup = WIND_STD
+	windup = WIND_TOAD
+	clip_windup = WIND_STD
+	start_pitch = WIND_STD / WIND_TOAD
 	damage_mult = 1.2
 	needs_sight = true
 
@@ -59,7 +61,7 @@ func chain_ok() -> bool:
 func enter():
 	committed = chained
 	if chained:
-		Sfx.play_at("toad_croak", enemy.global_position + Vector3.UP * 0.5)
+		Sfx.play_at("toad_croak", enemy.global_position + Vector3.UP * 0.5, 0.0, start_pitch)
 	_stage = 2 if chained else 1
 	_again = false
 	_cleared = false
@@ -228,6 +230,7 @@ func _land() -> void:
 		enemy.unstoppable = true                     # nothing knocks it out of the sequence now
 		enemy.strike_in = POUNCE_GAP + _pounce_time()
 		enemy.play_attack_anim("charge_windup", POUNCE_GAP, 2)
+		enemy._anim_made_for = 0.0               # (a crouch this short plays the whole clip at one pace)
 		return
 	if chained:
 		enemy.expose_weak(AbTongue.THROAT_OPEN)    # the sequence is over: its throat sac opens

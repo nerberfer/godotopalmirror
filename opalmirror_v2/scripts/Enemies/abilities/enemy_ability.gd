@@ -39,6 +39,8 @@ const WIND_STD := 1.2            # ~one beat on any weapon: finish the swing you
 const WIND_HEAVY := 1.75         # 1.5 mace beats: big hits and breakers (2.0 until the weapons sped up, Dec 24 2026)
 const RECOVER_MIN := 0.9         # after a dodged or missed attack, nothing new this soon (ARM_TIME: the counter lands first)
 const OPENING := 1.2             # ...and without holds this long: with the next wind-up, room for the counter and a swing or two
+const WIND_TOAD := 1.0           # the Toad: sudden, out of standing dead still (Enemy.stillness)
+const WIND_SNAP := 0.75          # the second of a double: you have just dodged the first and know the move
 const GROUP_GAP := 0.5           # s between attacks landing from different enemies (packs take turns)
 ## s from an attack only a jump clears to another enemy's that only a slide does, and the other way round (first measured for
 ## the Spore Puffer boss's throws).
@@ -46,13 +48,19 @@ const SWITCH_GAP := {"jump": 1.05, "slide": 0.8}
 ## State to return to afterwards.
 @export var return_state: String = "EnemyChase"
 
+## The wind-up its clip was made for (0: whatever `windup` is). Quicker or slower than that, only the clip's first part speeds up or
+## slows down: the last moment before the blow always looks the same (EnemyModel.LAST; notes/enemy-design.md, "Rhythms").
+@export var clip_windup := 0.0
+## Pitch of the sound it starts with (Enemy.ABILITY_SOUNDS), so that it still ends with the wind-up.
+var start_pitch := 1.0
+
 var _cd := 0.0
 var _cue_player: AudioStreamPlayer3D
 
 
 ## An audible wind-up cue from the enemy (Drayton: every attack needs one, so you can react while
 ## tracking other enemies). Make it as long as the wind-up; exit() stops it if the attack is cut.
-func play_cue(stream: AudioStream, db: float = -4.0, from: float = 0.0) -> void:
+func play_cue(stream: AudioStream, db: float = -4.0, from: float = 0.0, pitch: float = 1.0) -> void:
 	if stream == null:
 		return
 	if _cue_player == null:
@@ -64,8 +72,15 @@ func play_cue(stream: AudioStream, db: float = -4.0, from: float = 0.0) -> void:
 		enemy.health_component.died.connect(_cue_player.stop)
 	_cue_player.stream = stream
 	_cue_player.volume_db = db
+	_cue_player.pitch_scale = pitch
 	_cue_player.play(maxf(from, 0.0))
-	Sfx.groove.cue_dip(stream.get_length())          # the music dips under the wind-up cue
+	Sfx.groove.cue_dip(stream.get_length() / pitch)          # the music dips under the wind-up cue
+
+
+## A cue stretched or squeezed to end with a wind-up of `time` s.
+func fit_cue(stream: AudioStream, time: float, db: float = -4.0) -> void:
+	if stream:
+		play_cue(stream, db, 0.0, stream.get_length() / maxf(time, 0.1))
 
 
 func stop_cue() -> void:
@@ -108,12 +123,26 @@ func lands_in() -> float:
 ## Call when the attack is over.
 func finish() -> void:
 	_cd = cooldown
-	var rest := RECOVER_MIN if Game.enemy_holds or enemy.boss or "frenzied" in enemy.elite_traits else OPENING
-	enemy.attack_timer = maxf(enemy.attack_gap, rest)   # a counter always lands before the next one starts
+	if Game.enemy_holds or enemy.boss or "frenzied" in enemy.elite_traits:
+		enemy.attack_timer = maxf(enemy.attack_gap, RECOVER_MIN)   # a counter always lands before the next one starts
+	else:
+		enemy.attack_timer = enemy.next_rest()   # (as short as it gets, the counter still lands before the next blow)
 	enemy.unstoppable = false
 	enemy.damage_taken_mult = 1.0
 	enemy.calm()
 	emit_signal("Transitioned", self, return_state)
+
+## Does it go straight on into another blow, landing in `land` s? `chance` of it, half that on floor 1; never a boss (they have their
+## own patterns), nor when another enemy's attack comes about then. Ask only after a blow you got away from: one that hurt you is
+## never followed by a second.
+func goes_on(chance: float, land: float, by: EnemyAbility = self) -> bool:
+	if enemy.boss or enemy.is_dead or not enemy.player_alive() or randf() >= chance * (0.5 if Game.floor_num <= 1 else 1.0):
+		return false
+	if not enemy._group_clear(land) or not enemy._dodge_clear(by, land):
+		return false
+	enemy._take_turn(by, land)
+	return true
+
 
 func exit():
 	enemy.strike_in = 99.0                   # nothing incoming any more (see Enemy.strike_in)

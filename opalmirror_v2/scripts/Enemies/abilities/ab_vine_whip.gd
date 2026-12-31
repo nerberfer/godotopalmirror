@@ -12,6 +12,8 @@ class_name AbVineWhip
 ##   2. SECOND - the other vine winds up at the other height on the far side (WIND_QUICK) and sweeps back.
 ##   3. BITE   - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck, Exposed, for
 ##               STUCK s (longer while you hold it), then rips them free.
+## Sometimes (`thrice`), if neither sweep hurt you, the first vine winds up again (WIND_QUICK) for a third, at either height, before
+## the bite.
 ## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). Running back out of
 ## reach early in the wind-up avoids it but gives nothing; the Latch covers the range past it. The Toad teaches each
 ## height alone (low swipe: jump, high tongue: duck); this asks for both, a beat apart, in either order. The model's
@@ -20,6 +22,7 @@ class_name AbVineWhip
 
 const SWEEP := 0.42              # each sweep (vine_rig.W_SWEEP)
 const SECOND_WIND := WIND_QUICK  # first sweep's end to the second one's start (vine_rig.W_HIGH)
+@export var thrice := 0.35
 const BITE_GAP := 0.15           # second sweep's end to the jaws in the soil (vine_rig.W_BITE)
 const W_HALF := deg_to_rad(75.0) # each sweep runs from W_HALF on one side to W_HALF on the other
 const REACH := 7.0               # the low vine's head reaches ~6.7 m from the middle; plus your width
@@ -56,6 +59,9 @@ var _dir := Vector3.FORWARD      # locked aim
 var _locked := false
 var _resolved := false           # this sweep has met you (hit, dodged or evaded)
 var _stuck_t := 0.0
+var _third := false              # this is the third sweep (it runs as FIRST_WIND and FIRST again)
+var _wind_from := 0.0            # when the first or third wind-up began
+var _landed := false             # a sweep hurt you
 var _stuck_time := 0.0
 var _spray := 0.0
 
@@ -68,6 +74,7 @@ var _t_bite := 0.0
 func _init() -> void:
 	committed = true
 	windup = WIND_STD
+	clip_windup = WIND_STD
 	dodged_by = ["jump"]
 
 
@@ -76,6 +83,9 @@ func enter():
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_high_first = randf() < 0.5
 	_t = 0.0
+	_third = false
+	_landed = false
+	_wind_from = 0.0
 	_t_first = windup
 	_t_second = _t_first + SWEEP + SECOND_WIND
 	_t_bite = _t_second + SWEEP + BITE_GAP
@@ -115,12 +125,16 @@ func process(delta: float):
 	match _phase:
 		Phase.FIRST_WIND:
 			_aim(_t_first)
-			_wind_tell(delta, _t / _t_first)
+			_wind_tell(delta, (_t - _wind_from) / (_t_first - _wind_from))
 			if _t >= _t_first:
 				_start_sweep(Phase.FIRST)
 		Phase.FIRST:
 			_sweep(prev, _t_first, -_side)
-			if _t >= _t_first + SWEEP:
+			if _t >= _t_first + SWEEP and _third:
+				_phase = Phase.BITE
+				enemy.strike_in = 99.0
+				enemy.play_anim("stuck", 1.0, true)      # (down into the bite from wherever the vines are)
+			elif _t >= _t_first + SWEEP:
 				_phase = Phase.SECOND_WIND
 				_locked = false
 				_resolved = false
@@ -136,7 +150,9 @@ func process(delta: float):
 				_start_sweep(Phase.SECOND)
 		Phase.SECOND:
 			_sweep(prev, _t_second, _side)
-			if _t >= _t_second + SWEEP:
+			if _t >= _t_second + SWEEP and not _landed and goes_on(thrice, WIND_QUICK + SWEEP * 0.5):
+				_start_third()
+			elif _t >= _t_second + SWEEP:
 				_phase = Phase.BITE
 				enemy.strike_in = 99.0
 		Phase.BITE:
@@ -157,6 +173,23 @@ func process(delta: float):
 			_stuck_t += delta
 			if _stuck_t >= RIP:
 				finish()
+
+
+func _start_third() -> void:
+	_third = true
+	_high_first = randf() < 0.5
+	_phase = Phase.FIRST_WIND
+	_locked = false
+	_resolved = false
+	_wind_from = _t
+	_t_first = _t + WIND_QUICK
+	_t_bite = _t_first + SWEEP + BITE_GAP
+	dodged_by = [_move_for(_high_first)]
+	enemy.face_lock = Vector3.ZERO
+	enemy.telegraph(WIND_QUICK)
+	enemy.play_attack_anim(("whip_h" if _high_first else "whip_") + ("r" if _side > 0.0 else "l"), WIND_QUICK)
+	enemy.winding = maxf(_t_bite - _t, 0.0)
+	play_cue(CUE_HIGH if _high_first else CUE_LOW_QUICK, -7.0 if _high_first else -4.0)
 
 
 ## The wind-up's tell beyond the pose (the plant crouches for low, stretches for high, vine_rig.crouch/rise): a low
@@ -299,6 +332,7 @@ func _low_contact(p: Player) -> void:
 		p.melee.try_dodge(["jump"], JUMP_WINDOW)
 	elif gap > -1.0 and enemy.can_see_player():
 		if Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, KNOCK_LOW, []):
+			_landed = true
 			p.add_shake(0.3)
 
 
@@ -316,6 +350,7 @@ func _high_contact(p: Player) -> void:
 	if not enemy.can_see_player():
 		return
 	if Enemy.strike_player(p, enemy.attack_damage * damage_mult, enemy, KNOCK_HIGH, []):
+		_landed = true
 		p.add_shake(0.35)
 
 
@@ -330,7 +365,8 @@ func _bite() -> void:
 	_stuck_time = 0.0
 	enemy.winding = 0.0
 	enemy.strike_in = 99.0
-	enemy.play_anim("stuck", 1.0, true)
+	if not _third:
+		enemy.play_anim("stuck", 1.0, true)
 	for side in [-1.0, 1.0]:
 		var at := _bite_point(side)
 		FX.dust_ring(enemy.get_parent(), at, 0.7)

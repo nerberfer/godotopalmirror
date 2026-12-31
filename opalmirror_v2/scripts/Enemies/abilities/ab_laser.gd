@@ -3,7 +3,7 @@ extends EnemyAbility
 const ARC := preload("res://scripts/World/sand_arc.gd")
 const CUE := preload("res://audio/sfx/enemy/sentry_beam_charge.wav")
 ## Drayton, Dec 14 2026: the beam needed more wind-up than WIND_STD; 1.6 s, between STD and HEAVY.
-const WIND_BEAM := 1.6
+const WIND_BEAM := 1.6            # (what its clip and cue are made for; the Sentry winds up slower since Dec 31 2026)
 const GLINT_W := 40
 var _arc: ARC
 var _eye: Sprite3D
@@ -13,6 +13,7 @@ var _fired := false
 func _init() -> void:
 	dodged_by = ["slide"]
 	windup = WIND_BEAM
+	clip_windup = WIND_BEAM
 
 func enter():
 	enemy.stop()
@@ -21,7 +22,7 @@ func enter():
 	_left = windup
 	_fired = false
 	_charge(0.0)
-	play_cue(CUE)
+	fit_cue(CUE, windup)
 
 func process(delta: float):
 	_left -= delta

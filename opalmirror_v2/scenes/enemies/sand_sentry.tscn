@@ -33,6 +33,7 @@ run_speed = 0.0
 chase_distance = 15.0
 attack_damage = 10.0
 attack_gap = 0.9
+rest_odds = Vector3(0.45, 0.4, 0.15)
 knockback_resist = 1.0
 poise = 1.0
 shard_drop = Vector2i(2, 3)
@@ -79,7 +80,9 @@ min_range = 3.5
 max_range = 15.0
 cooldown = 1.6
 weight = 1.5
-windup = 1.2
+windup = 1.5
+damage_mult = 1.2
+clip_windup = 1.2
 dodged_by = Array[String]([])
 cue = ExtResource("cue_bolt")
 aim_offset = 0.0
@@ -96,14 +99,16 @@ min_range = 3.5
 max_range = 10.0
 cooldown = 5.0
 weight = 1.0
-windup = 1.6
-damage_mult = 0.8
+windup = 2.0
+damage_mult = 1.0
 return_state = "EnemyKite"
 
 [node name="Shockwave" type="Node" parent="StateMachine"]
 script = ExtResource("s3")
 vent_time = 1.8
 cooldown = 0.5
+windup = 1.75
+damage_mult = 2.0
 return_state = "EnemyKite"
 
 [node name="Model" type="Node3D" parent="."]

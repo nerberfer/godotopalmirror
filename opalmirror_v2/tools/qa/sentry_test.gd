@@ -47,7 +47,7 @@ func _check_laser() -> void:
 	var eye = laser._eye
 	var start_alpha: float = eye.modulate.a
 	laser.process(0.6)
-	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 1.6))
+	_check("eye charge", eye.visible and eye.get_parent() == _e.sprite and eye.modulate.a > start_alpha and laser._arc == null and is_equal_approx(laser.windup, 2.0))
 	_e.state_machine.transition_to("Bolt")
 	_check("eyeball release timed to its shot", is_equal_approx(_e._anim_speed * _e.get_node("StateMachine/Bolt").windup, 2.0))
 	_e.state_machine.transition_to("EnemyKite")
@@ -56,7 +56,7 @@ func _check_laser() -> void:
 		_reset_contact()
 		_p._set_low(mode in ["crouch", "slide"])
 		_e.state_machine.transition_to("Laser")
-		laser.process(1.61)
+		laser.process(laser.windup + 0.01)
 		var arc = laser._arc
 		if mode == "stand":
 			_check("eye to arc", not eye.visible and arc.mesh.get_surface_count() == 1)
@@ -182,7 +182,7 @@ func _physics_process(delta: float) -> bool:
 		_e._hold_t = 0.0
 		_place()
 		_e.state_machine.transition_to("Shockwave")
-		_check("wind-up", absf(_e.winding - 1.2) < 0.05, "winding=%.2f" % _e.winding)
+		_check("wind-up", absf(_e.winding - 1.75) < 0.05, "winding=%.2f" % _e.winding)
 		_dmg0 = _p.health_component.health
 		_stage = 1
 		return false
@@ -246,7 +246,7 @@ func _physics_process(delta: float) -> bool:
 		return false
 	if _stage == 3:
 		_place()
-		if _e.get_node("StateMachine/Shockwave")._phase == 1 and _f - _t0 > 100:
+		if _e.get_node("StateMachine/Shockwave")._phase == 1 and _f - _t0 > 135:
 			_check("hit", _dmg0 - _p.health_component.health > 0.5, "damage=%.0f" % (_dmg0 - _p.health_component.health))
 			_check_laser()
 			# Keep the player fixed. Reset the airborne Sentry before each shot.

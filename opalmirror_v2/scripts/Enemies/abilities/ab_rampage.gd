@@ -11,6 +11,7 @@ class_name AbRampage
 ##              club hooks across at head height (HIGH_Y): slide or crouch under it to counter.
 ##   4. REEL  - the haymaker carries it round and it overbalances: dazed for REEL s, not Exposed, (a hold stops that
 ##              clock, up to REEL_MAX), then it gathers itself.
+## Sometimes (`fourth`), if none of the three hurt you, both fists go up once more (AbSlam, `ends_combo`) and the reel comes after that.
 ## Which club is coming (Drayton, Dec 23 2026: "it is hard to read. can we take the visual effects from the work on it's boss"):
 ## as each blow winds up its club heats up, lights the floor and leaves a trail (ClubGlow); the slam cracks the floor; the low
 ## club drags sparks, then a wave of crystal follows it round (ClubWave).
@@ -40,6 +41,7 @@ const STEP_IN_TO := 2.9          # ... to here
 const LUNGE := 16.0              # ... at most this fast (m/s): neither running nor dashing straight back gets you away
 const FOLLOW := 10.0             # m/s it runs after you between blows and while a sweep crosses
 const SLAM_LOCK := 0.22          # s before the slam its aim locks, too late to walk out of the strip; a dash or slide in time locks it at once
+const FOURTH_NEAR := 5.0         # m: a fourth blow comes only if you are this near
 const TRAIL := 0.3               # s a club's path stays in the air
 const SCAR := 1.0                # s the floor stays cracked where the slam came down
 const KNOCK_SLAM := 6.0
@@ -54,6 +56,9 @@ const CUE_HIGH := preload("res://audio/sfx/enemy/opal_high_cue.wav")
 
 enum Phase { SLAM_WIND, LOW_WIND, LOW, HIGH_WIND, HIGH, REEL }
 
+@export var fourth := 0.35
+var reel_next := false           # back from the fourth blow: straight to the reel
+var _hp := 0.0                   # your health as it began
 var reach_k := 1.0               # a bigger body's reach (AbDuel)
 var _phase := Phase.SLAM_WIND
 var _t := 0.0                    # time since the attack started
@@ -83,6 +88,11 @@ func _init() -> void:
 
 func enter():
 	enemy.stop()
+	if reel_next:
+		reel_next = false
+		_reel()
+		return
+	_hp = enemy.player.health_component.health if enemy.player_alive() else 0.0
 	_t = 0.0
 	_t_slam = windup
 	_t_low = _t_slam + GAP_LOW
@@ -192,7 +202,14 @@ func process(delta: float):
 		Phase.HIGH:
 			_sweep(prev, _t_high, 1.0)
 			if _t >= _t_end:
-				_reel()
+				var slam := enemy.state_machine.get_node_or_null("Slam") as AbSlam
+				if slam and enemy.player_alive() and enemy.player.health_component.health >= _hp and enemy.distance_to_player() < FOURTH_NEAR \
+						and goes_on(fourth, slam.windup, slam):
+					_cd = cooldown
+					slam.ends_combo = true
+					emit_signal("Transitioned", self, "Slam")
+				else:
+					_reel()
 		Phase.REEL:
 			if not enemy.is_held():
 				_reel_t += delta
