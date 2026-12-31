@@ -67,6 +67,8 @@ func _run() -> void:
 				_check("%s: no clock runs" % way, false, str(_g.run_time))
 				break
 			await process_frame
+		var said: String = _g.loading._where.text
+		_check("%s: says where to" % way, said == {"start_run": "Floor 1", "next_floor": "Floor 2", "replay_floor": "Floor 2", "go_hub": "The hub", "start_sandbox": "Test floor"}.get(way, "Combat practice"), said)
 		place = get_first_node_in_group("Dungeon")
 		var pl = get_first_node_in_group("Player")
 		_check("%s: stands" % way, place.standing and not paused and pl.global_position.y > pl.safe_min_y, "%d ms, longest frame %d ms, %d enemies" % [Time.get_ticks_msec() - t, _longest, get_nodes_in_group("Enemy").size()])

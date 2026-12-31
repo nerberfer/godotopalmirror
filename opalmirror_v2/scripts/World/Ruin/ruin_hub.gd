@@ -5,6 +5,8 @@ extends RefCounted
 ## hall's right-hand door only. Always the same: nothing here is rolled.
 ## Hub (scripts/World/hub.gd) puts the things you use in it.
 ##
+## Two courses: the Grappler's (HOOK_*, built round the hook) and the one for everyone without one.
+##
 ## The course's own measure: `s` metres along its middle from its doorway (0) all the way round (LOOP), `off` metres outward.
 
 const R := 15.5                  # the hall
@@ -53,6 +55,35 @@ const BEAM := [52.4, 65.6]       # a walk 1.4 m wide between two isles, three st
 const SWING := [55.6, 59.2, 62.8]
 const FIN := [91.6, 97.2, 2.0, 3.1, 10.0]      # the wall you kick off: from s, to s, from off, to off, top
 const SLAB := {"s": 100.0, "y": 5.02, "long": 7.7, "wide": 4.0, "pitch": 25.0}      # slide down it and leap
+## The Grappler's own course in the same gallery (Drayton, Dec 31 2026: "update the movement course for the new grappler stuff"), from the
+## same start to the same finish: a swing, a wall to be pulled up, two swings on end, a low hall to weave through round its pillars, the
+## slamming stones, a window high in a wall, a last long swing. Every wall across it has one way through, so none of it can be swum past.
+const HOOK_ISLES := [
+	[28.5, 35.4, 0.0, 5.0, 1.5],     # (wide: a swing carries you outward, off the curve)
+	[79.6, 84.4, 0.0, 5.0, 1.5],
+	[113.0, 125.4, 0.0, 8.0, 1.5],
+	[141.8, 145.4, 0.0, 2.4, 1.5],
+]
+const HOOK_FLOORS := [[LOOP - 4.8, LOOP + 8.2]]
+const HOOK_CRUMBLE := [[63.0, 0.0, 3.2, 2.8, 1.5]]              # under the two swings, for a first one that falls short
+const HOOK_WALK := [129.2, 138.2]
+const HOOK_SLAM := [[130.5, 1.0], [133.6, -1.0], [136.6, 1.0]]
+const HOOK_WALL := [42.0, 44.6, 5.6]                            # from s, to s, top: too high for a jump and a mantle
+const HOOK_HALL := [86.0, 110.0, 5.2]                           # from s, to s, its ceiling: too low to swing under
+const HOOK_PILLARS := [[92.5, 1.5], [102.5, -1.5]]              # s, off
+const HOOK_WINDOW := [157.0, 158.6, 5.0, 8.7, 2.0]              # from s, to s, sill, top, half its width
+static var hooked := false       # which of the two stands in the gallery (Dungeon._ready_hub sets it before it is built)
+
+
+## What of the course is made of loose parts: {isles, floors, crumble, glide, swing, slam, walks}.
+static func parts() -> Dictionary:
+	if hooked:
+		return {"isles": HOOK_ISLES, "floors": HOOK_FLOORS, "crumble": HOOK_CRUMBLE, "glide": [], "swing": [], "slam": HOOK_SLAM,
+				"walks": [[HOOK_WALK, 3, 2.4]]}
+	return {"isles": ISLES, "floors": FLOORS, "crumble": CRUMBLE, "glide": GLIDE, "swing": SWING, "slam": SLAM,
+			"walks": [[BEAM, 5, 1.4], [RAMWAY, 3, 2.4]]}
+
+
 ## Hall: a way up and round over the fight: [x, z, top]. The first is a pier, the rest hang.
 const PIER := Vector3(-5.3, 2.2, 4.7)
 const HUNG := [Vector3(-7.2, 3.4, -1.4), Vector3(-2.6, 4.3, -6.6), Vector3(4.6, 5.0, -5.4)]
@@ -292,7 +323,7 @@ static func plinth(b: RuinBuilder, p: Vector3, yaw: float, size: Vector2, h: flo
 static func _course(b: RuinBuilder, s: Dictionary) -> void:
 	var w := b._wear
 	var deep := -RuinSandstone.ABYSS
-	var poly: PackedVector2Array = s.poly
+	var made := parts()
 	for r: float in [OUT, IN]:
 		var ring := s.duplicate()
 		ring.poly = PackedVector2Array()
@@ -308,24 +339,25 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 			if b._near_door(s, Vector2(p.x, p.z), RuinGraph.DOOR_W * 0.5 + 0.9):
 				continue
 			var here := where(p).x
-			if SLAM.any(func(r: Array): return (r[1] > 0.0) == outer and absf(here - float(r[0])) < 1.8):
+			if made.slam.any(func(r: Array): return (r[1] > 0.0) == outer and absf(here - float(r[0])) < 1.8):
 				continue                               # (a stone slams out there)
 			b._pillar("column", p, HIGH - deep, false, atan2(-out.z, out.x))
 			if (k % 2 == 0) == outer:                  # one side, then the other
 				b._torch(Vector3(p.x, 1.2, p.z) + out * 0.42, out)
 	s["floors"] = []                                   # (where its fog lies)
-	for e: Array in FLOORS:
+	for e: Array in made.floors:
 		_isle(b, s, _patch(e[0], e[1], -8.0, 8.0, w.randf() * TAU), 0.0, deep)
-	for i: Array in ISLES:
+	for i: Array in made.isles:
 		_isle(b, s, _patch(i[0], i[1], i[2] - i[3], i[2] + i[3], w.randf() * TAU), i[4], deep)
-	# the low stone you slide under: a fallen lintel, too tall to climb
-	for k in 3:
+	if hooked:
+		_hook_stone(b, deep)
+	for k in 0 if hooked else 3:                       # the low stone you slide under: a fallen lintel, too tall to climb
 		var at0 := lerpf(LINTEL[0], LINTEL[1], (k + 0.5) / 3.0)
 		b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(_square(at0), at(at0, 0.0, LOW + 1.5 + 1.9)), Vector3((LINTEL[1] - LINTEL[0]) / 3.0 - 0.03, 3.8, 5.0)))
-	for sd: float in [-1.0, 1.0]:
+	for sd: float in [] if hooked else [-1.0, 1.0]:
 		b._pillar("pier", at(40.5, sd * 2.6, deep), HIGH - deep, false, turn(40.5))
 	# the narrow walks
-	for walk: Array in [[BEAM, 5, 1.4], [RAMWAY, 3, 2.4]]:
+	for walk: Array in made.walks:
 		var n: int = walk[1]
 		var long: float = (walk[0][1] - walk[0][0]) / n
 		for k in n:
@@ -334,21 +366,74 @@ static func _course(b: RuinBuilder, s: Dictionary) -> void:
 			if k < n - 1:
 				b._pillar("column", at(walk[0][0] + (k + 1) * long, 0.0, deep), LOW - 0.5 - deep, false, turn(m))
 	# a frame in the wall round each stone that slams out
-	for r: Array in SLAM:
+	for r: Array in made.slam:
 		var off: float = (OUT if r[1] > 0.0 else IN) * cos(deg_to_rad(2.5)) - MID
 		for part: Array in [[Vector3(0, LOW + 2.2, 0), Vector3(2.5, 0.4, 0.7)], [Vector3(0, LOW - 0.25, 0), Vector3(2.5, 0.4, 0.7)],
 				[Vector3(-1.05, LOW + 0.98, 0), Vector3(0.4, 2.06, 0.6)], [Vector3(1.05, LOW + 0.98, 0), Vector3(0.4, 2.06, 0.6)]]:
 			var turn_ := _square(r[0])
 			RuinBlocks.block(b._s("block"), Transform3D(turn_, at(r[0], off) + turn_ * (part[0] as Vector3)), part[1])
-	var fin := _patch(FIN[0], FIN[1], FIN[2], FIN[3], 0.0, 0.0)
-	RuinSandstone._block(b, fin, deep, FIN[4])
-	RuinSandstone._dress(b, fin, 0.8, FIN[4])          # (its foot course, which stands out, stays under your feet)
-	b._bodies.append(RuinBlocks.ramp(b._s("block"), at(SLAB.s, 0.0, SLAB.y), way(SLAB.s + 3.5), SLAB.long, SLAB.wide, SLAB.pitch, 0.7))
+	if not hooked:
+		var fin := _patch(FIN[0], FIN[1], FIN[2], FIN[3], 0.0, 0.0)
+		RuinSandstone._block(b, fin, deep, FIN[4])
+		RuinSandstone._dress(b, fin, 0.8, FIN[4])      # (its foot course, which stands out, stays under your feet)
+		b._bodies.append(RuinBlocks.ramp(b._s("block"), at(SLAB.s, 0.0, SLAB.y), way(SLAB.s + 3.5), SLAB.long, SLAB.wide, SLAB.pitch, 0.7))
 	for line: float in [START_LINE, FINISH_LINE]:
 		for sd: float in [-1.0, 1.0]:
 			b._pillar("column", at(line, sd * 4.6), 4.4, false, turn(line))
-	for f: Vector2 in [Vector2(3, 5), Vector2(23, 4), Vector2(48, 3), Vector2(74, 3), Vector2(89, 2), Vector2(111, 3), Vector2(122, 5), Vector2(137, 3), Vector2(149, 3), Vector2(161, 3), Vector2(177, 3)]:
+	var bowls: Array = [Vector2(3, 5), Vector2(23, 4), Vector2(48, 3), Vector2(74, 3), Vector2(89, 2), Vector2(111, 3), Vector2(122, 5), Vector2(137, 3), Vector2(149, 3), Vector2(161, 3), Vector2(177, 3)]
+	if hooked:
+		bowls = [Vector2(3, 5), Vector2(20, 3), Vector2(37, 3), Vector2(50, 3), Vector2(61, 3), Vector2(74, 3), Vector2(114, 3), Vector2(122, 4), Vector2(140, 3), Vector2(151, 3), Vector2(164, 3), Vector2(177, 3)]
+	for f: Vector2 in bowls:
 		b.braziers.append([at(f.x, 0.0, HIGH + 4.0), f.y, b._group, true])      # (over your head at the top of a jump)
+
+
+## The Grappler's walls across the gallery and its low hall.
+static func _hook_stone(b: RuinBuilder, deep: float) -> void:
+	const TOP := HIGH + 5.0                            # (past the vault)
+	const WIDE := (OUT - IN) * 0.5 + 0.4
+	var wall := _slab(HOOK_WALL[0], HOOK_WALL[1], -WIDE, WIDE)
+	RuinSandstone._block(b, wall, deep, HOOK_WALL[2])
+	for e: float in [HOOK_WALL[0] - 0.05, HOOK_WALL[1] + 0.05]:      # a whole coping, level with the top (_dress leaves stones out, and
+		for k in 9:                                    # the course under a gap can't be climbed over)
+			b._bodies.append(RuinBlocks.block(b._s("block"), Transform3D(_square(e), at(e, (k - 4) * WIDE * 2.0 / 9.0, HOOK_WALL[2] - 0.2)), Vector3(0.5, 0.4, WIDE * 2.0 / 9.0 - 0.015)))
+	RuinSandstone._block(b, _slab(HOOK_HALL[0], HOOK_HALL[1], -WIDE, WIDE), HOOK_HALL[2], TOP)
+	_under(b, HOOK_HALL[0], HOOK_HALL[1], -WIDE, WIDE, HOOK_HALL[2])
+	for q: Array in HOOK_PILLARS:
+		RuinHookRooms.drum(b, at(q[0], q[1], deep), HOOK_HALL[2] - deep, RuinHookRooms.COLUMN, true, LOW - deep)
+		b.fog_blockers.append([RuinSandstone._xz(at(q[0], q[1])), RuinHookRooms.COLUMN])
+		for e: float in [-1.0, 1.0]:
+			b._torch(at(q[0] + e * RuinHookRooms.COLUMN, q[1], LOW), way(q[0]) * e, 2.0)
+	var win := HOOK_WINDOW
+	var sill := _slab(win[0], win[1], -WIDE, WIDE)
+	RuinSandstone._block(b, sill, deep, win[2])
+	for sd: float in [-1.0, 1.0]:
+		RuinSandstone._block(b, _slab(win[0], win[1], minf(sd * win[4], sd * WIDE), maxf(sd * win[4], sd * WIDE)), win[2], TOP)
+	RuinSandstone._block(b, _slab(win[0], win[1], -win[4], win[4]), win[3], TOP)
+	_under(b, win[0], win[1], -win[4], win[4], win[3])
+	for e: float in [win[0] - 0.1, win[1] + 0.1]:      # a frame of long stones round it, on both faces
+		for part: Array in [[Vector3(0, win[2] - 0.22, 0), Vector3(0.5, 0.42, win[4] * 2.0 + 1.0)], [Vector3(0, win[3] + 0.25, 0), Vector3(0.5, 0.5, win[4] * 2.0 + 1.2)],
+				[Vector3(0, (win[2] + win[3]) * 0.5, win[4] + 0.25), Vector3(0.5, win[3] - win[2], 0.5)], [Vector3(0, (win[2] + win[3]) * 0.5, -win[4] - 0.25), Vector3(0.5, win[3] - win[2], 0.5)]]:
+			RuinBlocks.block(b._s("block"), Transform3D(_square(e), at(e) + _square(e) * (part[0] as Vector3)), part[1])
+
+
+## A piece of the ring with straight ends, in the builder's winding.
+static func _slab(s0: float, s1: float, o0: float, o1: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := maxi(ceili((s1 - s0) / 2.0), 1)
+	for k in n + 1:
+		out.append(RuinSandstone._xz(at(lerpf(s1, s0, float(k) / n), o1)))
+	for k in n + 1:
+		out.append(RuinSandstone._xz(at(lerpf(s0, s1, float(k) / n), o0)))
+	return out
+
+
+## The underside of one.
+static func _under(b: RuinBuilder, s0: float, s1: float, o0: float, o1: float, y: float) -> void:
+	var n := maxi(ceili((s1 - s0) / 2.0), 1)
+	for k in n:
+		var a := lerpf(s0, s1, float(k) / n)
+		var c := lerpf(s0, s1, float(k + 1) / n)
+		RuinBuilder.quad_out(b._s("ceil"), at(a, o0, y), at(c, o0, y), at(c, o1, y), at(a, o1, y), at((a + c) * 0.5, 0.0, y + 9.0))
 
 
 ## Turned with x along the course.

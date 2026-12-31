@@ -2374,6 +2374,7 @@ func _ready_hub() -> void:
 		we.environment.ambient_light_energy *= 1.8
 		we.environment.fog_density *= 0.45
 	get_viewport().use_occlusion_culling = true
+	RuinHub.hooked = Game.player_class == "grappler"
 	ruin = RuinHub.graph()
 	var roof := Node3D.new()
 	add_child(roof)

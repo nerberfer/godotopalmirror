@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## The loading screen (Drayton, Dec 31 2026: "Ideally we make it instant but if we can't it should have a more proper loading screen
-## or symbol"): black, with the opal mirror filling as the place is built. Game.loading; Game.to_game_scene covers with it, the
+## or symbol"): the opal mirror in the dark (LoadingMirror), its glass lighting up as the place is built, and where you are going under it. Game.loading; Game.to_game_scene covers with it, the
 ## Dungeon takes it off once the place stands.
 ## It keeps moving because the place is built in slices: whatever builds calls `await Game.loading.breathe()` now and then, which
 ## lets a frame through once this one has used up its time. The title screen builds its hall the same way, `behind` the menu.
@@ -8,43 +8,14 @@ extends CanvasLayer
 ## Tests (-s scripts) build everything at once, with no screen, unless they set `forced`.
 ## No class_name on purpose: Game preloads it.
 
+const LoadingMirror := preload("res://scripts/UI/loading_mirror.gd")
 const MenuArt := preload("res://scripts/UI/menu_art.gd")
 const COVERED := 30000           # us of building a frame while it covers the screen
 const BEHIND := 10000            # ...and while the title screen is in use
 const FADE := 0.3                # s it takes to go
 const STUCK := 25000000          # us without a step before it gives up (a script error stopped the building): better half a floor than black
 const SETTLE := 45               # frames at most it waits for the new place to draw smoothly
-const SYMBOL := Vector2(33, 47)
-const SYMBOL_SHADER := """
-shader_type canvas_item;
-uniform vec2 px = vec2(33.0, 47.0);
-uniform float fill = 0.0;
-uniform float t = 0.0;
-void fragment() {
-	vec2 p = floor(UV * px * 2.0) - px + 0.5;           // half pixels from the middle
-	vec2 rad = px - 1.0;
-	float d = length(p / rad);
-	if (d > 1.0) { discard; }
-	float lit = dot(normalize(p + 0.001), vec2(-0.6, -0.8));
-	vec3 c;
-	if (d > 0.95 || d > 0.78 && d < 0.82) { c = vec3(0.055, 0.031, 0.031); }
-	else if (d > 0.78) {                                    // the bronze frame
-		c = mix(vec3(0.627, 0.439, 0.227), lit > 0.0 ? vec3(0.925, 0.769, 0.471) : vec3(0.306, 0.196, 0.118), abs(lit));
-	} else {
-		float up = 0.5 - p.y / (rad.y * 1.56);              // 0 at the glass's foot, 1 at its head
-		float top = fill * 1.06 - 0.03 + 0.012 * sin(p.x * 0.35 + t * 2.4);
-		c = vec3(0.07, 0.06, 0.1);
-		if (up < top) {
-			float w = sin(p.x * 0.11 + t * 0.9) + sin(p.y * 0.09 - t * 0.7) + sin((p.x + p.y) * 0.07 + t * 0.5);
-			vec3 opal = 0.5 + 0.5 * cos(w * 1.5 + vec3(3.4, 1.4, 0.2));
-			c = mix(vec3(0.2, 0.42, 0.55), opal, 0.55) * (0.75 + 0.25 * up);
-			c = floor(c * 14.0) / 14.0;
-			if (top - up < 0.035 && fill < 0.99) { c = vec3(0.8, 0.95, 1.0); }
-		}
-	}
-	COLOR = vec4(c, COLOR.a);
-}
-"""
+const TALL := 178.0              # the mirror's picture
 
 signal finished                  # the place stands and the game runs again
 
@@ -53,10 +24,11 @@ var behind := false              # the title screen's hall is being built
 var forced := false              # (tests: as in the real game)
 var _aim := 0.0                  # how much is done, 0 to 1
 var _shown := 0.0
-var _t := 0.0
 var _mark := 0                   # when this frame's building began
 var _all: Control
-var _symbol: ShaderMaterial
+var _mirror: LoadingMirror       # (made for the first load: its models are read by then)
+var _where: Label                # "Floor 3"
+var _what: Label                 # "Mossy Grotto"
 
 
 func _ready() -> void:
@@ -71,31 +43,41 @@ func _ready() -> void:
 	dark.color = Color.BLACK
 	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_all.add_child(dark)
-	var s := symbol()
-	_symbol = s.material
-	s.set_anchors_preset(Control.PRESET_CENTER)
-	s.position = -SYMBOL * 0.5 + Vector2(0, -8)
-	_all.add_child(s)
-	var l := MenuArt.label("Loading", 13)
-	l.material = MenuArt.letter_mat(l)
+	_where = _line(MenuArt.title("", Game.FONT_TITLE), 77.0)
+	_what = _line(MenuArt.label("", Game.FONT_BODY), 103.0)
+
+
+func _line(l: Label, y: float) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.custom_minimum_size.x = 100.0
 	l.set_anchors_preset(Control.PRESET_CENTER)
-	l.position = Vector2(-50, 24)
+	l.grow_horizontal = Control.GROW_DIRECTION_BOTH      # (as wide as its words, so the gold runs over them)
+	l.position.y = y
 	_all.add_child(l)
+	return l
 
 
-## The mirror on its own (the title screen shows one too); `fill` and `t` are its shader's.
-static func symbol() -> ColorRect:
-	var r := ColorRect.new()
-	r.size = SYMBOL
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh := Shader.new()
-	sh.code = SYMBOL_SHADER
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	r.material = m
-	return r
+## Where Game is sending you.
+func _say() -> void:
+	var where := "Floor %d" % Game.floor_num
+	var what: String = LevelTheme.THEMES[Game.sandbox_theme if Game.sandbox else LevelTheme.for_floor(Game.floor_num)].name
+	if Game.hub:
+		where = "The hub"
+		what = ""
+	elif Game.island:
+		where = "Beyond the mirror"
+		what = ""
+	elif not Game.practice.is_empty():
+		where = "Combat practice"
+		what = ""
+	elif Game.sandbox:
+		where = "Test floor"
+	_where.text = where
+	_what.text = what
+
+
+## Does it already say this? (The HUD needn't again as you arrive.)
+func says(text: String) -> bool:
+	return up and text.to_lower() == (_where.text + ("\n" + _what.text if _what.text != "" else "")).to_lower()
 
 
 ## Are places built in slices? Not in tests.
@@ -108,6 +90,13 @@ func cover() -> void:
 	up = true
 	_aim = 0.0
 	_shown = 0.0
+	if _mirror == null:
+		_mirror = LoadingMirror.new(TALL)
+		_mirror.set_anchors_preset(Control.PRESET_CENTER)
+		_mirror.position = _mirror.centred(Vector2(0, -28))
+		_all.add_child(_mirror)
+	_mirror.fill = 0.0
+	_say.call_deferred()                             # (whoever calls may still set a thing or two about the place)
 	_all.modulate.a = 1.0
 	visible = true
 	set_process(true)
@@ -166,10 +155,8 @@ func uncover() -> void:
 
 
 func _process(delta: float) -> void:
-	_t += minf(delta, 0.05)
 	_shown = move_toward(_shown, _aim, minf(delta, 0.05) * maxf(0.4, (_aim - _shown) * 8.0))
-	_symbol.set_shader_parameter("fill", _shown)
-	_symbol.set_shader_parameter("t", _t)
+	_mirror.fill = _shown
 	if up and _aim < 1.0 and Time.get_ticks_usec() - _mark > STUCK:
 		push_warning("The place under the loading screen never finished building")
 		uncover()

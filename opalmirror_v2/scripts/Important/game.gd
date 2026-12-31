@@ -1512,15 +1512,20 @@ func course_done(secs: float) -> bool:
 	var was := course_best()
 	if was > 0.0 and secs >= was:
 		return false
-	var all: Dictionary = progress.get_or_add("course_3", {})
+	var all: Dictionary = progress.get_or_add(_course_key(), {})
 	all[player_class] = snappedf(secs, 0.01)
 	_save_progress()
 	return true
 
 
+## The Grappler has a course of its own since Dec 31 2026: its times on the old one don't count.
+func _course_key() -> String:
+	return "course_hook" if player_class == "grappler" else "course_3"
+
+
 ## This class's best time on the course, 0 without one.
 func course_best() -> float:
-	var best := float(progress.get("course_3", {}).get(player_class, 0.0))
+	var best := float(progress.get(_course_key(), {}).get(player_class, 0.0))
 	return best if best >= COURSE_LEAST else 0.0
 
 
