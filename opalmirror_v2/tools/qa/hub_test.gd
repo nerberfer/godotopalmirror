@@ -6,7 +6,7 @@ extends SceneTree
 ##   course:   a bot runs it from the right-hand door all the way round with a class's bare kit: the clock runs from line to
 ##             line, the best is kept per class; a fall costs only time, back to the last safe isle
 ##   round:    the up-and-over jumps in the hall (pier, three hanging platforms)
-##   ways out: the mirror begins a run as your class, leaving it and winning lead back, the cracked mirror is the sandbox,
+##   ways out: the mirror begins a run as your class, leaving it and winning lead back,
 ##             the dummy leads to combat practice (practice_test)
 ## Usage: godot --headless --path . -s tools/qa/hub_test.gd      HUB_CLASS=arcanist: the course with another class
 ##   HUB_DEBUG=1 prints the bot's way.
@@ -105,7 +105,7 @@ func _run() -> void:
 	_g.go_hub()
 	await _find()
 	_check("you arrive in the hall", _g.hub and _hub != null and _p.is_on_floor() and absf(_p.global_position.y - FEET) < 0.2 and not _g.run_live, str(_p.global_position))
-	_check("the mirror stands in the middle, the dummy to one side", _stone.MIRROR.length() < 0.5 and _hub.dummy.global_position.distance_to(_stone.dummy() + Vector3.UP * _stone.STEP) < 0.2 and not _hub.mirror._inside, str(_hub.dummy.global_position))
+	_check("the pool is in the middle, the mirror and the dummy as far to either side", _hub.pool.position.length() < 0.1 and absf(_hub.mirror.global_position.x + _hub.dummy.global_position.x) < 0.2 and _hub.dummy.global_position.distance_to(_stone.dummy() + Vector3.UP * _stone.STEP) < 0.2 and not _hub.mirror._inside, str(_hub.dummy.global_position))
 	_check("with the dummy and the figures", _hub.dummy.dummy and _hub.figures.size() == 9)
 
 	_check("a new save's pedestals are empty", _hub.figures.values().all(func(s): return s.find_children("*", "MeshInstance3D", true, false).is_empty() and s.tag.text == ""))
@@ -123,25 +123,10 @@ func _run() -> void:
 	_check("a pedestal shows a symbol for each class that beat its boss", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and SaveSlots.read(1).met.has("toad_boss")
 			and [seals.call("scarab_boss"), seals.call("toad_boss"), seals.call("hydra_boss"), seals.call("sentry_boss")] == [-1, 0, 1, 2])
 
-	# the pool, a ring round the mirror: you walk to the mirror over the stone way or straight through the water
-	for from: Vector3 in [Vector3(0, 0, 6.2), Vector3(4.6, 0, 4.0), Vector3(-6.0, 0, -0.6), Vector3(1.0, 0, -6.0)]:
-		await _stand(from, _stone.MIRROR)
-		Input.action_press("forward")
-		var by_water := false
-		var both := false
-		var there := false
-		for k in 150:
-			await physics_frame
-			await process_frame
-			by_water = by_water or _hub.pool.inside
-			both = both or _hub.pool.inside and _hub.mirror._inside
-			there = Vector2(_p.global_position.x, _p.global_position.z).length() < 1.7
-			if there:
-				break
-		_let_go()
-		_check("from %s you walk to the mirror; the pool offers itself only at the water" % from, there and _hub.mirror._inside and not both
-				and by_water == (from.x != 0.0), "%s water %s both %s" % [_p.global_position, by_water, both])
-	await _stand(_stone.MIRROR + Vector3(0, 0, 1.5), _stone.MIRROR)
+	await _stand(Vector3(0, 0, 3.4), Vector3.ZERO)
+	_check("you use the pool from its edge, not the mirror", _hub.pool.inside and not _hub.mirror._inside)
+	var before: Vector3 = _stone.mirror() * 0.87
+	await _stand(before, _stone.mirror())
 	await _interact()
 	var first = _hub.hud._practice_ask
 	_check("before any practice or run it asks if you are sure", first.visible and paused and not _hub.hud._class_screen.visible)
@@ -191,7 +176,7 @@ func _run() -> void:
 	await _course(cls)
 	await _hall_round()
 
-	await _stand(_stone.MIRROR + Vector3(0, 0, 1.5), _stone.MIRROR)
+	await _stand(before, _stone.mirror())
 	await _interact()
 	_hub.hud._class_screen.pick(cls)
 	await _find()
@@ -204,11 +189,9 @@ func _run() -> void:
 	end.list.rows[0].button.pressed.emit()
 	await _find()
 	_check("and it leads there", _g.hub and _hub != null and not paused and SaveSlots.read(1).wins.get(cls, 0) == 1)
-	var at: Variant = _stone.cracked()
-	await _stand(at * 0.93, at)
-	await _interact()
-	await _ticks(30)
-	_check("the cracked mirror is the sandbox", _g.sandbox and not _g.hub)
+	_g.start_test()
+	await _ticks(60)
+	_check("a developer run can start on a test floor", _g.sandbox and _g.dev_run and not _g.hub)
 	_g.go_hub()
 	await _find()
 	await _stand(_stone.dummy() + _stone.dummy().normalized() * -2.0, _stone.dummy())

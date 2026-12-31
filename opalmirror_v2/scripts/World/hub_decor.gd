@@ -277,64 +277,51 @@ func _box(st: SurfaceTool, on: Transform3D, at: Vector3, size: Vector3, c: Color
 				st.add_vertex(on * (q[k] as Vector3))
 
 
-## The opal pool, round the mirror's steps (RuinHub.POOL): a low rim you step over, water to wade in, a stone way across, opal
-## growing out of it.
+## The opal pool (RuinHub.POOL): two rounds of laid stone holding water, with opal growing out of the middle of it, low enough to
+## see over.
 func _pool() -> void:
-	const RIM := 0.2
-	const N := 40
-	var r := RuinHub.POOL.y
-	var body := StaticBody3D.new()
-	add_child(body)
+	const N := 22
+	var r := RuinHub.POOL.x
+	var row := RuinHub.POOL.y * 0.5
+	var foot := RuinHub.STEP
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var stones := []
-	for k in N:
-		var o := Vector3.BACK.rotated(Vector3.UP, TAU * (k + 0.5) / N)
-		if o.z > 0.0 and absf(o.x) * r < RuinHub.POOL_WAY + 0.25:
-			continue
-		stones.append(RuinBlocks.block(st, Transform3D(Basis(o.cross(Vector3.UP), Vector3.UP, -o), o * r + Vector3.UP * RIM * 0.5), Vector3(TAU * r / N + 0.02, RIM, 0.42)))
-	for k in 3:
-		for sd: float in [-0.5, 0.5]:
-			stones.append(RuinBlocks.block(st, Transform3D(Basis(), Vector3(sd * RuinHub.POOL_WAY, RIM * 0.5 - 0.02, RuinHub.POOL.x + 0.15 + k * 0.6)),
-					Vector3(RuinHub.POOL_WAY - 0.02, RIM, 0.58)))
+	for y in 2:
+		for k in N:
+			var o := Vector3.BACK.rotated(Vector3.UP, TAU * (k + y * 0.5) / N)
+			RuinBlocks.block(st, Transform3D(Basis(o.cross(Vector3.UP), Vector3.UP, -o), o * r + Vector3.UP * (foot + row * (y + 0.5))),
+					Vector3(TAU * r / N + 0.03, row, 0.36 + y * 0.1))
 	_mesh(st.commit(), builder._mat("block", "Bricks095"), Transform3D())
-	for s: Array in stones:
-		_solid(body, s[0], s[1])
-	# the water: a flat ring from under the steps to under the rim
+	var top := foot + row * 2.0 - 0.1                  # the water
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
 	st.set_tangent(Plane(1, 0, 0, 1))
-	for k in N:
-		var a := Vector2.from_angle(TAU * k / N)
-		var b := Vector2.from_angle(TAU * (k + 1) / N)
-		for v: Vector2 in [a * (RuinHub.POOL.x - 0.2), a * r, b * r, a * (RuinHub.POOL.x - 0.2), b * r, b * (RuinHub.POOL.x - 0.2)]:
+	for k in N * 2:
+		for v: Vector2 in [Vector2.ZERO, Vector2.from_angle(TAU * k / (N * 2)) * r, Vector2.from_angle(TAU * (k + 1) / (N * 2)) * r]:
 			st.set_uv(Vector2(0.5, 0.5) + v / 3.0)
 			st.add_vertex(Vector3(v.x, 0, v.y))
-	_mesh(st.commit(), _shaded("res://shaders/world/hub_pool.gdshader"), Transform3D(Basis(), Vector3.UP * 0.12)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for deg: float in [28.0, 152.0, 208.0, 332.0]:
-		var at := RuinHub.round_at(deg, 3.4)
-		var out := at.normalized()
-		var side := out.cross(Vector3.UP)
-		_opal(at, 0.85, 0.13, out * 0.12, 0)
-		_opal(at + side * 0.2, 0.5, 0.1, side * 0.55 + out * 0.2, 1)
-		_opal(at - side * 0.17 + out * 0.08, 0.36, 0.08, side * -0.6, 0)
-		var trunk := CylinderShape3D.new()
-		trunk.radius = 0.24
-		trunk.height = 0.9
-		_solid(body, trunk, Transform3D(Basis(), at + Vector3.UP * 0.45))
-	for deg: float in [-25.0, 90.0, 205.0]:
-		_lamp(RuinHub.round_at(deg, 3.4) + Vector3.UP * 0.8, Color(0.4, 0.85, 0.9), 1.3, 4.0)
+	_mesh(st.commit(), _shaded("res://shaders/world/hub_pool.gdshader"), Transform3D(Basis(), Vector3.UP * top)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c: Array in [[0.0, 0.0, 0.95, 0.17, 0.0, 0], [70.0, 0.24, 0.6, 0.13, 0.5, 1], [190.0, 0.26, 0.7, 0.13, 0.4, 1], [310.0, 0.24, 0.5, 0.12, 0.6, 0],
+			[130.0, 0.42, 0.32, 0.09, 0.8, 0], [250.0, 0.4, 0.28, 0.08, 0.9, 1], [15.0, 0.42, 0.3, 0.09, 0.8, 1]]:
+		var out := RuinHub.round_at(c[0], 1.0)
+		_opal(out * float(c[1]) + Vector3.UP * (top - 0.08), c[2], c[3], out * float(c[4]), c[5])
+	var body := StaticBody3D.new()
+	add_child(body)
+	var shape := CylinderShape3D.new()
+	shape.radius = r + 0.22
+	shape.height = foot + row * 2.0
+	_solid(body, shape, Transform3D(Basis(), Vector3.UP * shape.height * 0.5))
+	_lamp(Vector3(0, 1.5, 0), Color(0.4, 0.85, 0.9), 2.4, 7.0)
 	var rise := CylinderMesh.new()
-	rise.top_radius = 3.3
-	rise.bottom_radius = 3.5
-	rise.height = 2.0
-	rise.radial_segments = 40
+	rise.top_radius = r * 0.66
+	rise.bottom_radius = r * 0.84
+	rise.height = 3.4
+	rise.radial_segments = 32
 	rise.rings = 1
 	rise.cap_top = false
 	rise.cap_bottom = false
-	_rise = _mesh(rise, _shaded("res://shaders/world/hub_pool_light.gdshader"), Transform3D(Basis(), Vector3.UP * (0.12 + 1.0)))
-	(_rise.material_override as ShaderMaterial).set_shader_parameter("way", RuinHub.POOL_WAY + 0.1)
+	_rise = _mesh(rise, _shaded("res://shaders/world/hub_pool_light.gdshader"), Transform3D(Basis(), Vector3.UP * (top + 1.7)))
 	_rise.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rise.visible = false
 

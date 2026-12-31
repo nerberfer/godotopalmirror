@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 ## In the hub, bottom left: "Developer run: floor < 5 >" starts a run on any floor with a typical build (best-run
-## records off).
+## records off); below 1, on a test floor (Game.start_test).
 func add_dev_row() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
@@ -45,13 +45,16 @@ func add_dev_row() -> void:
 	row.offset_top = -12
 	row.offset_bottom = -12
 	var num := MenuArt.label(str(_dev_floor), 8, MenuArt.C_TEXT)
-	num.custom_minimum_size.x = 14
+	num.custom_minimum_size.x = 20
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var step := func(d: int) -> void:
-		_dev_floor = clampi(_dev_floor + d, 1, LevelTheme.ROUTE_FLOORS)
-		num.text = str(_dev_floor)
+		_dev_floor = clampi(_dev_floor + d, 0, LevelTheme.ROUTE_FLOORS)
+		num.text = str(_dev_floor) if _dev_floor > 0 else "test"
 	var go := MenuArt.text_button("Developer run:  floor", Game.FONT_SMALL, MenuArt.C_DIM)
 	go.pressed.connect(func():
+		if _dev_floor == 0:
+			Game.start_test()
+			return
 		Game.dev_floor = _dev_floor
 		Game.dev_start = true
 		Game.start_run())
@@ -69,7 +72,7 @@ func open(back: bool = false) -> void:
 	if back:
 		return
 	var s := int(Game.run_time)
-	_where.text = "Save %d%s" % [Game.slot, "  ·  testing, everything unlocked" if Game.Unlocks.test_save(Game.slot) else ""] if Game.hub else "Combat practice" if not Game.practice.is_empty() else "Sandbox" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
+	_where.text = "Save %d%s" % [Game.slot, "  ·  testing, everything unlocked" if Game.Unlocks.test_save(Game.slot) else ""] if Game.hub else "Combat practice" if not Game.practice.is_empty() else "Test floor" if Game.sandbox else "Floor %d  ·  %s  ·  %d:%02d" % [Game.floor_num,
 			LevelTheme.THEMES[LevelTheme.for_floor(Game.floor_num)].name, s / 60, s % 60]
 	list.start()
 	if _tw:
