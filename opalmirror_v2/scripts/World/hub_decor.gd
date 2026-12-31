@@ -20,11 +20,14 @@ const FERNS := [["fern_broad_large", 344, 13.9], ["fern_lacy_clump", 352, 14.3],
 const POTS := [["pot_jar_a", 250, 14.0], ["pot_urn_b", 252.5, 14.3], ["pot_bowl_a", 251, 13.4], ["pot_jar_b", 77, 13.9], ["pot_flask_a", 79.5, 13.6],
 	["pot_urn_a", 270, 14.2], ["pot_jar_b", 273.5, 14.1], ["pot_flask_b", 271.5, 13.6], ["pot_bowl_b", 274.5, 13.4], ["pot_jar_a", 222, 14.0], ["pot_bowl_a", 219.5, 13.7],
 	["pot_urn_b", 45, 14.2], ["pot_flask_a", 47.5, 14.1], ["pot_jar_a", 194, 14.2], ["pot_flask_b", 196.5, 14.0], ["pot_bowl_b", 324, 13.9],
+	["pot_urn_b", 358, 13.9], ["pot_jar_a", 1, 14.1], ["pot_bowl_a", 3.5, 13.5],
 	["pot_urn_a", 97, 14.1], ["pot_jar_a", 99.5, 13.9], ["pot_flask_b", 98, 13.4]]
 
 var builder: RuinBuilder
 var _rng := RandomNumberGenerator.new()
 var _wax: StandardMaterial3D
+var _rise: MeshInstance3D        # the light over the pool
+var _risen := false
 var _fire: StandardMaterial3D
 
 
@@ -305,7 +308,34 @@ func _pool(at: Vector3) -> void:
 	body.add_child(cs)
 	add_child(body)
 	body.position = at + Vector3.UP * 0.25
-	_lamp(at + Vector3.UP * 1.0, Color(0.4, 0.85, 0.9), 1.6, 5.0)
+	_lamp(at + Vector3.UP * 1.0, Color(0.4, 0.85, 0.9), 2.2, 6.0)
+	var rise := CylinderMesh.new()
+	rise.top_radius = WIDE * 0.62
+	rise.bottom_radius = WIDE * 0.78
+	rise.height = 3.4
+	rise.radial_segments = 24
+	rise.rings = 1
+	rise.cap_top = false
+	rise.cap_bottom = false
+	_rise = _mesh(rise, _shaded("res://shaders/world/hub_pool_light.gdshader"), Transform3D(Basis(), at + Vector3.UP * (0.34 + 1.7)))
+	_rise.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rise.visible = false
+
+
+## There is opal for a chest: light stands over the water.
+func pool_light(on: bool, at_once := false) -> void:
+	if on == _risen:
+		return
+	_risen = on
+	_rise.visible = true
+	var m := _rise.material_override as ShaderMaterial
+	if at_once:
+		m.set_shader_parameter("power", 1.0 if on else 0.0)
+		_rise.visible = on
+		return
+	var tw := create_tween()
+	tw.tween_method(func(k: float): m.set_shader_parameter("power", k), 0.0 if on else 1.0, 1.0 if on else 0.0, 0.8)
+	tw.tween_callback(func(): _rise.visible = _risen)
 
 
 ## A few candles melted to the floor, one light between them.

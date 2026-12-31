@@ -86,8 +86,10 @@ static func book() -> Vector3:
 	return round_at(-60.0, 12.4)
 
 
-static func pool() -> Vector3:                           # the basin you spend opal at
-	return round_at(0.0, 13.0)
+## The basin you spend opal at: out in the middle, beside your way from where you arrive to the mirror (Drayton, Dec 30 2026: "the
+## opal pool should be in a more obvious spot in the hub"; it was under the arcade by the right-hand wall).
+static func pool() -> Vector3:
+	return Vector3(4.4, 0, 2.0)
 
 
 ## Turned to face the hall's middle.

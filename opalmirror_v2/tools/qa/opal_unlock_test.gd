@@ -322,6 +322,7 @@ func _trees() -> void:
 	_g.progress["opal"] = 10000
 	_g.progress["bosses"] = {"grappler": {"sentry_boss": 1, "toad_boss": 1}, "guardian": {"sentry_boss": 1}}
 	_g.progress["tally"] = {"kills": 60}
+	_g.progress["wins"] = {"guardian": 1}
 	for id: String in ["moves", "weapons", "head:maul", "head:sickle", "head:spear", "grappler", "arcanist", U.CURSED]:
 		_g.buy_unlock(id)
 	for branch: String in U.KEYS:

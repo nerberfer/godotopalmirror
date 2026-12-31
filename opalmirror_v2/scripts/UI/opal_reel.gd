@@ -1,7 +1,8 @@
 extends Control
 ## An opal chest being opened (Drayton, Dec 30 2026: "some sort of CSGO style spinning going on with the part sillouettes and rarities"):
 ## the shapes of what is left in it run past a marker, slower and slower, and the one that stops there is yours. It was rolled and
-## saved before the reel turns. The strip is drawn by the real odds and nothing is placed to look like a near miss. A click or key
+## saved before the reel turns. The strip holds everything the chest does (Chests.strip), nothing is placed to look like a near
+## miss, and the same shapes stand in a row under it, the one at the marker lit. A click or key
 ## lands it at once. No class_name on purpose: the pool's screen preloads it.
 
 signal done(again: bool)
@@ -16,6 +17,7 @@ const CARDS := 36
 const TIME := 5.0
 const REST := 0.28               # s it takes to settle on the middle of the card
 const WIDE := 400.0
+const SMALL := 20.0              # a part's shape in the row under the belt
 const C_OPAL := Color(0.62, 0.9, 1.0)
 
 var won := ""
@@ -30,6 +32,7 @@ var _flash := 0.0
 var _kick := 0.0                 # the marker, nudged by each card
 var _window: Control
 var _belt: Control
+var _inside: Control             # all the chest holds, under the belt
 var _frame: Control              # the marker and the edges, over the cards
 var _burst: Control
 var _prize: Control
@@ -56,6 +59,8 @@ func _ready() -> void:
 	_frame = Control.new()
 	_place(_frame, Vector2(-WIDE * 0.5, -CARD.y * 0.5), Vector2(WIDE, CARD.y))
 	_frame.draw.connect(_draw_frame)
+	_inside = Control.new()
+	_place(_inside, Vector2(-WIDE * 0.5, CARD.y * 0.5 + 17.0), Vector2(WIDE, SMALL))
 	_burst = Control.new()
 	_place(_burst, Vector2(0, -34), Vector2.ZERO)
 	_burst.draw.connect(_draw_burst)
@@ -87,13 +92,14 @@ func spin(slot: String, id: String, from: Array, next: int, can: bool) -> void:
 	_window.modulate.a = 1.0
 	_frame.modulate.a = 1.0
 	_title.modulate.a = 1.0
+	_inside.modulate.a = 1.0
 	_belt = Control.new()
 	_belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_window.add_child(_belt)
-	strip.clear()
+	strip = Chests.strip(from, won, WIN, CARDS)
 	for i in CARDS:
-		strip.append(won if i == WIN else Chests.roll(from))
 		_belt.add_child(_card(strip[i], i))
+	_fill_inside(from)
 	_build_prize(next, can)
 	spinning = true
 	Sfx.play("opal_chest_open")
@@ -102,6 +108,29 @@ func spin(slot: String, id: String, from: Array, next: int, can: bool) -> void:
 		_land()
 	else:
 		_process(0.0)
+
+
+## The row under the belt: each part in the chest once, rarest first.
+func _fill_inside(from: Array) -> void:
+	for n in _inside.get_children():
+		_inside.remove_child(n)
+		n.queue_free()
+	var all := from.duplicate()
+	all.sort_custom(func(a, b): return Part.rarity(a) > Part.rarity(b) if Part.rarity(a) != Part.rarity(b) else a < b)
+	var step := SMALL + 3.0
+	for i in all.size():
+		var art := Part.new(all[i], SMALL)
+		art.name = all[i]
+		art.position = Vector2(roundf((WIDE - all.size() * step + 3.0) * 0.5 + i * step), 0)
+		art.modulate.a = 0.55
+		_inside.add_child(art)
+
+
+## The marker went from one card to the next.
+func _light(was: int, now: int) -> void:
+	for k: Array in [[was, 0.55], [now, 1.0]]:
+		if k[0] >= 0 and k[0] < strip.size():
+			_inside.get_node(NodePath(strip[k[0]])).modulate.a = k[1]
 
 
 func _card(id: String, i: int) -> Control:
@@ -155,6 +184,7 @@ func _process(delta: float) -> void:
 			if _last >= 0:
 				Sfx.play("opal_reel_tick", 0.0, 1.0)
 				_kick = 1.0
+			_light(_last, at)
 			_last = at
 		if _t >= TIME + REST:
 			_land()
@@ -168,6 +198,7 @@ func _process(delta: float) -> void:
 	_window.modulate.a = 1.0 - smoothstep(0.0, 0.07, _flash)
 	_frame.modulate.a = _window.modulate.a
 	_title.modulate.a = _window.modulate.a
+	_inside.modulate.a = _window.modulate.a
 	_burst.queue_redraw()
 	if _flash >= 1.0:
 		set_process(false)

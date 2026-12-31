@@ -58,12 +58,29 @@ func _ready() -> void:
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()
 	pool = _station(RuinHub.pool(), "Opal Pool", "Spend opal", 1.9, 3.0, 0.0)
+	pool.tag.color = ICE
+	pool.tag.show_within = 24.0                      # (as the mirrors' names)
+	pool.tag.full_size_at = 7.0
 	pool.used.connect(hud.show_opal_pool)
 	_lines()
 	_hazards()
 	var decor := HubDecor.new()
 	decor.builder = builder
 	add_child(decor)
+	var look := Timer.new()                          # the pool's light rises while a chest in it can be opened
+	look.wait_time = 0.5
+	look.autostart = true
+	look.timeout.connect(func(): decor.pool_light(can_open()))
+	add_child(look)
+	decor.pool_light(can_open(), true)
+
+
+## Is there opal for one of the pool's chests?
+func can_open() -> bool:
+	if Game.slot <= 0 or Game.all_open() or Game.tree_rules:
+		return false
+	var cost: int = Game.Unlocks.Chests.cheapest(Game.progress, Game.open_classes())
+	return cost > 0 and int(Game.progress.get("opal", 0)) >= cost
 
 
 # ---------------------------------------------------------------- the ways out

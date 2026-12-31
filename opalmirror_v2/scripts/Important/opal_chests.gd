@@ -81,6 +81,29 @@ static func roll(ids: Array) -> String:
 	return ids.back()
 
 
+
+## The `n` cards of a reel out of `ids`, `won` on card `at` (Drayton, Dec 30 2026: "there are duplicates sometimes but not all of the
+## options are shown (rolled for a gem and no legendary popped up)"). Everything in the chest runs past before the reel stops, wherever
+## there is room for it; the cards left over are drawn by the real odds, never one that is on a card close by.
+static func strip(ids: Array, won: String, at: int, n: int) -> Array:
+	var out: Array = []
+	out.resize(n)
+	out[at] = won
+	var free := range(at)
+	free.shuffle()
+	var each := ids.filter(func(id): return id != won)
+	each.shuffle()
+	for i in mini(each.size(), free.size()):
+		out[free[i]] = each[i]
+	var gap := mini((ids.size() - 1) / 2, 3)
+	for i in n:
+		if out[i] == null:
+			var close := out.slice(maxi(i - gap, 0), i + gap + 1)
+			var from := ids.filter(func(id): return not id in close)
+			out[i] = roll(ids if from.is_empty() else from)
+	return out
+
+
 ## Pays for a roll and keeps what came out: its id, or "" if it can't be had.
 static func buy(save: Dictionary, slot: String, classes: Array) -> String:
 	var cost := price(save, slot) if slot in shown(save, classes) else 0

@@ -11,6 +11,7 @@ extends RefCounted
 
 const SkillTree := preload("res://scripts/Important/skill_tree.gd")
 const Chests := preload("res://scripts/Important/opal_chests.gd")
+const SaveSlots := preload("res://scripts/Important/save_slots.gd")
 const PAY := [2, 4, 7, 12, 20, 30]        # clearing floors 1 to 6: later floors give much more (Drayton)
 const PAY_LAST := 50                      # the last boss
 const PAY_PART := 0.5                     # a run that ends with this much of a floor's enemies dead gets this share of its pay, 1 at least
@@ -40,7 +41,7 @@ const GATES := {
 	"arcanist": {"price": 20, "after": ["grappler"], "needs": [["boss:grappler:sandstone", 1, "Beat floor 2's boss as Grappler"],
 			["statuses", 3, "Unlock 3 statuses"], ["parts", 4, "Unlock 4 weapons or gear"]]},
 	"arcanist_gear": {"price": 5, "gives": "staff:crystal", "after": ["arcanist"], "needs": [["boss:arcanist:", 1, "Beat a boss as Arcanist"]]},
-	CURSED: {"price": 25, "after": ["skills"], "needs": [["boss::grotto", 1, "Beat floor 4's boss"]]}}
+	CURSED: {"price": 25, "after": ["skills"], "needs": [["wins", 1, "Complete a run: beat the final boss"]]}}
 ## While the skill tree is off opal buys rolls for named parts (Chests), and of these only the classes and cursed items
 ## (Drayton, Dec 30 2026; notes/progression.md).
 const NOW := ["grappler", "arcanist", "cursed_items"]
@@ -223,7 +224,7 @@ static func gates() -> Array:
 
 ## A gate's missions, those about things that aren't sold now left out.
 static func _needs(gate: String) -> Array:
-	return GATES[gate].needs if Game.tree_rules else GATES[gate].needs.filter(func(n): return n[0].begins_with("boss:"))
+	return GATES[gate].needs if Game.tree_rules else GATES[gate].needs.filter(func(n): return n[0].begins_with("boss:") or n[0] == "wins")
 
 ## A gate's name, on the pool and in messages.
 static func gate_name(gate: String) -> String:
@@ -237,6 +238,7 @@ static func _count(save: Dictionary, what: String) -> int:
 	var mine: Array = save.get("unlocks", [])
 	match what:
 		"runs": return int(save.get("runs", 0))
+		"wins": return SaveSlots.wins(save)
 		"statuses": return statuses(save).size()
 		"moves": return mine.filter(func(id): return id in SkillTree.MOVES).size()
 		"parts": return mine.filter(func(id): return page_of(id) in ["weapons", "gear"]).size()
