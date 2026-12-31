@@ -1,6 +1,6 @@
 extends SceneTree
 ## Not a pass/fail test: Reflections as you see them, a row a set and a column a moment after the strike lands.
-## QA_SHOW="loosed_edge;loosed_edge,full_moon" (sets; "wake" lays a trail instead), QA_AT seconds, QA_GEM=burn, QA_OUT the file.
+## QA_SHOW="loosed_edge;loosed_edge,full_moon" (sets; "wake" lays a trail instead), QA_AT seconds, QA_GEM=burn, QA_PITCH degrees, QA_OUT the file.
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 -s tools/qa/reflections_shot.gd
 const ALL := "loosed_edge;full_moon;loosed_edge,full_moon;mirror_twin;loosed_edge,mirror_twin;domino;wake"
 const EVERY := 170
@@ -58,7 +58,7 @@ func _process(_d: float) -> bool:
 			var b := Vector3(sin(n * 0.5 + 0.5), 0, cos(n * 0.5 + 0.5)) * 1.8
 			p.reflections._piece(c + a, c + b)
 	elif k == 60 and not _show[i].contains("wake"):
-		p.camera.rotation.x = -0.08
+		p.camera.rotation.x = deg_to_rad(float(_env("QA_PITCH", "-4.6")))
 	if k == 62 and not _show[i].contains("wake"):
 		m._end_now()
 		m._perfect_next = true

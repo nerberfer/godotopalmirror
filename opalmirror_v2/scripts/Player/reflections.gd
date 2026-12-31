@@ -5,7 +5,8 @@ extends RefCounted
 ## Isaac's items all change one thing, the tear, so any two combine. Here that thing is the cut (cut.gd): makers put one in the
 ## world (a swing that goes on, the twin, a dash, a thrown body, the trail), changers alter every one (ring, flight, twin, pace).
 ## So a new Reflection is a maker or a changer, never a rule about another Reflection.
-## A cut carries your gear's statuses and scores, but never adds to the combo, crits, or makes another cut.
+## A cut carries your gear's statuses and scores, but never crits or makes another cut. It adds to the
+## combo only as the strike it came from: one that the blade missed with counts once its cut lands.
 
 const Cut := preload("res://scripts/Player/cut.gd")
 
@@ -93,8 +94,8 @@ func landed(foes: Array, fresh: bool) -> void:
 	_last = foes[0]
 
 
-## The swing is over (`move`: MeleeCombo._ctx): `mult` is what it was worth, `across` its line, `timed` on the beat.
-func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, beat: float, move := "") -> void:
+## The swing is over (`move`: MeleeCombo._ctx). Gives back the cut the strike goes on as, or null. `mult` is what it was worth, `across` its line, `timed` on the beat.
+func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, beat: float, move := "") -> Node3D:
 	var foes := _struck
 	_struck = []
 	var flies := timed and has("loosed_edge")
@@ -104,9 +105,14 @@ func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, b
 	if look.y > 0.2:
 		way = look                                   # up at a flyer; never down, or it would end in the floor at your feet
 	var at: Vector3 = p.camera.global_position + Vector3.DOWN * 0.35
+	var own: Node3D = null
+	if flies and not has("full_moon"):
+		way = _aim(at)
 	if flies or has("full_moon"):
-		_cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, float(Game.stats.reach),
+		own = _cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, float(Game.stats.reach),
 				mult * (FLY_K if flies else RING_K), hit_ids.duplicate())
+		if own != null:
+			own.own = true
 	elif has("still_life"):
 		_hang(at, way, across, mult, hit_ids)
 	if has("refrain"):
@@ -126,6 +132,24 @@ func on_strike(mult: float, across: Vector3, timed: bool, hit_ids: Dictionary, b
 				from = Vector3(there.x, at.y, there.z)
 			FX.burst(p.get_parent(), from, _colour(), 10, 2.5, 0.1, 0.0, 0.3)
 			_cut(from, -off, across, flies, goes, mult * TWIN_K, {}))
+	return own
+
+
+## From `at` to what the crosshair is on: up, down or ahead.
+func _aim(at: Vector3) -> Vector3:
+	var eye: Vector3 = p.camera.global_position
+	var look: Vector3 = -p.camera.global_basis.z
+	var to := eye + look * (float(Game.stats.reach) + FLY)
+	var wall := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, to, 1))
+	if not wall.is_empty():
+		to = wall.position
+	return look if eye.distance_to(to) < 1.5 else (to - at).normalized()
+
+
+## The strike's own cut never met anyone.
+func missed() -> void:
+	if p.in_fight():
+		p.get_tree().call_group("HUD", "combo_whiff")
 
 
 ## Still Life: the strike stays where it was swung.
@@ -171,6 +195,8 @@ func _copy(was: Dictionary) -> void:
 		_:
 			across = flat.cross(Vector3.UP) * 0.3 + Vector3.UP
 	var flies := has("loosed_edge")
+	if flies and was.move == "dash" and not has("full_moon"):
+		way = _aim(at)
 	Sfx.play_at("whoosh_light", at, -7.0, 1.2)
 	_cut(at + (Vector3.ZERO if has("full_moon") else way * 0.6), way, across, flies, goes, float(was.mult) * REFRAIN_K, {})
 
@@ -238,9 +264,9 @@ func _throw(e: Enemy, way: Vector3, mult: float, body: bool) -> void:
 # ---------------- changers ----------------
 
 ## Puts one cut in the world, as your Reflections shape it.
-func _cut(at: Vector3, way: Vector3, across: Vector3, flies: bool, reach: float, mult: float, done: Dictionary, plain := false) -> void:
+func _cut(at: Vector3, way: Vector3, across: Vector3, flies: bool, reach: float, mult: float, done: Dictionary, plain := false) -> Node3D:
 	if p.get_tree().get_nodes_in_group("Cut").size() >= MOST:
-		return
+		return null
 	var c := Cut.new()
 	c.by = self
 	c.ring = has("full_moon") and not plain
@@ -258,6 +284,7 @@ func _cut(at: Vector3, way: Vector3, across: Vector3, flies: bool, reach: float,
 	p.get_parent().add_child(c)
 	if flies:
 		Sfx.play_at("whoosh_light", at, -6.0, 1.35)
+	return c
 
 
 ## A cut, a thrown body or the twin meets an enemy.

@@ -211,14 +211,31 @@ func _add_score(dmg: float) -> void:
 	player.get_tree().call_group("HUD", "combo_score", string_damage)
 
 
-func _whiff() -> void:
+## A strike the blade missed with, whose cut goes on (Reflections): it is a miss until the cut lands (flew_on). What that then adds.
+func _let_go() -> Dictionary:
+	var out := {"links": _links, "streak": _streak_add if spare_whiff <= 0.0 else 0, "move": move_name(_shape_id), "tags": _tags(), "mult": _run_mult(), "bonus": _bonus_mult()}
+	_whiff(true)
+	return out
+
+
+## Its cut landed: the strike counts after all (Drayton, Dec 30 2026), maybe with the next one already under way.
+func flew_on(was: Dictionary) -> void:
+	_string_hits += 1
+	streak += int(was.streak)
+	_quality += float(GRADE_LINK[1])
+	player.get_tree().call_group("HUD", "combo_hit", combo + int(was.links), was.move, was.tags, false, was.mult, 1, "", was.bonus)
+	_add_count(int(was.links))
+
+
+## `quiet`: the HUD doesn't say so (yet).
+func _whiff(quiet := false) -> void:
 	_whiffed = true
 	_counted = true
 	if spare_whiff > 0.0:
 		return
 	if running():                                    # it adds nothing, and costs nothing but the time
 		streak = maxi(streak - _streak_add, 0)
-		if player.in_fight():
+		if player.in_fight() and not quiet:
 			player.get_tree().call_group("HUD", "combo_whiff")
 		return
 	_string_serial += 1
@@ -230,7 +247,8 @@ func _whiff() -> void:
 	if had:
 		string_damage = 0.0
 		player.get_tree().call_group("HUD", "combo_string_start")
-		player.get_tree().call_group("HUD", "combo_whiff")
+		if not quiet:
+			player.get_tree().call_group("HUD", "combo_whiff")
 var _step_grade := 1
 var flawless_count := 0          # Flawless hits in this combo (_judge)
 var _true := false               # this step was called for with a true click...
@@ -2463,11 +2481,14 @@ func _sweep() -> void:
 			_shock_done = true
 			_shockwave()
 		var line := (_shape.to as Vector2) - (_shape.from as Vector2)
-		player.reflections.on_strike(float(_step.dmg) * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k),
+		var cut: Node3D = player.reflections.on_strike(float(_step.dmg) * _beat_mult() * _role_mult() * _affix_mult() * lerpf(1.0, CHARGE_DMG, _charge_k),
 				_view_dir_world(line.normalized()) if line.length() > 1.0 else Vector3.ZERO, _perfect and not _sloppy, _hit_ids,
 				_beat_len() / maxf(_speed, 0.001), _ctx)
 		if not _step_hit and _hit_ids.is_empty() and not _whiffed:
-			_whiff()
+			if cut != null:
+				cut.lands = _let_go()                # it may still land
+			else:
+				_whiff()
 		if _move_chain:
 			viewmodel.combo_trail(false)
 			_chain_next()                            # primed and clicked: straight into the special step

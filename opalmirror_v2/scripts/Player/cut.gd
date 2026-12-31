@@ -1,7 +1,7 @@
 extends Node3D
 ## A cut: what a strike, a dash or a thrown body leaves in the world once it is on its way (Reflections, notes/reflections.md).
-## An arc of blade that flies the way it was swung, or a ring that rolls out from where it began. It hits each enemy once, stops at
-## walls, and never makes another cut. With Still Life it then hangs where it ended, and cuts whoever touches it.
+## An arc of blade that flies where you aimed, or a ring that rolls out from where it began. It hits each enemy once, skims along a
+## floor it comes down on, stops at walls, and never makes another cut. With Still Life it then hangs where it ended, and cuts whoever touches it.
 ## No class_name: Reflections preloads it.
 
 const SHADER := preload("res://shaders/skills/blade_cut.gdshader")
@@ -14,6 +14,9 @@ const RING_SLICES := 56
 const STEEP := 0.7
 const REACH_UP := 0.9            # a cut catches bodies this far above or below its line
 const DEEP := 0.6                # m before and behind it that a hanging one still cuts: a blade's depth
+const FLOOR := 0.65              # a surface this level is a floor...
+const DIVE := 0.85               # ...and a cut going down steeper than this ends in it
+const SKIM := 0.4                # m above it that it goes on
 const FADE := 0.25               # the last share of the way it fades over
 
 static var _arc: ArrayMesh
@@ -32,6 +35,8 @@ var colour := STEEL
 var hit := {}                    # enemy ids it is done with
 var gone := 0.0
 var hang := 0.0                  # s it hangs once it stops (Still Life)
+var own := false                 # a strike of yours goes on as this one: its hits fill the combo timer...
+var lands := {}                  # ...and the first counts for the strike, if the blade missed (MeleeCombo.flew_on)
 var _hanging := false
 var _again := {}                 # enemy id -> s until it cuts them again
 var _mat := ShaderMaterial.new()
@@ -49,15 +54,20 @@ func _ready() -> void:
 	mi.custom_aabb = AABB(Vector3(-reach, -2, -reach), Vector3(reach * 2.0, 4, reach * 2.0)) if ring else AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
 	add_child(mi)
 	if not ring:
-		var flat := dir.cross(Vector3.UP).normalized()
-		if absf(side.y) > STEEP:                     # a chop leans over: seen end on it was a line down the middle of the screen
-			side = flat * (signf(side.dot(flat)) if absf(side.dot(flat)) > 0.01 else 1.0) * sqrt(1.0 - STEEP * STEEP) + Vector3.UP * STEEP * signf(side.y)
-		var x := (side - dir * side.dot(dir)).normalized()
-		if x.y < -0.01:
-			x = -x                                   # (which end is up makes no difference)
-		global_basis = Basis(x, (-dir).cross(x).normalized(), -dir).scaled_local(Vector3(half / HALF, 1, 1))
+		_turn()
 	gone = from_r
 	_show()
+
+
+## Its mesh, the way it goes.
+func _turn() -> void:
+	var flat := dir.cross(Vector3.UP).normalized()
+	if absf(side.y) > STEEP and flat != Vector3.ZERO:       # a chop leans over: seen end on it was a line down the middle of the screen
+		side = flat * (signf(side.dot(flat)) if absf(side.dot(flat)) > 0.01 else 1.0) * sqrt(1.0 - STEEP * STEEP) + Vector3.UP * STEEP * signf(side.y)
+	var x := (side - dir * side.dot(dir)).normalized()
+	if x.y < -0.01:
+		x = -x                                       # (which end is up makes no difference)
+	global_basis = Basis(x, (-dir).cross(x).normalized(), -dir).scaled_local(Vector3(half / HALF, 1, 1))
 
 
 func _physics_process(delta: float) -> void:
@@ -75,11 +85,18 @@ func _physics_process(delta: float) -> void:
 		var wall := get_world_3d().direct_space_state.intersect_ray(q)
 		_fly(global_position, to if wall.is_empty() else wall.position)
 		global_position = to
-		if not wall.is_empty():
+		if not wall.is_empty() and wall.normal.y > FLOOR and dir.y > -DIVE:
+			dir = dir.slide(wall.normal).normalized()        # aimed low, it still reaches whoever stands further on
+			global_position = wall.position + wall.normal * SKIM
+			_turn()
+		elif not wall.is_empty():
 			FX.burst(get_parent(), wall.position, colour, 8, 3.0, 0.09, -4.0, 0.3)
 			over = true
 			if hang > 0.0:
 				global_position = wall.position - dir * 0.1
+	if over and not lands.is_empty():
+		lands = {}
+		by.missed()
 	if over and hang > 0.0:
 		_stay()
 		return
@@ -168,6 +185,13 @@ func _meet(e: Enemy, way: Vector3) -> void:
 		return                                       # behind a wall: it may still come round
 	hit[e.get_instance_id()] = true
 	by.touch(e, mult, way)
+	if not own or _hanging:
+		return
+	if lands.is_empty():
+		by.p.melee.refill()
+	else:
+		by.p.melee.flew_on(lands)
+		lands = {}
 
 
 ## A crescent, flat along the way it flies, with a thin upright edge so it still shows seen from behind.

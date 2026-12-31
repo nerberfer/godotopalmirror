@@ -87,12 +87,41 @@ func _each() -> void:
 		near = _enemy(Vector3(0, 0, 2.0))
 		far = _enemy(Vector3(0, 0, 8.0))
 		back = _enemy(Vector3(0, 0, 15.5))
+		back.set_physics_process(false)              # (it got pushed into reach now and then)
+		back.global_position = p.global_position + p._look_flat() * 15.5 + Vector3.DOWN * 0.9
 		await _swing(timed)
 		var links: int = m.combo
 		await _frames(50)
 		_check("Loosed Edge, %s" % ["timed" if timed else "untimed"], (_hp(far) < 100000.0) == timed and _hp(back) == 100000.0, "%s, %s at %s, reach %s" % [_hp(far), _hp(back), back.global_position - p.global_position, game.stats.reach])
-		_check("...adds nothing to the combo", m.combo <= links)
+		_check("...adds nothing more to a strike that landed", m.combo <= links)
 		_check("...and is gone", _cuts() == 0)
+
+	# a strike the blade missed with counts when its cut lands, once; one that meets nobody doesn't
+	for there in [true, false]:
+		await _reset()
+		_on(["loosed_edge"])
+		m._add_count(3)
+		m.time_left = 2.0
+		if there:
+			far = _enemy(Vector3(0, 0, 6.0))
+			_enemy(Vector3(0, 0, 8.5))
+		var was: Array = [m.combo, m.streak]
+		await _swing()
+		await _frames(50)
+		_check("Loosed Edge, only the cut %s: combo and multiplier" % ("lands" if there else "flies, at nobody"), (m.combo == 1 and m.streak == 1 and m.time_left > 3.0) if there else (m.combo == 0 and m.streak == 0 and m.time_left < 2.0),      # (_swing starts the count at 0)
+				"%s to %s, streak %s, %.1f s" % [was, m.combo, m.streak, m.time_left])
+	# aimed up it passes over who stands ahead and meets who hangs there; aimed at the floor it skims on to who stands further
+	for pitch: float in [28.0, -25.0]:
+		await _reset()
+		_on(["loosed_edge"])
+		far = _enemy(Vector3(0, 0, 7.0))
+		var high = _enemy(Vector3(0, 0, 7.0))
+		high.set_physics_process(false)
+		high.global_position = p.global_position + p._look_flat() * 7.0 + Vector3.UP * 3.4
+		p.camera.rotation.x = deg_to_rad(pitch)
+		await _swing()
+		await _frames(50)
+		_check("Loosed Edge aimed %s" % ("up" if pitch > 0 else "down"), (_hp(high) < 100000.0) == (pitch > 0) and (_hp(far) < 100000.0) == (pitch < 0), "%s high, %s on the floor" % [_hp(high), _hp(far)])
 
 	# ---- Full Moon ----
 	await _reset()
