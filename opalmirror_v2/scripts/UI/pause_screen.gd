@@ -11,7 +11,7 @@ var list: MenuList
 var _back: ColorRect
 var _where: Label
 var _tw: Tween
-var _dev_floor := 5
+var _dev_floor := 1
 
 
 func _ready() -> void:
@@ -31,7 +31,7 @@ func _ready() -> void:
 	_back.add_child(list)
 
 
-## In the hub, bottom left: "Developer run: floor < 5 >" starts a run on any floor with a typical build (best-run
+## In the hub, bottom left: "Developer run: floor < 1 >" starts a run on any floor with a typical build (best-run
 ## records off); below 1, on a test floor (Game.start_test).
 func add_dev_row() -> void:
 	var row := HBoxContainer.new()
