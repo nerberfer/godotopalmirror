@@ -64,10 +64,12 @@ static func raw(kind: String, type: String, rarity := 0, boss := false, part := 
 	return _dress(_parts(kind, type, rarity, boss, part))
 
 
-## A whole weapon, its head on its shaft, life size and centred.
-static func weapon(head: Dictionary, haft: Dictionary, gem := "") -> Node3D:
+## A whole weapon, its head and pommel on its shaft, life size and centred.
+static func weapon(head: Dictionary, haft: Dictionary, gem := "", pommel = null) -> Node3D:
 	var item := Node3D.new()
 	item.add_child(Weapon3D.haft_model(Weapon3D.POOL[head.type], haft.type, ItemDB.look_of(haft), haft.get("part", "")))
+	if pommel != null:
+		item.add_child(Weapon3D.pommel_model(pommel, item.get_child(0)))
 	item.add_child(Weapon3D.head_model(head.type, ItemDB.look_of(head), head.get("part", "")))
 	Weapon3D.set_gems(item, gem)
 	item.set_meta("tint", Color.WHITE)

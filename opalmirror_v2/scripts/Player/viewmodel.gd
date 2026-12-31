@@ -452,7 +452,7 @@ func rebuild() -> void:
 	_w3d_rect.visible = _use3d
 	_w3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _use3d else SubViewport.UPDATE_DISABLED
 	if _use3d:
-		_w3d.assemble(head, haft, gem)
+		_w3d.assemble(head, haft, gem, Game.equipped.get("pommel"))
 		if _off:
 			_off.set_class(Game.player_class)
 			_off.fit_hand(head.type)

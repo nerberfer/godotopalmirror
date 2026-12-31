@@ -1,5 +1,5 @@
 extends TextureRect
-## What you carry, whole, as its real 3D model: the weapon with its head and shaft, the shield with its face, rim and
+## What you carry, whole, as its real 3D model: the weapon with its head, shaft and pommel, the shield with its face, rim and
 ## emblem, the staff or the hook (inventory). Drawn once each time it changes, at the screen's own resolution, so it follows
 ## the models by itself. The items' flat pictures (assets/ui/items) are made in the same light by tools/ui/item_pictures.gd.
 ## No class_name on purpose: its users preload it.
@@ -76,7 +76,9 @@ func show_weapon(gear: Dictionary) -> void:
 		_show("", null)
 		return
 	var gem: String = gear.gem.type if gear.get("gem") != null else ""
-	_show("weapon|%s|%s|%s|%s|%s|%s|%s" % [head.get("part", ""), haft.get("part", ""), head.type, ItemDB.look_of(head), haft.type, ItemDB.look_of(haft), gem], func(): return WareModel.weapon(head, haft, gem), Vector3(0, -30, -76), 1.5)
+	var pommel = gear.get("pommel")
+	_show("weapon|%s|%s|%s|%s|%s|%s|%s|%s" % [head.get("part", ""), haft.get("part", ""), head.type, ItemDB.look_of(head), haft.type, ItemDB.look_of(haft), gem, "" if pommel == null else pommel.type + pommel.get("part", "")],
+			func(): return WareModel.weapon(head, haft, gem, pommel), Vector3(0, -30, -76), 1.5)
 
 
 ## What your class holds in its other hand.

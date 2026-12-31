@@ -90,7 +90,7 @@ func _ready() -> void:
 
 
 ## Builds the model for the equipped parts (head must be supported).
-func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
+func assemble(head: Dictionary, haft: Dictionary, gem, pommel = null) -> void:
 	if _model:
 		_model.queue_free()
 	_model = Node3D.new()
@@ -99,6 +99,10 @@ func assemble(head: Dictionary, haft: Dictionary, gem) -> void:
 	var haft_node := haft_model(pool, haft.type, ItemDB.look_of(haft), haft.get("part", ""))
 	_model.add_child(haft_node)
 	_prep(haft_node, haft)
+	if pommel != null:
+		var pommel_node := pommel_model(pommel, haft_node)
+		_model.add_child(pommel_node)
+		_prep(pommel_node, pommel)
 	var head_node := head_model(head.type, ItemDB.look_of(head), head.get("part", ""))
 	_model.add_child(head_node)       # head origin = the haft's top = model origin
 	_head = head_node
@@ -124,6 +128,34 @@ static func haft_model(pool: String, type: String, look: String, part := "") -> 
 	if PartModel.has(part):
 		return PartModel.make(part, pool)
 	return piece("hafts_" + pool, "%s_%s" % [type, look])
+
+
+const PommelModel := preload("res://scripts/World/pommel_model.gd")
+const PLAIN_POMMEL := 0.62           # the plain ones are modelled larger than a shaft is thick ...
+const PLAIN_TOP := 0.085             # ... with their collar's rim this far above their origin
+const POMMEL_OVER := 0.01            # how much of the shaft's end goes into the collar
+
+## The pommel, sitting on the end of this shaft (its own end cap goes in or stays as a ferrule above it).
+static func pommel_model(item: Dictionary, haft_node: Node3D) -> Node3D:
+	var out := Node3D.new()
+	var named := PartModel.make(item.get("part", ""))
+	if named != null:
+		out.add_child(named)
+	else:
+		var plain := PommelModel.build(item.type)
+		plain.scale = Vector3.ONE * PLAIN_POMMEL
+		plain.position.y = -PLAIN_TOP * PLAIN_POMMEL
+		out.add_child(plain)
+	var end := 0.0
+	for mi: MeshInstance3D in _parts(haft_node):
+		var x := mi.transform
+		var p := mi.get_parent()
+		while p != haft_node:
+			x = (p as Node3D).transform * x
+			p = p.get_parent()
+		end = minf(end, (x * mi.mesh.get_aabb()).position.y)
+	out.position.y = end + POMMEL_OVER
+	return out
 
 
 ## Puts the gem in each of a head's sockets, in the setting its look is made with; "" for empty settings.
@@ -246,7 +278,10 @@ static func _filter(mi: MeshInstance3D, tint := Color.WHITE) -> void:
 	for i in mi.mesh.get_surface_count():
 		if mi.mesh.surface_get_material(i).resource_name.begins_with("fx_"):      # (its own shader: PartModel)
 			continue
-		var mat := (mi.mesh.surface_get_material(i) as StandardMaterial3D).duplicate() as StandardMaterial3D
+		var own := mi.mesh.surface_get_material(i) as StandardMaterial3D
+		if own == null:                                       # (a plain pommel: the flasks' painted shader)
+			continue
+		var mat := own.duplicate() as StandardMaterial3D
 		mat.albedo_color *= tint
 		mi.set_surface_override_material(i, mat)
 
