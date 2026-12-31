@@ -164,7 +164,7 @@ func showing() -> Dictionary:
 	if p._phantom and p._dash_t > 0.0:
 		out.smear = 1.0
 	var fast := (p._momentum_mult() - 1.0) / Player.MOMENTUM_MAX
-	if Game.perk("swing_weight") and (p._hook_state == "zip" or p.melee._ctx == "grapple" and p.melee.phase != ""):
+	if Game.perk("swing_weight") and (p._hook_state in ["zip", "swing"] or p._swing_free or p.melee._ctx == "grapple" and p.melee.phase != ""):
 		fast = maxf(fast, clampf(maxf(p.velocity.length(), p.melee.grapple_speed) / 25.0, 0.0, 1.0))
 	if fast > 0.15:
 		out.lines = fast
@@ -496,6 +496,11 @@ func on_hit(e: Enemy, dmg: float) -> void:
 
 # ---------------- combo steps (MeleeCombo) ----------------
 
+## A grapple strike hits this much harder per m/s you come in with over a run, up to SPEED_MOST.
+const SPEED_DMG := 0.02
+const SPEED_MOST := 0.4
+
+
 ## Damage for this step whoever it hits.
 func step_mult(m: MeleeCombo) -> float:
 	var k := 1.0
@@ -505,6 +510,8 @@ func step_mult(m: MeleeCombo) -> float:
 		k *= 1.0 + CURTAIN_KILL * mini(m.kills.count, CURTAIN_KILLS)
 	if m._ctx == "dash" and p.dashed_back and Game.perk("backstep"):
 		k *= 1.25
+	if m._ctx == "grapple":                            # speed is damage (Drayton, Dec 31 2026)
+		k *= 1.0 + minf(SPEED_DMG * maxf(m.grapple_speed - Player.RUN_SPEED, 0.0), SPEED_MOST)
 	if m._ctx == "grapple" and Game.perk("swing_weight"):
 		k *= 1.0 + 0.02 * m.grapple_speed
 	if m._ctx == "dash":

@@ -174,12 +174,12 @@ const HOOKS := {
 	"grapnel": {"name": "Grapnel", "enemy": "zip", "desc": "Reels 25% faster and refunds your air dash and wall jumps."},
 }
 const CHAINS := {
-	"rope": {"name": "Hemp Rope", "range": 16.0, "reel": 15.0, "desc": "Light and quick."},
-	"iron": {"name": "Iron Chain", "range": 21.0, "reel": 16.0, "desc": "A solid all-rounder."},
-	"long": {"name": "Long Chain", "range": 30.0, "reel": 14.0, "desc": "Reaches across the biggest rooms."},
-	"spring": {"name": "Spring Coil", "range": 18.0, "reel": 17.0, "launch": 1.35, "desc": "You keep much more speed when the reel ends."},
+	"rope": {"name": "Hemp Rope", "range": 20.0, "reel": 15.0, "desc": "Light and quick."},
+	"iron": {"name": "Iron Chain", "range": 24.0, "reel": 16.0, "desc": "A solid all-rounder."},
+	"long": {"name": "Long Chain", "range": 34.0, "reel": 14.0, "desc": "Reaches across the biggest rooms."},
+	"spring": {"name": "Spring Coil", "range": 21.0, "reel": 17.0, "launch": 1.35, "desc": "You keep much more speed when the reel ends."},
 }
-const NO_CHAIN := {"range": 11.0, "reel": 11.0}   # every chain (even Rusted) beats this
+const NO_CHAIN := {"range": 14.0, "reel": 11.0}   # every chain (even Rusted) beats this
 const REEL_PER_RARITY := 0.08     # reel speed +8% per rarity step of the chain (no chain: the hook's)
 const GLOVES := {
 	"leather": {"name": "Leather Glove", "cooldown": 1.2, "charges": 1, "desc": "Quick to reload."},
@@ -285,7 +285,7 @@ const CLASSES := {
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
-		"desc": "Tap to fly to an enemy or wall, hold to pull the enemy to you.",
+		"desc": "Tap to fly to an enemy or wall. Hold to pull the enemy to you, or to swing from stone overhead. The faster you strike, the harder.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: kills restore a spell charge. Always knows Arcane Bolt",

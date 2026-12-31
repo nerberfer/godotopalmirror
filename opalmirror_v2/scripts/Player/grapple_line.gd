@@ -70,7 +70,7 @@ static func _rope_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## state: Player._hook_state ("fly", "zip", "hold"); k: 0..1 how far the hook has flown.
+## state: Player._hook_state ("fly", "zip", "hold", "swing"); k: 0..1 how far the hook has flown.
 func draw(from: Vector3, to: Vector3, hook_type: String, state := "zip", k := 1.0) -> void:
 	if state != "back":
 		_back_t = -1.0
@@ -96,7 +96,7 @@ func draw(from: Vector3, to: Vector3, hook_type: String, state := "zip", k := 1.
 	# the hook: claws toward where it flies, its eye where the rope ends
 	var rope_end := to
 	if _hook3d:
-		var back := minf(_hook_reach, len * 0.5) if state in ["zip", "hold"] else 0.0
+		var back := minf(_hook_reach, len * 0.5) if state in ["zip", "hold", "swing"] else 0.0
 		rope_end = to - dir * back
 		_hook3d.global_position = rope_end
 		if len > 0.05:

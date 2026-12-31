@@ -376,6 +376,12 @@ func set_guard(cur: float, mx: float, broken: bool, has_shield: bool) -> void:
 	if _arcs:
 		_arcs.set_offhand(cur, mx, broken, has_shield)
 
+## Grappler: what you aim at would hold your weight.
+func set_swing_aim(on: bool) -> void:
+	if _arcs:
+		_arcs.swing_aim = on
+
+
 ## Arcanist: a movement-primed cast flashes its spell name beside the reticle as it fires
 ## (Drayton, Dec 13 2026: a preview on every move popped up constantly while bunnyhopping).
 const SPELL_FLASH := 0.9           # s on screen, fading over the last SPELL_FADE

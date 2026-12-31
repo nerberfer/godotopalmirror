@@ -232,7 +232,7 @@ var _zip_age := 0.0
 var _grapple_strike_t := 0.0
 var hook_charges := 0
 var _hook_reload := 0.0
-var _hook_state := ""            # "", "fly" (hook in the air), "taut" (caught an enemy: fly or pull?), "zip" (reeling you in), "hold" (chain on a pulled enemy)
+var _hook_state := ""            # "", "fly" (hook in the air), "taut" (caught: tap or hold?), "zip" (reeling you in), "hold" (chain on a pulled enemy), "swing" (you hang from it)
 var _hook_press := 0.0           # s since the grapple was pressed...
 var _hook_held := false          # ...and it hasn't been let go since
 var _hook_point := Vector3.ZERO
@@ -245,6 +245,27 @@ var _hook_ring := false
 var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
 var _grapple_vis: GrappleLine
+# --- swinging (Drayton, Dec 31 2026: "real rope swinging", "speed is damage"): hold on stone well above you ---
+const SWING_ABOVE := 3.0         # m over your eye the hook must sit; lower than that and holding zips you there as a tap does
+const SWING_CLEAR := 1.4         # m your feet pass over the floor at the bottom of the arc: a long rope is reeled in to that...
+const SWING_REEL := 11.0         # ...at this many m/s
+const SWING_MIN := 6.0           # shortest rope it is reeled in to (on less, you spin)
+const SWING_FALL := 2.2          # gravity on the way down (plain gravity on the way up, so every arc gains speed)
+const SWING_PUMP := 6.0          # m/s2 you add by pushing along the arc...
+const SWING_BRAKE := 14.0        # ...or take off by pushing against it
+const SWING_KICK := 6.0          # m/s along your look the catch gives you at the least
+const SWING_MAX := 23.0          # m/s on the rope
+const SWING_HOP := 3.0           # m/s up as you let go on the way up, more with a jump
+const SWING_BACK := 0.35         # s on the rope before letting go gives the hook back: swing to swing
+const SWING_BLOCKED := 0.25      # s with stone between you and the hook, and the rope slips off
+var _swing_len := 0.0            # m of rope let out now...
+var _swing_to := 0.0             # ...and what it's reeled in to
+var _swing_t := 0.0
+var _swing_cut := 0.0
+var swing_aim := false           # you're aiming at stone you could swing from
+var swing_strike := false        # the last grapple strike came out of a swing
+var _swing_free := false         # let go of a swing and not landed yet: still a grapple strike
+var _hook_n := Vector3.ZERO      # which way the stone the hook bit faces
 const ROPE_DEPTH := 0.5          # how far into the world the rope starts (under the launcher's eye on screen)
 # ---- staff (Arcanist off-hand) ----
 const ARCANIST_WEAPON_MULT := 0.8
@@ -496,6 +517,13 @@ func _physics_process(delta):
 	if _hook_state == "zip" and _zip_step(delta):
 		_finish_move(delta, false, RUN_SPEED)
 		return
+	if _hook_state == "swing":
+		_swing_step(delta)
+		_finish_move(delta, false, RUN_SPEED)
+		return
+	if _swing_free and is_on_floor():
+		_swing_free = false
+		_grapple_strike_t = DASH_ATTACK_WINDOW         # a strike as you touch down still counts
 
 	var on_floor := is_on_floor()
 	var run_speed: float = RUN_SPEED * Game.stats.move_speed
@@ -1036,6 +1064,8 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 		if _slide_dust_t <= 0.0 and on_floor:
 			_slide_dust_t = 0.05
 			FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
+	elif _hook_state == "swing" and Game.settings.screen_shake:      # leaning with the rope
+		roll = -SLIDE_ROLL * clampf((_hook_point - _rope_at()).normalized().dot(head.global_transform.basis.x) * 1.5, -1.0, 1.0)
 	if alive:
 		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
 		swing_roll += deg_to_rad(MANTLE_LEAN) * haul                  # ... or onto the hand on the ledge
@@ -2313,6 +2343,8 @@ func _update_grapple(delta: float) -> void:
 		_hook_t -= delta
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
+	swing_aim = _aims_swing()
+	get_tree().call_group("HUD", "set_swing_aim", swing_aim)
 	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
 	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 	var eye = viewmodel.rope_eye_frac()
@@ -2356,6 +2388,8 @@ func _fire_hook() -> void:
 	_hook_miss = false
 	_hook_ring = false
 	_hook_node = null
+	_hook_n = Vector3.ZERO
+	_swing_free = false
 	# vault hook rings get generous aim assist (inside RING_RANGE)
 	var best_ring := 1e9
 	for node in get_tree().get_nodes_in_group("HookRing"):
@@ -2410,6 +2444,7 @@ func _fire_hook() -> void:
 			_hook_miss = true
 		else:
 			_hook_point = hit.position
+			_hook_n = hit.normal
 			var col: Object = hit.collider
 			if col is Node and (col as Node).is_in_group("HookRing"):
 				_hook_node = col as Node3D
@@ -2464,14 +2499,22 @@ func _hook_land() -> void:
 	_hook_enemy = null
 	if Game.perk("free_zip"):
 		_hook_reload += float(st.hook_cd) * 0.5
-	_start_zip(false)
+	if _can_swing():
+		_hook_state = "taut"
+	else:
+		_start_zip(false)
 
 
 ## The hook is in an enemy. Let go and you fly to it; keep holding and it's dragged to you (Drayton, Dec 31 2026: your choice, where
 ## its size used to decide). Heavy ones only lurch a few steps your way; what can't move at all pulls you in instead.
 func _hook_choose() -> void:
 	var e := _hook_enemy
-	if e == null or not is_instance_valid(e) or e.is_dead:
+	if e == null and _hook_n != Vector3.ZERO:          # in the stone overhead
+		if not _hook_held:
+			_start_zip(false)
+		elif _hook_press >= HOOK_HOLD:
+			_start_swing()
+	elif e == null or not is_instance_valid(e) or e.is_dead:
 		_hook_state = ""
 	elif not _hook_held:
 		_start_zip(true)
@@ -2550,7 +2593,7 @@ func _prime_grapple_move() -> void:
 func grapple_strike_ready() -> bool:
 	if Game.player_class != "grappler" or not Game.stats.grapple:
 		return false
-	if _grapple_strike_t > 0.0:
+	if _grapple_strike_t > 0.0 or _swing_free or _hook_state == "swing":
 		return true
 	if _hook_state == "zip" and not _zip_to_enemy:
 		return true
@@ -2559,6 +2602,7 @@ func grapple_strike_ready() -> bool:
 
 ## The swing takes over the reel. A light target keeps its existing yank.
 func release_grapple_for_strike() -> void:
+	swing_strike = _hook_state == "swing" or _swing_free
 	if _hook_state != "":
 		_hook_state = ""
 		_hook_enemy = null
@@ -2567,6 +2611,125 @@ func release_grapple_for_strike() -> void:
 		_zip_to_enemy = false              # the rope reels back in (_update_grapple)
 	_cling_t = 0.0
 	_grapple_strike_t = 0.0
+	_swing_free = false
+
+
+## The hook is in stone far enough overhead to hang from. (With Climber's Grip a held hook hangs you on the wall itself, so
+## there only ceilings swing.)
+func _can_swing() -> bool:
+	return _hook_n != Vector3.ZERO and _hook_point.y - camera.global_position.y >= SWING_ABOVE \
+			and not (Game.stats.glove == "cling" and _hook_n.y > -0.4)
+
+
+func swinging() -> bool:
+	return _hook_state == "swing"
+
+
+## You're aiming at stone you could swing from right now (the bow over the crosshair).
+func _aims_swing() -> bool:
+	if hook_charges < 1 or _hook_state != "" or camera.global_rotation.x < 0.12:
+		return false
+	var from: Vector3 = camera.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * float(Game.stats.hook_range), 1 | 4 | 32)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.position.y - from.y < SWING_ABOVE or Game.stats.glove == "cling" and hit.normal.y > -0.4:
+		return false
+	var c := hit.collider as Node
+	return not (c.is_in_group("NoHook") or c.is_in_group("HookRing") or c is Enemy or c.get_parent() is Enemy)
+
+
+func _start_swing() -> void:
+	Sfx.play("grapple_zip", -5.0, 0.8)
+	_hook_state = "swing"
+	_swing_t = 0.0
+	_swing_cut = 0.0
+	_sliding = false
+	_crouching = false
+	_dash_t = 0.0
+	_mantle_want = 0.0
+	_fov_kick = 5.0
+	var rope := _hook_point - _rope_at()
+	_swing_len = rope.length()
+	_swing_to = _swing_len * 0.92
+	# never so long that the bottom of the arc drags you over the floor
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 40.0, 1)
+	q.exclude = [get_rid()]
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not floor_hit.is_empty():
+		_swing_to = minf(_swing_to, _hook_point.y - floor_hit.position.y - FEET - 0.3 - SWING_CLEAR)
+	_swing_to = maxf(_swing_to, minf(_swing_len, SWING_MIN))
+	# the rope turns what speed you have (a fall too) along the arc
+	var n := rope.normalized()
+	var along: Vector3 = velocity.slide(n)
+	var way: Vector3 = along if along.length() > 1.0 else (-camera.global_transform.basis.z).slide(n)
+	if way.length() > 0.01:
+		velocity = way.normalized() * clampf(lerpf(along.length(), velocity.length(), 0.7), SWING_KICK, SWING_MAX)
+	_prime_grapple_move()
+
+
+## Where on you the rope pulls.
+func _rope_at() -> Vector3:
+	return global_position + Vector3.UP * 0.3
+
+
+## Hanging from the hook: a pendulum you can push along with the movement keys. Letting go keeps the speed.
+func _swing_step(delta: float) -> void:
+	_swing_t += delta
+	var jumped := Input.is_action_just_pressed("jump")
+	var from := _rope_at()
+	var rope := _hook_point - from
+	var q := PhysicsRayQueryParameters3D.create(from, _hook_point - rope.normalized() * 0.6, 1)
+	q.exclude = [get_rid()]
+	_swing_cut = _swing_cut + delta if not get_world_3d().direct_space_state.intersect_ray(q).is_empty() else 0.0
+	if jumped or not _hook_held or _swing_cut > SWING_BLOCKED:
+		_end_swing(jumped)
+		return
+	_fall_speed = 0.0
+	var n := rope.normalized()
+	if velocity.y < 0.0:
+		velocity.y -= gravity * (SWING_FALL - 1.0) * delta
+	# push along the arc, or against it
+	var input_dir := Input.get_vector("left", "right", "forward", "back")
+	var push: Vector3 = head.global_transform.basis * Vector3(input_dir.x, 0, input_dir.y)
+	push = push.slide(n)
+	if push.length() > 0.05 and n.y > 0.35:           # (not once you are level with the hook)
+		push = push.normalized()
+		var on := velocity.normalized().dot(push)
+		velocity += push * (SWING_PUMP if on > -0.2 else SWING_BRAKE) * delta
+	if is_on_floor():
+		_swing_to = maxf(_swing_to - 3.0 * delta, SWING_MIN)
+	_swing_len = move_toward(_swing_len, _swing_to, SWING_REEL * delta)
+	# taut: nothing carries you further out than the rope, and what's too long is hauled in
+	var over := rope.length() - _swing_len
+	if over > -0.05:
+		var out := -velocity.dot(n)
+		velocity += n * (out + clampf(over / delta * 0.25, 0.0, SWING_REEL * 1.2))
+	velocity = velocity.limit_length(SWING_MAX)
+	melee.keep_primed()
+
+
+func _end_swing(jumped: bool) -> void:
+	_hook_state = ""
+	_hook_n = Vector3.ZERO
+	_swing_free = true
+	if velocity.y > 0.0 or jumped:
+		velocity.y += SWING_HOP + (2.0 if jumped else 0.0)
+	if jumped:
+		velocity.y = maxf(velocity.y, JUMP_VELOCITY)
+		_mantle_want = MANTLE_EARLY                # (a ledge in reach: you haul yourself onto it)
+		Sfx.play("jump")
+		if Game.perk("slingshot"):
+			velocity *= 1.3
+	var launch := float(Game.stats.hook_launch)
+	if launch > 1.0:                                   # Spring Coil
+		velocity *= 1.15
+	if Game.stats.hook == "grapnel":
+		_air_dashes = _max_air_dashes(Game.stats)
+		_walljumps = 0
+	if _swing_t >= SWING_BACK:
+		hook_back()
+	_fov_kick = 5.0
 
 
 ## Climber's Grip, zipping to a wall with the grapple still held: it reels you all the way in.

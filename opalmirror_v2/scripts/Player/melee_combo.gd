@@ -990,7 +990,7 @@ func _sure_crit(e: Enemy) -> bool:
 func next_blow(e: Enemy) -> float:
 	if not handles_current():
 		return 0.0
-	var was := [_step, _ctx, _perfect, _finisher, _step_counter, _step_counter_kind, _specials, streak, step_i, _looped, _step_grade, _carried]
+	var was := [_step, _ctx, _perfect, _finisher, _step_counter, _step_counter_kind, _specials, streak, step_i, _looped, _step_grade, _carried, grapple_speed]
 	var under_way := phase in ["wind", "charge", "active"] and not _step_hit
 	if not under_way:
 		_suppose_next()
@@ -1011,6 +1011,7 @@ func next_blow(e: Enemy) -> float:
 	_looped = was[9]
 	_step_grade = was[10]
 	_carried = was[11]
+	grapple_speed = was[12]
 	if KillBlows.sooner(e) != "":
 		var does := e.damage_from(dmg)
 		var needs := e.health_component.health * 1.01 + 0.01
@@ -1063,6 +1064,7 @@ func _suppose_next() -> void:
 		timed = true
 		next = step_i + 1
 	_ctx = ctx
+	grapple_speed = player.velocity.length() if ctx == "grapple" else 0.0
 	_perfect = timed
 	_looped = next >= _chain().size()
 	step_i = next % _chain().size()

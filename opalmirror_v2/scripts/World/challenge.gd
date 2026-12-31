@@ -25,6 +25,8 @@ const LIST := [
 		"how": "Run at the dummy and slide ({slide}). Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "hook", "name": "Grapple Strike", "goal": "Strike twice out of a grapple", "n": 2, "pic": "armed",
 		"how": "Tap {block} at the dummy to fly to it, then {attack}: that gives the hook back. Hold it to pull lighter enemies to you", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
+	{"id": "swing", "name": "Swing Strike", "goal": "Strike once out of a swing", "n": 1, "pic": "armed",
+		"how": "Look up until a bow shows over the crosshair. Hold {block} to swing, let go toward the dummy, then {attack}. Faster hits harder", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",
 		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
@@ -51,6 +53,7 @@ const NEAR := 0.9                # m past your reach that a strike out of a dash
 const WARN := 1.6                # s before a hit the coach names the answer
 const RUN_UP := 1.6              # m from its body: too close to get up to a slide
 const FROM := {"dash": 6.0, "jump": 2.5, "slide": 6.5}      # m from its body a strike out of one still gets to
+const SWING_FROM := 5.0          # m from its body you let go of a swing
 const STAY := 1.4                # s from the end of one to the next
 const CUE_WIDE := 200.0          # a longer line under the crosshair is two, clear of the panel
 
@@ -216,6 +219,8 @@ func _coach() -> Array:
 	var mode := String(ring.mode)
 	if mode == "armed" and def.id in ["dash", "jump", "slide", "mix", "chain"] and _to_next() > float(Game.stats.reach) + NEAR:
 		return ["Get close to the next dummy first" if def.id == "chain" else "Get closer first", false]      # (a strike that falls short loses the combo)
+	if def.id == "swing":
+		return _coach_swing()
 	if mode == "armed" and def.id == "jump" and _over_it():
 		return ["Look down at the dummy", false]
 	if mode == "armed":
@@ -248,6 +253,21 @@ func _coach() -> Array:
 		"hook":
 			return ["Grapple as the ring meets the circle: {block}", now]
 	return ["Finisher! {attack} as the ring meets the circle" if m._is_last() and not Game.kill_blows else "{attack} as the ring meets the circle", mode == "glow"]
+
+
+## Away from the dummy, up, hold, over to it, let go, strike.
+func _coach_swing() -> Array:
+	var p := _player
+	var close := _apart() < SWING_FROM
+	if p.swinging():
+		return ["Let go of {block}, then {attack}" if close else "Hold on, and push toward the dummy", close]
+	if p.grapple_strike_ready() and not p.is_on_floor():
+		return ["{attack}" if close else "Swing again: hold {block}", close]
+	if p.melee.phase != "":
+		return ["", false]
+	if p.is_on_floor() and _apart() < SWING_FROM:
+		return ["Step back from the dummy", false]
+	return ["Hold {block}" if p.swing_aim else "Face the dummy and look up", p.swing_aim]
 
 
 ## A dash, jump or slide by itself: no strike has to come before it (Drayton, Dec 27 2026), so it counts whenever you stand still or run.
@@ -342,6 +362,8 @@ func _on_landed(hit: Dictionary) -> void:
 				_add(true)
 		"hook":
 			_add(hit.move == "grapple")
+		"swing":
+			_add(hit.move == "grapple" and _player.swing_strike)
 		"chain":
 			_reached(hit)
 		"dodge":

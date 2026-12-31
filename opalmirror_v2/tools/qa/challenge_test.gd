@@ -135,6 +135,7 @@ func _skills() -> void:
 		var ch = await _play(c[0], c[1], true)
 		_check("%s: finished" % c[0], is_instance_valid(ch) and ch.done and _g.progress.challenges.get(c[0]) == 1, "%d of %d, %s" % [ch.count, ch.def.n, _g.equipped.head.type])
 		_check("%s: the coach says when" % c[0], c[2].all(_said), str(_lit.keys()))
+	await _swing()
 	_g.player_class = "guardian"
 	var ch = await _play("dash", ["jump"], true, 0.0, 12.0)
 	_check("another way of striking doesn't count", not ch.done and ch.count == 0)
@@ -148,6 +149,42 @@ func _skills() -> void:
 	for by: String in ["dash", "jump", "slide"]:
 		var got: Array = await _alone(by)
 		_check("a %s strike counts with no hit before it, first try" % by, got[0] and got[1] == 2, "%d strikes, %.1f s" % [got[1], got[2]])
+
+
+## The swing with real input, doing what the line under the crosshair says.
+func _swing() -> void:
+	_g.practice_challenge("swing", "grappler")
+	await _ticks(20)
+	var ch = _place().challenge
+	var p = get_first_node_in_group("Player")
+	var foe = _place().foes[0]
+	var said := {}
+	for t in 60 * 25:
+		await physics_frame
+		if ch.done:
+			break
+		var way: Vector3 = foe.global_position - p.global_position
+		p.get_node("Head").rotation.y = atan2(-way.x, -way.z)
+		var says: String = ch._coach()[0]
+		said[says] = true
+		p.camera.rotation.x = move_toward(p.camera.rotation.x, 0.9 if "look up" in says or says == "Hold {block}" else -0.3, 0.1)
+		for a in ["forward", "back"]:
+			Input.action_release(a)
+		if "Step back" in says:
+			Input.action_press("back")
+		elif p.swinging():
+			Input.action_press("forward")
+		if says == "Hold {block}" or "Hold on" in says or p._hook_state in ["fly", "taut"]:
+			Input.action_press("block")
+		else:
+			Input.action_release("block")
+		if says == "{attack}" and t % 2 == 0:
+			Input.action_press("attack")
+		else:
+			Input.action_release("attack")
+	for a in ["forward", "back", "block", "attack"]:
+		Input.action_release(a)
+	_check("swing: finished by doing what the coach says", ch.done, str(said.keys()))
 
 
 ## The movement strike `by` by itself with real input: away from the dummy with no combo going, then what the line under the crosshair says a
@@ -359,7 +396,7 @@ func _whole() -> void:
 	var C: Script = load("res://scripts/World/challenge.gd")
 	await _in_a_row("guardian", ["beat", "dash", "jump", "slide", "mix", "chain", "flawless", "dodge", "block", "exam"])
 	_check("the save keeps them, and no kills", SaveSlots.read(1).get("challenges", {}).size() == 10 and SaveSlots.read(1).get("killed", []).is_empty(), str(SaveSlots.read(1).get("challenges")))
-	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "mix", "chain", "flawless", "dodge", "exam"])
+	await _in_a_row("grappler", ["beat", "dash", "jump", "slide", "hook", "swing", "mix", "chain", "flawless", "dodge", "exam"])
 	await _in_a_row("arcanist", ["beat", "dash", "jump", "slide", "mix", "cast", "chain", "flawless", "dodge", "exam"])
 	_g.go_practice()
 	await _ticks(12)

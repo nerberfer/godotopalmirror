@@ -1706,7 +1706,7 @@ func _grappler() -> void:
 	p.velocity = Vector3(10, 0, 0)
 	m._ctx = "grapple"
 	m._start_step()
-	_check("Swing Weight: +2% a m/s", is_equal_approx(p.skill_fx.step_mult(m), 1.2), str(p.skill_fx.step_mult(m)))
+	_check("Swing Weight: +2% a m/s, on top of the speed every grapple strike counts", is_equal_approx(p.skill_fx.step_mult(m), 1.2 * (1.0 + PlayerSkills.SPEED_DMG * (10.0 - Player.RUN_SPEED))), str(p.skill_fx.step_mult(m)))
 	_check("Anchor Point: a grapple strike adds 1 more", m._links == (3 if m._earned() else 2), str(m._links))
 	m._end_now()
 	p.velocity = Vector3.ZERO
