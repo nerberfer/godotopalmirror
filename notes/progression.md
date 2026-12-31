@@ -27,14 +27,16 @@ What the pool sells while the skill tree is off (`Game.tree_rules` false, the no
 
 - Drayton: "we can replace it with a roll system that allows players to spend opal to purchase different chests which roll to unlock new items. that provides a sort of RNG that could keep players coming back".
 - One chest per slot, each roll dearer the fewer parts are left (Drayton, chosen over chests by playstyle or by price): "this dissuades the players from just opening one over and over for the legendary likelihood improvement, but it also rewards good runs by allowing players to try for the better legendary odds on chest types they've already opened a few of".
-- The reel (Drayton: "some sort of CSGO style spinning going on with the part sillouettes and rarities"): shapes edged in their rarity's colour run past a marker for 5 s and stop on the part, which then fills in with its name and effect. A click or key lands it. The part is rolled, paid for and saved before the reel turns. The strip is drawn by the real odds and never arranged to look like a near miss.
+- The reel (Drayton: "some sort of CSGO style spinning going on with the part sillouettes and rarities"): shapes edged in their rarity's colour run past a marker for 5 s and stop on the part, which then fills in with its name and effect. A click or key lands it. The part is rolled, paid for and saved before the reel turns. Never arranged to look like a near miss.
+  - Every part still in the chest runs past before the reel stops, and stands in a row under it, lit as the marker passes (Drayton, same day, after a gem roll: "there are duplicates sometimes but not all of the options are shown ... no legendary popped up"). Cards were drawn by the odds alone, so a full gem chest's reel showed no Legendary about half the time, though one could be won (2%). The cards left over are drawn by the odds, and a part doesn't come again within 3 cards (`Chests.strip`). What you win is still rolled by the odds, before the reel.
 - Claude's choices, for playtest:
   - Never a part twice. Weights 4/3/2/1 from Uncommon to Legendary; the chest shows its odds.
   - A chest's first roll is 3 opal and its last 40, rising by the same factor each time, so small and large chests cover the same range. All 59 cost about 930.
   - 14 parts for every class are there from the start (`START`, 2 or more a slot) and each class's Uncommon comes with the class.
   - A new save sees three chests (heads, boots, gems), the rest once it has opened three: too many choices at once was the old pool's problem. A class's chest needs the class.
   - What you win is sure to be in the first chests of the next run that can use it (save "fresh").
-  - The Grappler, the Arcanist and cursed items keep their boss missions and fixed prices: luck shouldn't decide a class.
+  - The Grappler and the Arcanist keep their boss missions and fixed prices: luck shouldn't decide a class.
+  - Cursed items need a completed run (Drayton, same day), read as beating the final boss once with any class, not confirmed yet; then 25 opal as before. It was floor 4's boss. A save that already bought them keeps them.
   - A first run leaves at least 3 opal, one roll, and has to spend it before the next (Drayton's rule for the old pool).
   - Opal a save spent on tree sections, keystones and parts came back once (`Unlocks.refund`).
   - On save 1 in the editor everything is open, so its chests give free test spins that change nothing.

@@ -57,6 +57,7 @@ func _run() -> void:
 	_list()
 	_rolls()
 	_saves()
+	_strips()
 	await _pool()
 	await _first_run()
 	var ended := _done == 5
@@ -130,6 +131,29 @@ func _saves() -> void:
 	_done += 1
 
 
+## The reel's cards: all the chest holds, close by never the same twice, the winner where it stops.
+func _strips() -> void:
+	var gone: Array = []
+	var twins: Array = []
+	for slot: String in C.SLOTS:
+		for k in 60:
+			var ids: Array = C.all_of(slot)
+			ids.shuffle()
+			ids.resize(randi_range(1, ids.size()))
+			var won: String = C.roll(ids)
+			var on: Array = C.strip(ids, won, 30, 36)
+			if on.size() != 36 or on[30] != won or not ids.all(func(id): return id in on.slice(0, 31)) or not on.all(func(id): return id in ids):
+				gone.append([slot, ids, on])
+			if ids.size() > 2 and range(1, 36).any(func(i): return on[i] == on[i - 1]):
+				twins.append([slot, ids.size(), on])
+	_check("a reel shows everything the chest holds", gone.is_empty(), str(gone.slice(0, 1)))
+	_check("... and never one part on two cards in a row", twins.is_empty(), "%d %s" % [twins.size(), twins.slice(0, 1)])
+	var bare := {"unlocks": [], "bosses": {"guardian": {"toad_boss": 1}}, "wins": {}}
+	_check("cursed items wait for a completed run", not U.ready(bare, U.CURSED) and U.missions(bare, U.CURSED).size() == 1)
+	bare.wins["guardian"] = 1
+	_check("... and are then on sale for 25", U.ready(bare, U.CURSED) and U.price(bare, U.CURSED) == 25)
+
+
 func _pool() -> void:
 	_g.open_slot(3)
 	_g.progress = SaveSlots.fresh()
@@ -141,6 +165,7 @@ func _pool() -> void:
 	await _wait(50)
 	var hub = get_first_node_in_group("Hub")
 	var hud = get_first_node_in_group("HUD")
+	_check("the pool's light is up: there is opal for a chest", hub.can_open())
 	hub.pool.used.emit()
 	await _wait(3)
 	var s = hud._opal_screen
@@ -153,6 +178,8 @@ func _pool() -> void:
 	await _wait(1)
 	_check("a roll is paid and kept before the reel turns", int(_g.progress.opal) == 57 and s.reel.spinning and SaveSlots.read(3).named == [s.reel.won], str(s.reel.won))
 	_check("the reel holds only that chest", s.reel.strip.all(func(id): return P.PARTS[id][0] == "boots" and not id in C.START))
+	_check("... every part of it, before it stops", C.all_of("boots").all(func(id): return id in s.reel.strip.slice(0, s.reel.WIN + 1)), str(s.reel.strip))
+	_check("... and under the belt", s.reel._inside.get_child_count() == C.all_of("boots").size())
 	await _wait(20)
 	await _shot("2_spin_fast")
 	await _wait(190)
