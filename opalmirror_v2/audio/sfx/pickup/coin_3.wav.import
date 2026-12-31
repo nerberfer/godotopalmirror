@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b3oot7h6vjo30"
-path="res://.godot/imported/coin.wav-a3ece3ce177ba6ce25aa6ef5269b6d60.sample"
+uid="uid://bg833fv3cpo44"
+path="res://.godot/imported/coin_3.wav-9057a863dba1c7f56723d5fbeffd0eef.sample"
 
 [deps]
 
-source_file="res://audio/sfx/pickup/coin.wav"
-dest_files=["res://.godot/imported/coin.wav-a3ece3ce177ba6ce25aa6ef5269b6d60.sample"]
+source_file="res://audio/sfx/pickup/coin_3.wav"
+dest_files=["res://.godot/imported/coin_3.wav-9057a863dba1c7f56723d5fbeffd0eef.sample"]
 
 [params]
 

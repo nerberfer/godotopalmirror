@@ -57,7 +57,12 @@ func _ready() -> void:
 	for deg: float in [150.0, 165.0, 185.0]:         # over the pedestals
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()
-	pool = _station(RuinHub.pool(), "Opal Pool", "Spend opal", 1.9, 3.0, 0.0)
+	pool = HubPool.new()
+	pool.title = "Opal Pool"
+	pool.prompt = "Spend opal"
+	pool.tag_y = 1.25
+	add_child(pool)
+	pool.tag.position = RuinHub.pool_edge(ARRIVE + Vector3.RIGHT * 0.1) + Vector3.UP * pool.tag_y
 	pool.tag.color = ICE
 	pool.tag.show_within = 24.0                      # (as the mirrors' names)
 	pool.tag.full_size_at = 7.0

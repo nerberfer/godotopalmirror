@@ -372,9 +372,8 @@ func _pool() -> void:
 	var hud = get_first_node_in_group("HUD")
 	_check("the pool stands in the hub", hub.pool != null and hub.pool.title == "Opal Pool")
 	var p = get_first_node_in_group("Player")
-	var at: Vector3 = hub.pool.global_position
-	p.global_position = at - at.normalized() * 2.4 + Vector3.UP * 1.2
-	p.get_node("Head").rotation.y = atan2(-at.x, -at.z)
+	p.global_position = Vector3(3.2, 1.2, 3.8)                  # (just outside its rim, facing the mirror)
+	p.get_node("Head").rotation.y = atan2(3.2, 3.8)
 	for i in 20:
 		await physics_frame
 	_check("you can use it from its edge", hub.pool.inside)

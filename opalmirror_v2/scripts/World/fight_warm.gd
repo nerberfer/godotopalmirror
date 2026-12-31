@@ -6,6 +6,7 @@ extends Node3D
 ## No class_name on purpose: its user preloads it.
 
 const WareModel := preload("res://scripts/World/ware_model.gd")
+const CoinModel := preload("res://scripts/World/coin_model.gd")
 const FRAMES := 8
 
 static var _wares := {}            # item kinds whose models are read
@@ -38,6 +39,7 @@ func _fill() -> void:
 		FX.shape(p, style, 0.1)
 		p.emitting = false
 		add_child(p)
+	add_child(CoinModel.build())
 	var drops := MultiMesh.new()                    # (as BloodSpray._update_splats has them)
 	drops.transform_format = MultiMesh.TRANSFORM_3D
 	drops.use_colors = true

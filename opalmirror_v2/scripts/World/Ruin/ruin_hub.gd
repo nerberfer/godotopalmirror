@@ -86,10 +86,20 @@ static func book() -> Vector3:
 	return round_at(-60.0, 12.4)
 
 
-## The basin you spend opal at: out in the middle, beside your way from where you arrive to the mirror (Drayton, Dec 30 2026: "the
-## opal pool should be in a more obvious spot in the hub"; it was under the arcade by the right-hand wall).
-static func pool() -> Vector3:
-	return Vector3(4.4, 0, 2.0)
+## The opal pool: a ring of water round the mirror's steps, from there to its rim, crossed by one stone way on the side you arrive
+## (Drayton, Dec 31 2026, picked it from three mock-ups: the round basin beside the mirror was "kind of awkward").
+const POOL := Vector2(2.6, 4.0)
+const POOL_WAY := 0.95           # half the way's width
+
+
+## The point of the water nearest `p`, never on the way over it.
+static func pool_edge(p: Vector3) -> Vector3:
+	var r := (POOL.x + POOL.y) * 0.5
+	var a := atan2(p.x, p.z)                 # (0: straight toward where you arrive)
+	var clear := asin((POOL_WAY + 0.55) / r)
+	if absf(a) < clear:
+		a = clear if a >= 0.0 else -clear
+	return Vector3(sin(a), 0, cos(a)) * r
 
 
 ## Turned to face the hall's middle.
