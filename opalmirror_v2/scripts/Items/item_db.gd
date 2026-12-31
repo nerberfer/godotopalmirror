@@ -1691,6 +1691,11 @@ static func _feature_compare_lines(cur: Dictionary, item: Dictionary, before: Di
 		if not c_old.is_empty():
 			out.append("%s[color=%s]%s[/color] [color=%s]%s[/color]" % [sign_bb(false), LOSS, Curses.BOONS[c_old.boon].name, dim, Curses.boon_text(cur)])
 			out.append("%s[color=%s]No more %s[/color] [color=%s]%s[/color]" % [sign_bb(true), GAIN, Curses.PRICES[c_old.price].name, dim, Curses.PRICES[c_old.price].text])
+	if item.kind == "staff" and not cur.is_empty():
+		var sock := [item, cur].map(func(i): return "%s socket +%d%% power" % [String(STAFFS[i.type].boost).capitalize(), roundi(staff_socket_bonus(i) * 100.0)])
+		if sock[0] != sock[1]:
+			out.append("%s[color=%s]%s[/color]" % [sign_bb(true), GAIN, sock[0]])
+			out.append("%s[color=%s]%s[/color]" % [sign_bb(false), LOSS, sock[1]])
 	var mb := {}
 	for m in kit_moves(before):
 		mb[m[0]] = m
@@ -1807,10 +1812,18 @@ static func _num(txt: String, v: float) -> String:
 const _STATUS_ROWS := ["burn", "slow", "poison", "charge", "expose", "siphon", "burn_pct", "burn_time", "poison_pct", "poison_cap",
 	"chill_pct", "chill_time", "shock_pct", "arc_range", "expose_time", "expose_pct", "siphon_pct", "blood_cap"]
 
-## Every dose of a full flask together, in % of max health. First of the flask rows, so it is what a chest card
-## shows: a smaller dose alone read as a downgrade on a flask that holds more of them.
-static func _flask_total(s: Dictionary) -> float:
-	return roundf(float(s.get("flask_heal", 0.0)) * int(s.get("flask_charges", 0)) * 100.0)
+## Numbers that are better lower, and those that mean nothing without the piece they belong to (stat -> what must be worn).
+const _LESS_IS_BETTER := ["flask_over", "flask_drink", "hook_cd", "block_pass", "spell_cd"]
+const _NEEDS := {"flask_over": "flask_charges", "flask_drink": "flask_charges", "flask_slow": "flask_charges", "hook_cd": "grapple",
+	"block_pass": "shield", "block_arc": "shield", "block_move": "shield", "parry_window": "shield", "spell_cd": "staff"}
+
+## A flask's or staff's numbers taken together, in %: every dose of a full flask, or the spell power its charges give back
+## a second. First of their rows, so they are what a chest card shows: a smaller dose, or a charge less, alone read as a
+## downgrade on a better flask or staff.
+static func _total(s: Dictionary, what: String) -> float:
+	if what == "flask_total":
+		return roundf(float(s.get("flask_heal", 0.0)) * int(s.get("flask_charges", 0)) * 100.0)
+	return roundf(float(s.get("spell_power", 0.0)) / float(s.spell_cd) * 100.0) if s.get("staff", false) else 0.0
 
 ## `themed`: the list goes under theme_compare_lines, so leave out what that already says.
 static func compare_lines(a: Dictionary, b: Dictionary, themed: bool = false) -> Array[String]:
@@ -1826,7 +1839,13 @@ static func compare_lines(a: Dictionary, b: Dictionary, themed: bool = false) ->
 		["stamina_max", "Stamina", "%.1f", 1.0], ["stamina_regen", "Stamina regen in combat", "%.2f/s", 1.0],
 		["flask_total", "Full flask heals", "%d%%", 1.0],
 		["flask_heal", "Heal per dose", "%d%%", 100.0], ["flask_charges", "Flask doses", "%d", 1.0],
-		["flask_drink", "Drink time", "%.2fs", 1.0], ["flask_slow", "Speed while drinking", "%d%%", 100.0],
+		["flask_over", "Heals over", "%ds", 1.0], ["flask_drink", "Drink time", "%.2fs", 1.0], ["flask_slow", "Speed while drinking", "%d%%", 100.0],
+		["hook_charges", "Grapple charges", "%d", 1.0], ["hook_cd", "Grapple cooldown", "%.1fs", 1.0],
+		["hook_range", "Grapple range", "%dm", 1.0], ["hook_reel", "Reel speed", "%.1f m/s", 1.0],
+		["block_pass", "Blocks let through", "%d%%", 100.0], ["guard_max", "Guard", "%d", 1.0], ["guard_regen", "Guard refill", "%d/s", 1.0],
+		["block_arc", "Block arc", "%d°", 1.0], ["block_move", "Speed while blocking", "%d%%", 100.0],
+		["parry_window", "Perfect block window", "%.2fs", 1.0], ["thorns", "Thorns", "%d", 1.0],
+		["spell_rate", "Spell power/s", "%d%%", 1.0], ["spell_charges", "Spell charges", "%d", 1.0], ["spell_power", "Spell power", "%d%%", 100.0], ["spell_cd", "Spell recharge", "%.1fs", 1.0],
 		["burn_pct", "Burn damage", "+%d%%", 100.0], ["burn_time", "Burn time", "+%.1f s", 1.0],
 		["poison_pct", "Poison damage", "+%d%%", 100.0], ["poison_cap", "Poison cap", "+%d", 1.0],
 		["chill_pct", "Chill slow", "+%d%%", 100.0], ["chill_time", "Chill time", "+%.1f s", 1.0],
@@ -1836,20 +1855,19 @@ static func compare_lines(a: Dictionary, b: Dictionary, themed: bool = false) ->
 		["siphon_pct", "Siphon damage", "+%d%%", 100.0], ["blood_cap", "Blood shield cap", "+%d%%", 100.0],
 	]
 	var out: Array[String] = []
-	var new_flask: bool = a.get("flask_charges", 0) <= 0 or b.get("flask_charges", 0) <= 0
 	for r in rows:
-		if new_flask and r[0] in ["flask_drink", "flask_slow"]:
-			continue                      # (with no flask on one side these are only defaults)
-		var va: float = _flask_total(a) if r[0] == "flask_total" else a.get(r[0], 0.0) * r[3]
-		var vb: float = _flask_total(b) if r[0] == "flask_total" else b.get(r[0], 0.0) * r[3]
+		if _NEEDS.has(r[0]) and not (a.get(_NEEDS[r[0]]) and b.get(_NEEDS[r[0]])):
+			continue                      # (with no flask, hook, shield or staff on one side these are only defaults)
+		var va: float = _total(a, r[0]) if r[0] in ["flask_total", "spell_rate"] else a.get(r[0], 0.0) * r[3]
+		var vb: float = _total(b, r[0]) if r[0] in ["flask_total", "spell_rate"] else b.get(r[0], 0.0) * r[3]
 		if absf(vb - va) < 0.005 or (themed and r[0] in _STATUS_ROWS and minf(va, vb) < 0.005):
 			continue
-		var better: bool = (vb > va) != (r[0] == "flask_drink")      # (a quicker drink is better)
+		var better: bool = (vb > va) != (r[0] in _LESS_IS_BETTER)
 		var col := "#7ee08a" if better else "#ff7a6e"
 		out.append("%s  %s > [color=%s]%s[/color] %s" % [r[1], r[2] % va, col, r[2] % vb, sign_bb(better).strip_edges()])
 	var pa: Dictionary = a.get("props", {})
 	var pb: Dictionary = b.get("props", {})
-	for id in LEGENDARY_PROPS:
+	for id in LEGENDARY_PROPS if Game.tree_rules or not themed else {}:      # (else PartFX.compare has said it)
 		if pb.has(id) and not pa.has(id):
 			out.append(sign_bb(true) + "[color=#ffb347]%s[/color]" % LEGENDARY_PROPS[id].name)
 		elif pa.has(id) and not pb.has(id):
