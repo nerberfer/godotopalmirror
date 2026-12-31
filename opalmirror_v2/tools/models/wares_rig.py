@@ -134,7 +134,7 @@ def chain(k):
 
 
 # ===================================================================== worn things, sculpted
-def plain(p, stone, fine=True, folds=(), scale=1.0):
+def plain(p, stone, fine=True, folds=(), scale=1.0, *_):
     n = sculpt_kit._smooth_noise(np.asarray(p, float), 0.05, 5) * 0.0012
     return n, np.clip(sculpt_kit._smooth_noise(np.asarray(p, float), 0.09, 8) - 1.2, 0, 1) * 0.3
 
@@ -276,17 +276,25 @@ def glove(k):
 
     def zones(p, n):
         x, yy, z = p.T
-        tips = (yy < -0.262) & (np.abs(x) < 0.07) if k == 'cling' else np.zeros(len(p), bool)
+        tips = np.zeros(len(p), bool)
         return [('cuff', yy > -0.112), ('trim', band(yy, -0.028, -0.01) | band(yy, -0.116, -0.1)), ('tips', tips), ('black', np.linalg.norm((p - (0, 0.01, 0)) / (0.047, 0.065, 0.047), axis=1) < 1)]
     m = finish(s, 'glove_' + k, 2200, 190, OUTLINE, ramps=dict(skin=hand_, cuff=cuff, trim=ramp_of('#1c1008', '#6c4828') if k != 'cling' else ramp_of('#1c1826', '#8078a0'), tips=STEEL[2:] + STEEL[-2:], black=BLACK), low=False, lift=1.15, zones=zones)[0]
     steel = Tone('w_steel', metal(('#3c404c', '#747a8a', '#a8aebc', '#e4e8f0'), 5))
     if k == 'leather':
         disc(m, G.brass, (0, -0.108, 0.04), (0, 0, 1), 0.01, 0.02, 0.008, 8)
-    if k == 'cling':
-        for i in range(4):
-            x = (i - 1.5) * 0.0277
-            L = (0.92, 1.05, 1.0, 0.8)[i]
-            spike(m, [steel.hi, steel.mid], (x, -0.185 - 0.1 * L, -0.008), (x, -0.185 - 0.136 * L, -0.024), 0.009, 5)
+    if k == 'cling':                                                        # Binder's Grip: rope wound round palm and wrist, an end hanging loose
+        cord = Tone('w_cord', np.asarray(tile([(120, 88, 46), (156, 120, 66), (186, 148, 88), (214, 182, 120)], 2, 32, spread=3.0))[..., :3].astype(float))
+        ys, rx, rz = (-0.188, -0.16, -0.13, -0.11, -0.07, -0.02), (0.057, 0.058, 0.048, 0.046, 0.053, 0.063), (0.030, 0.035, 0.038, 0.042, 0.053, 0.063)
+        def lap(y, tilt, ph=0.0):
+            a = np.linspace(0, math.tau, 25) + ph
+            q = y + tilt * np.sin(a)
+            return [(np.interp(v, ys, rx) * math.cos(t), v, 0.004 + np.interp(v, ys, rz) * math.sin(t)) for v, t in zip(q, a)]
+        for y, tilt in ((-0.182, 0.004), (-0.168, -0.003), (-0.153, 0.004), (-0.092, 0.004), (-0.076, -0.004), (-0.060, 0.003)):
+            m.tube(cord.mid, lap(y, tilt), [0.0088] * 25, 6)
+        for a, b in (((-0.046, -0.150, 0.026), (0.044, -0.094, 0.040)), ((0.046, -0.150, 0.026), (-0.044, -0.094, 0.040))):    # crossed over the back
+            m.tube(cord.hi, [a, (a[0] * 0.5 + b[0] * 0.1, -0.132, 0.045), (b[0] * 0.5, -0.112, 0.049), b], [0.0088] * 4, 6)
+        m.tube(cord.mid, [(0.050, -0.066, 0.030), (0.066, -0.084, 0.034), (0.075, -0.125, 0.030), (0.071, -0.170, 0.030), (0.077, -0.205, 0.026)], [0.0088, 0.0088, 0.0085, 0.0085, 0.0085], 6)
+        torus(m, cord, (0.077, -0.203, 0.026), (0, 1, 0), 0.007, 0.0075, 10, 6)
     if k == 'slam':                                                         # a steel bar over the knuckles
         block(m, steel, (-0.056, 0.056), (-0.198, -0.15), (0.014, 0.04), 0.006)
         for i in range(4):

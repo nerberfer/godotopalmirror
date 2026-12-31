@@ -145,11 +145,12 @@ func _giant() -> void:
 		e.state_machine.process_mode = Node.PROCESS_MODE_DISABLED
 		foes.append(e)
 	var most := [0]
+	_game.perks["hangman"] = true
 	await _swing(_at + Vector3.UP * 2.4, 5.0, func() -> bool:
 		most[0] = maxi(most[0], foes.filter(func(e) -> bool: return e.bound()).size())
 		return most[0] == 3)
 	_check("one rope ties up the whole pack", most[0] == 3, "%d of 3" % most[0])
-	_check("and they are Exposed", foes.all(func(e) -> bool: return e.exposed()), str(foes.map(func(e): return [e._weak_t, e.get_meta("wrapped", false)])))
+	_check("and with Hangman's Rope they are Exposed", foes.all(func(e) -> bool: return e.exposed()), str(foes.map(func(e): return [e._weak_t, e.get_meta("wrapped", false)])))
 	_check("the huge pillar is no column to break", get_nodes_in_group("FightColumn").all(func(c) -> bool: return c.global_position.distance_to(_at) > 3.0))
 
 

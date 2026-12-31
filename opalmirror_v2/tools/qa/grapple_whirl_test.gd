@@ -24,6 +24,10 @@ var _last := 0.0
 var _back := 0.0
 var _foe = null
 var _wrapped := false
+var _by = null
+var _both := false
+var _held := 0                   # frames it stayed tied, and Exposed, once you had let go
+var _open := 0
 var _began := 0
 var _wind_was := 0.0
 
@@ -69,7 +73,7 @@ func _build() -> void:
 			s.radius = 1.1
 			s.height = 20.0
 			_put(AT + Vector3(0, 3, -8), s)
-		4, 8, 9, 10:
+		4, 9, 10:
 			_box(AT + Vector3(0, 3, -14 if _case > 8 else -8), Vector3(40, 8, 1))
 			if _case == 9:
 				_box(AT + Vector3(2.2, 3, -7), Vector3(1.2, 8, 1.2))
@@ -77,6 +81,21 @@ func _build() -> void:
 			for x: float in [-4.5, 4.5]:
 				_box(AT + Vector3(x, 3, -2), Vector3(1, 8, 14))
 			_box(AT + Vector3(0, 3, -8), Vector3(10, 8, 1))
+
+
+## Hold on the enemy until frame `off`, then let go and count.
+func _wrap_up(off: int) -> void:
+	_hold("block", _t >= 5 and _t < off)
+	if _t == 4:
+		_foe.process_mode = Node.PROCESS_MODE_INHERIT        # (fighting back)
+	if OS.get_environment("QA_LOG") != "" and _t % 20 == 0:
+		print("  hooked %s, off %.2f, by tied %s dead %s under %s" % [_p._hook_enemy, _foe.center().distance_to(_by.center()) if _by else 0.0, _by.bound() if _by else null, _by.is_dead if _by else null, _by.is_under() if _by else null])
+	if _by:
+		_by.global_position = AT + Vector3(0, 2.6, -8)
+	_both = _both or _by != null and _by.bound()
+	if _t > off:
+		_held += int(_foe.bound())
+		_open += int(_foe.exposed())
 
 
 func _next() -> void:
@@ -104,11 +123,13 @@ func _physics_process(_d: float) -> bool:
 		_p.release_grapple_for_strike()
 		_p.global_position = AT
 		_p.velocity = Vector3.ZERO
-		_p._cling_t = 0.0
 		_p.head.rotation = Vector3.ZERO
 		_p.camera.rotation = Vector3.ZERO
 		_game.stats.hook_range = 20.0
-		_game.stats.glove = "cling" if _case == 8 else ""
+		_game.stats.glove = "binder" if _case == 8 else ""
+		_game.perks.erase("hangman")
+		if _case == 8:
+			_game.perks["hangman"] = true
 		_p.hook_charges = 1
 		_turn = 0.0
 		_top = 0.0
@@ -121,8 +142,19 @@ func _physics_process(_d: float) -> bool:
 		if _foe != null and is_instance_valid(_foe):
 			_foe.queue_free()
 		_foe = null
-		if _case in [10, 11, 12]:
-			_foe = load("res://scenes/enemies/%s.tscn" % ["dune_burrower", "sand_sentry", "sentry_boss"][_case - 10]).instantiate()
+		if _by != null:
+			_by.queue_free()
+			_by = null
+		_held = 0
+		_both = false
+		_open = 0
+		if _case in [8, 11]:                                # one more, 3.6 m off (over it, out of your way)
+			_by = load("res://scenes/enemies/sand_sentry.tscn").instantiate()
+			_by.process_mode = Node.PROCESS_MODE_DISABLED
+			current_scene.add_child(_by)
+			_by.global_position = AT + Vector3(0, 2.6, -8)
+		if _case in [8, 10, 11, 12]:
+			_foe = load("res://scenes/enemies/%s.tscn" % ["dune_burrower", "sand_sentry", "sentry_boss"][1 if _case == 8 else _case - 10]).instantiate()
 			_foe.process_mode = Node.PROCESS_MODE_DISABLED
 			current_scene.add_child(_foe)
 			_foe.global_position = AT + (Vector3(2.4, -1, -7) if _case == 10 else Vector3(0, -1, -8))
@@ -196,11 +228,10 @@ func _physics_process(_d: float) -> bool:
 						_p.velocity.length() > _y0 * 0.85 and _p.grapple_strike_ready() and _p.hook_charges > 0)
 				_next()
 		8:
-			_hold("block", _t >= 5)
-			_hold("right", _t < 40)
-			_far = maxf(_far if _t > 5 else 0.0, _p._cling_t)
-			if _t == 100:
-				_check("Climber's Grip: swings, then hangs on the wall it touches", _on > 5 and _far > 1.0)
+			_wrap_up(130)
+			if _t == 420:
+				_check("Binder's Grip: tied %.1f s after you let go, and the one 3.6 m off with it %s" % [_held / 60.0, _both], absf(_held / 60.0 - 3.5) < 0.2 and _both)
+				_check("Hangman's Rope: Exposed for %.1f s of it, and 1 s more" % (_open / 60.0), _open >= _held + 50)
 				_next()
 		9, 10:
 			_hold("block", _t >= 5)
@@ -213,15 +244,15 @@ func _physics_process(_d: float) -> bool:
 				_check("on the way to a wall the rope catches %s: %d bends%s" % ["a column" if _case == 9 else "an enemy", _bent, ", wrapped up %s" % _wrapped if _foe else ""], _bent > 0 and (_foe == null or _wrapped))
 				_next()
 		11, 12:
-			_hold("block", _t >= 5 and _t < 130)
-			if _t == 6:
-				_foe.process_mode = Node.PROCESS_MODE_INHERIT        # (fighting back)
+			_wrap_up(130)
 			_wrapped = _wrapped or _foe.bound()
 			if _foe.bound() and _foe.winding > 0.0 and _wind_was <= 0.0:
 				_began += 1
 			_wind_was = _foe.winding
 			if _t == 320:
 				_check("hold on %s: round it, wrapped up %s (attacks begun while it was: %d), then loose %s" % [_foe.display_name, _wrapped, _began, not _foe.bound()], _on > 60 and _began == 0 and _wrapped == (_case == 11) and not _foe.bound())
+				if _case == 11:
+					_check("without them: tied %.1f s, never Exposed, the one 3.6 m off left out" % (_held / 60.0), absf(_held / 60.0 - 2.0) < 0.2 and _open == 0 and not _both)
 				_next()
 		13:
 			quit(1 if _failed else 0)

@@ -15,6 +15,8 @@ const HOOK_SIZE := 3.5         # the flying hook, relative to the docked one (it
 const HOOK_NEAR := 1.0         # ... as it leaves the launcher (about the docked hook's size on screen)
 const GROW := 2.0              # it grows to HOOK_SIZE over this many metres
 const SLACK := 0.07            # sag while flying, x rope length (gone as the hook arrives)
+const HANGMAN := Color(0.2, 0.17, 0.2)
+const HANGMAN_LIGHT := Color(0.62, 0.78, 0.92)
 const RIPPLE := 0.05           # travelling wave while flying (m)
 const TWANG := 0.07            # the snap when the hook bites (m), dies over ~0.4 s
 const RECALL := 0.16           # the hook reeling back into the launcher after a miss or a release (s)
@@ -60,13 +62,28 @@ func _ready() -> void:
 	visible = false
 
 
+## The colour of the chain you have on. Hangman's Rope is dark, with pale light running between its strands.
+static func dress(mat: StandardMaterial3D) -> void:
+	var ch = Game.equipped.get("chain")
+	var hangman := Game.perk("hangman")
+	mat.albedo_color = CHAIN_COLORS.get(ch.type if ch != null else "", CHAIN_COLORS.rope) if not hangman else HANGMAN
+	mat.emission_enabled = hangman
+	if hangman and mat.emission_texture == null:
+		mat.emission_texture = _rope_texture(true)
+		mat.emission = HANGMAN_LIGHT
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+
+
 ## Two strands twisted round each other: light and dark diagonal bands (white, tinted by albedo_color).
-static func _rope_texture() -> ImageTexture:
+## `lit`: only the groove between them, for its light.
+static func _rope_texture(lit := false) -> ImageTexture:
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	for y in 8:
 		for x in 8:
 			var b := float((x + y) % 4)                 # diagonal bands, 4 px a strand
 			var v: float = [1.0, 0.86, 0.66, 0.8][int(b)]
+			if lit:
+				v = 1.0 if int(b) == 2 else 0.0
 			img.set_pixel(x, y, Color(v, v, v))
 	return ImageTexture.create_from_image(img)
 
@@ -85,11 +102,7 @@ func draw(from: Vector3, to: Vector3, hook_type: String, state := "zip", k := 1.
 	else:
 		_since += dt
 	_ensure_hook(hook_type)
-	var chain_type := ""
-	var ch = Game.equipped.get("chain")
-	if ch != null:
-		chain_type = ch.type
-	_mat.albedo_color = CHAIN_COLORS.get(chain_type, CHAIN_COLORS.rope)
+	dress(_mat)
 	var d: Vector3 = to - (bends[0][0] if not bends.is_empty() else from)
 	var len := maxf(d.length(), 0.01)
 	var dir := d / len

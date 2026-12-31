@@ -4,7 +4,8 @@ extends RefCounted
 ## RuinGraph.HOOK_ROOMS). Everyone can fight in and cross them; only the hook makes the most of them.
 ##   giant      one huge pillar with the fight all round it: a lap on the rope sweeps through everyone
 ##   colonnade  a floor at either end of an abyss, columns standing out of it to swing across by, and a bridge along one side
-## Their columns wear an iron band: the hook's end slides round it (group "RopeRing", Player._ring_r), so the rope never winds up.
+## The hook's end slides round their columns (group "RopeRing", Player._ring_r), so the rope never winds up. Nothing on them says so:
+## Drayton, Dec 31 2026, on the iron bands they wore for a day: "i don't want indicators of where to grapple for players".
 ## Static: every function works on the RuinBuilder that is building the floor.
 
 const SPRING := 7.0
@@ -111,8 +112,8 @@ static func _colonnade(b: RuinBuilder, s: Dictionary) -> void:
 		RuinSandstone._wall_column(b, s, k, -RuinSandstone.ABYSS, SPRING, true)
 
 
-## A round pillar of laid stone (of uncut rock in the mine), `up` high from `foot`. `ring`: a rope slides round it, and it wears an iron
-## band to say so, `floor_up` over its foot being the floor it is swung from.
+## A round pillar of laid stone (of uncut rock in the mine), `up` high from `foot`. `ring`: a rope slides round it. `floor_up`: from its
+## foot up to the floor it is swung from.
 static func drum(b: RuinBuilder, foot: Vector3, up: float, r: float, ring: bool, floor_up: float = 0.0) -> void:
 	var w := b._wear
 	var end := floor_up + up if floor_up == 0.0 else up
@@ -154,18 +155,3 @@ static func drum(b: RuinBuilder, foot: Vector3, up: float, r: float, ring: bool,
 	body.add_child(cs)
 	b.solid.add_child(body)
 	body.global_position = foot
-	for y: float in [1.6, 2.5]:
-		var band := MeshInstance3D.new()
-		var m := CylinderMesh.new()
-		m.radial_segments = 24
-		m.rings = 1
-		m.cap_top = false
-		m.cap_bottom = false
-		m.top_radius = r * (1.0 if not b.mine else 1.06) + 0.09
-		m.bottom_radius = m.top_radius
-		m.height = 0.22
-		band.mesh = m
-		band.material_override = b._iron_kit_mat()
-		b.solid.add_child(band)
-		band.global_position = foot + Vector3.UP * (floor_up + y)
-		b.details.get_or_add(b._group, []).append(band)

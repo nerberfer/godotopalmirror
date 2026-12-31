@@ -28,8 +28,7 @@ func _ready() -> void:
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	mat.uv1_scale = Vector3(40, 2, 1)
 	mat.roughness = 0.85
-	var chain = Game.equipped.get("chain")
-	mat.albedo_color = GrappleLine.CHAIN_COLORS.get(chain.type if chain != null else "", GrappleLine.CHAIN_COLORS.rope)
+	GrappleLine.dress(mat)
 	for k in TURNS.size():
 		var m := TorusMesh.new()
 		var wide := r * (0.82 if k == 2 else 1.0)          # (they narrow toward the top)

@@ -31,6 +31,9 @@ The two Legendaries of the shafts and weapon heads, which had none. Drayton turn
 ## Looks
 Drayton, same day: "i'd like the parts to have visuals that represent the effect in some way and the higher rarity ones should look cooler and cooler." A part's own model is `assets/models/parts/<id>.glb`, its picture `assets/ui/items/part_<id>.png`; without one it wears its base type's. `scripts/Visual/part_model.gd` says how a file is laid out (an `idle` animation loops, `fx_<name>` materials get `shaders/parts/<name>.gdshader`). The ladder (Claude's): Uncommon a changed shape; Rare a new material or colour; Epic a new silhouette that glows or moves slowly; Legendary unmistakable, light and motion together. Held parts stay about the plain one's size, with no bright red glow (that is the kill glow's).
 
+### Hangman's Rope (Dec 31 2026)
+The off-hand's second Legendary chain: "Enemies you wrap are Exposed while tied, and 1 s more" (`classes.md`, "What parts add to a wrap"). A black two-strand rope with cold light between the strands, and a noose holding a ghost flame. Worn, the rope you throw and the coils round enemies are black and lit too (`GrappleLine.dress`).
+
 ### Armor and boots
 Built Dec 30 2026 by `tools/weapon_models/parts/wear.py [id ...]` (all 16 in about 20 s; needs `bpy`), in the worn materials of `gear/kit.py`. The looks are Claude's; Drayton hasn't judged them yet. Afterwards make the pictures again: `PARTS=<id>,... tools/ui/item_pictures.gd`.
 - Uncommon: Ghost Step (jerkin torn into tails that bleach away), Slipstream (quilting, capes and sashes streaming back), Steady Hands (two iron hands clasped on the belly), Grit (scoured plate with skid plates at the hips), Earthshaker (stone slab soles), Ground Skimmer (sled runners), Stomp (springs and an iron stamp).
@@ -41,7 +44,7 @@ Built Dec 30 2026 by `tools/weapon_models/parts/wear.py [id ...]` (all 16 in abo
 - Shafts and pommels (Dec 30 2026, Claude's designs; built by `tools/weapon_models/parts/shafts.py` and `pommels.py`, no Blender). A shaft's own look sits between the hand and the head, since the fist covers the rest; the sickle has no room there, so its butt wears it and is hidden at rest. A shader material stays behind a plain one in its mesh if the piece should keep its black line (Blade Rush). Gold on thin rods is nearly plain (`GILT`): painted marks smear into wood grain there. Meteor Strike's first fire, six loose tongues, looked like an octopus: keep it one body with points torn out of it.
 - The pommel shows on the whole weapon (Drayton, Dec 31 2026: "pommel doesn't seem to change the look of the weapon in the menu"): `Weapon3D.pommel_model` sits it on the measured end of whatever shaft it is, for the inventory (`WareModel.weapon`) and the hand (`assemble`). At rest the hand's is below the screen, so changing it doesn't put the weapon away. The plain pommels are modelled larger, for a shelf, and are shrunk to fit (`PLAIN_POMMEL`).
 
-### Off-hand (12 parts, `tools/weapon_models/parts/offhand.py`)
+### Off-hand (13 parts, `tools/weapon_models/parts/offhand.py`)
 - `python3 -W ignore tools/weapon_models/parts/offhand.py [id ...]` builds them (needs bpy, scipy, shapely, scikit-image). They borrow the plain parts' materials (`materials.glb`) and helpers from the gear builders.
 - Shields: judge the back, as that is what the Guardian sees. So each one's idea also shows there: battlements over the top, ram heads round the rim, shards and light through the cracks, an iron hand holding it.
 - Staffs glow through `fine_glow_*` materials, which take the selected spell's colour in the hand; `fx_` ones would not.

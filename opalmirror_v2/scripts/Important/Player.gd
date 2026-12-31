@@ -222,8 +222,6 @@ const ZIP_STOP = 1.3
 const YANK_TIME = 0.7
 const SNATCH_WINDOW := 1.6       # s after tearing an enemy out of its attack that a strike is still the grapple's (it takes a moment to come down)
 const HOOK_HOLD := 0.18         # s: still held this long after firing, the hook drags the enemy to you; let go sooner, you fly to it
-const CLING_TIME = 1.5
-const CLING_STOP = 0.6          # Climber's Grip, grapple held: reel all the way in to the wall (ZIP_STOP stops short of it)
 const RING_RANGE = 7.0           # vault hook rings only catch from this close
 const ZIP_UP_CAP = 5.5           # most upward speed a reel can leave you with (no rocketing up walls)
 const RING_LAUNCH = 0.85         # rings sling you on past them
@@ -244,7 +242,6 @@ var _hook_dist := 0.0
 var _zip_to_enemy := false
 var _hook_ring := false
 var _hook_node: Node3D = null   # the ring caught (vault rings can move)
-var _cling_t := 0.0
 var _grapple_vis: GrappleLine
 # --- swinging (Drayton, Dec 31 2026: "real rope swinging", "speed is damage"): hold on stone well above you ---
 const SWING_ABOVE := 3.0         # m over your eye the hook must sit to swing under it; lower, or far off and flat, and you whirl round it
@@ -288,7 +285,9 @@ const WRAP_LOOSE := 0.35         # rad you swing back off an enemy before the ro
 const WRAP_TIGHT := 2.8          # rad round it: it is wrapped up
 const WRAP_HOLD := 2.0           # s it stays so once you let go
 const WRAP_BUNDLE := 2.2         # m round one that is wrapped up: whoever hovers or stands that close is tied up with it
-const RING_TIME := 5.0           # s round a banded pillar (RuinHookRooms): the hook's end slides round it and the rope never winds up...
+const BINDER_HOLD := 1.5         # Binder's Grip: s longer they stay tied, and how close is close enough
+const BINDER_BUNDLE := 4.0
+const RING_TIME := 5.0           # s round a pillar of RuinHookRooms: the hook's end slides round it and the rope never winds up...
 const RING_LEVEL := 2.4          # ...and over a drop you stay level this long before you sink
 const WHIRL_ROOM := 9.0          # m to either side it looks for walls: a tight room shortens the rope
 var _swing_len := 0.0            # m of rope let out now...
@@ -297,7 +296,7 @@ var _swing_t := 0.0
 var _swing_cut := 0.0
 var _whirl := false              # going round the hook, not hanging from it
 var _whirl_min := WHIRL_MIN
-var _ring_c := Vector3.ZERO      # the banded pillar the hook slides round, and its radius (0: none)
+var _ring_c := Vector3.ZERO      # the pillar the hook slides round (RuinHookRooms), and its radius (0: none)
 var _ring_r := 0.0
 var _whirl_y := 0.0              # where you started
 var _bends: Array = []           # what the rope lies round, from the hook on: [point, which way it turns round it, enemy or null, rad round it]
@@ -547,18 +546,7 @@ func _physics_process(delta):
 		_jump_buffer = 0.0
 		_finish_move(delta, is_on_floor(), RUN_SPEED)
 		return
-	# --- grapple: hanging on a wall (Climber's Grip), or being reeled in ---
-	if _cling_t > 0.0:
-		_cling_t -= delta
-		velocity = Vector3.ZERO
-		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("slide"):
-			_cling_t = 0.0      # let go: the jump below becomes a wall jump
-		elif not Input.is_action_pressed("block"):
-			_cling_t = 0.0      # let go of the grapple: you drop
-		else:
-			_fall_speed = 0.0
-			_finish_move(delta, false, RUN_SPEED)
-			return
+	# --- grapple: being reeled in ---
 	if _hook_state == "zip" and _zip_step(delta):
 		_finish_move(delta, false, RUN_SPEED)
 		return
@@ -1016,7 +1004,6 @@ func reel(v: Vector3) -> void:
 		_sliding = false
 		_blown_t = 0.0
 		_mire_t = 0.0
-		_cling_t = 0.0
 		_hook_state = ""
 	_mantle_t = 0.0
 	_reel_v = Vector3(v.x, 0.0, v.z)
@@ -2677,7 +2664,6 @@ func release_grapple_for_strike() -> void:
 		_hook_node = null
 		_hook_ring = false
 		_zip_to_enemy = false              # the rope reels back in (_update_grapple)
-	_cling_t = 0.0
 	_grapple_strike_t = 0.0
 	_swing_free = false
 
@@ -2933,10 +2919,10 @@ func _wrap_enemies(from: Vector3) -> void:
 		var off := to - rope * k
 		if absf(off.y) > (e.center().y - e.floor_point().y) + 0.4 or off.slide(Vector3.UP).length() > e.body_radius * 0.8 + 0.1:
 			continue
-		if _ring_r > 0.0 and _bends.is_empty():      # round a banded pillar the rope runs on: it ties up whoever it sweeps through
-			if e.bind(WRAP_HOLD):
+		if _ring_r > 0.0 and _bends.is_empty():      # round such a pillar the rope runs on: it ties up whoever it sweeps through
+			if e.bind(_wrap_hold()):
 				_wrapped_up(e)
-				_tie_in(e, WRAP_HOLD)
+				_tie_in(e, _wrap_hold())
 			continue
 		_bends.append([e.center(), Vector3.UP * signf(velocity.cross(rope).y), e, 0.0])
 		var gap: Vector3 = e.center() - from
@@ -2950,29 +2936,44 @@ func _wrap_enemies(from: Vector3) -> void:
 
 func _wrapped_up(e: Enemy) -> void:
 	if e.get_meta("wrapped", false):
+		if e._weak_t < 1.0:                            # (you are still going round)
+			_hang(e)
 		return
 	e.set_meta("wrapped", true)
 	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 1.0, "WRAPPED", Color(1.0, 0.86, 0.45))
 	Sfx.play("grapple_hit", -2.0, 0.7)
 	_shake = maxf(_shake, 0.25)
-	e.expose(WRAP_HOLD + 1.0)
+	_hang(e)
+
+
+## s an enemy stays wrapped up once the rope is off it.
+func _wrap_hold() -> float:
+	return WRAP_HOLD + (BINDER_HOLD if Game.stats.glove == "binder" else 0.0)
+
+
+## Hangman's Rope: whoever is wrapped up is Exposed as long as it is tied, and a second more. (Every wrap did this at first; Drayton,
+## Dec 31 2026: "this might make more sense as a legendary rope".)
+func _hang(e: Enemy) -> void:
+	if Game.perk("hangman"):
+		e.expose(_wrap_hold() + 1.0)
 
 
 ## Letting go: what is wrapped up stays so for a while.
 func _leave_wrapped() -> void:
 	if _bends.any(func(b: Array) -> bool: return b[2] != null):
 		for e in get_tree().get_nodes_in_group("Enemy"):
-			if e.has_meta("wrapped"):
-				e.bind(WRAP_HOLD)
+			if e.has_meta("wrapped") and e.bind(_wrap_hold()):
+				_hang(e)
 	_bends.clear()
 
 
 ## Whoever is right beside one that is wrapped up goes in the same bundle (Drayton, Dec 31 2026: packs that bunch up, "so one swing can
 ## wrap all three").
 func _tie_in(with: Enemy, time: float) -> void:
+	var near := BINDER_BUNDLE if Game.stats.glove == "binder" else WRAP_BUNDLE
 	for node in get_tree().get_nodes_in_group("Enemy"):
 		var e := node as Enemy
-		if e == null or e == with or e.is_dead or e.is_under() or e.center().distance_to(with.center()) > WRAP_BUNDLE + e.body_radius:
+		if e == null or e == with or e.is_dead or e.is_under() or e.center().distance_to(with.center()) > near + e.body_radius:
 			continue
 		if e.bind(time):
 			_wrapped_up(e)
@@ -3009,16 +3010,6 @@ func _swing_brush() -> bool:
 		return false
 	if _whirl:
 		n = n.slide(Vector3.UP).normalized()
-	if _whirl and Game.stats.glove == "cling" and _swing_t > 0.25:
-		_hook_state = ""
-		_hook_n = Vector3.ZERO
-		_leave_wrapped()
-		_cling_t = CLING_TIME
-		_walljumps = 0
-		_air_dashes = _max_air_dashes(Game.stats)
-		velocity = Vector3.ZERO
-		hook_back()
-		return true
 	if was.dot(n) > 0.0 or was.length() < 1.0:
 		return false
 	var along := was.slide(n)
@@ -3171,12 +3162,6 @@ func _end_swing(jumped: bool) -> void:
 	_fov_kick = 5.0
 
 
-## Climber's Grip, zipping to a wall with the grapple still held: it reels you all the way in.
-func _clinging_in() -> bool:
-	return Game.stats.glove == "cling" and not _zip_to_enemy and not _hook_ring \
-			and Input.is_action_pressed("block")
-
-
 ## Reel toward the hook. Returns true while still zipping.
 func _zip_step(delta: float) -> bool:
 	var st: Dictionary = Game.stats
@@ -3185,10 +3170,6 @@ func _zip_step(delta: float) -> bool:
 		_zip_to_enemy = false
 	var to := target - (global_position + Vector3.UP * 0.3)
 	var stop: float = ZIP_STOP + (_hook_enemy.body_radius if _zip_to_enemy else 0.0)
-	if _clinging_in():
-		stop = CLING_STOP                # reel right up to the wall to hang on it
-		if is_on_wall() and to.length() < ZIP_STOP + 0.5:
-			stop = to.length() + 0.01
 	_hook_t -= delta
 	var jumped := Input.is_action_just_pressed("jump")
 	if to.length() < stop or _hook_t <= 0.0 or jumped:
@@ -3234,13 +3215,6 @@ func _end_zip(dir: Vector3, jumped: bool, arrived: bool) -> void:
 			viewmodel.swing(float(st.attack_speed) * 1.5)
 			_shake = maxf(_shake, 0.5)
 		velocity *= 0.3
-	elif not jumped and st.glove == "cling" and Input.is_action_pressed("block") and not _hook_ring \
-			and _wall_normal() != Vector3.ZERO:
-		# Climber's Grip (KAN-33): keep holding the grapple into a wall and you hang there
-		_cling_t = CLING_TIME
-		_walljumps = 0
-		_air_dashes = _max_air_dashes(st)
-		velocity = Vector3.ZERO
 	if st.glove == "slam":
 		for node in get_tree().get_nodes_in_group("Enemy"):
 			var e := node as Enemy

@@ -41,7 +41,7 @@ const PARTS := {
 	"hemorrhage": ["gem", "emerald", 1], "blood_frenzy": ["gem", "emerald", 2], "bursting_heart": ["gem", "emerald", 3],
 	# off-hand: what does your class do? (on the piece that has no move of its own)
 	"bastion": ["face", "oak", 1], "aegis_strike": ["face", "hide", 2], "retribution": ["face", "crystal", 3], "iron_colossus": ["face", "iron", 4],
-	"swing_weight": ["chain", "rope", 1], "chain_gang": ["chain", "iron", 2], "meat_hook": ["chain", "long", 3], "wrecking_ball": ["chain", "iron", 4],
+	"swing_weight": ["chain", "rope", 1], "chain_gang": ["chain", "iron", 2], "meat_hook": ["chain", "long", 3], "wrecking_ball": ["chain", "iron", 4], "hangman": ["chain", "rope", 4],
 	"open_channel": ["staff", "ash", 1], "grand_finale": ["staff", "bone", 2], "arcane_weave": ["staff", "crystal", 3], "twin_cast": ["staff", "storm", 4]}
 
 ## Plain parts that are not Common: a move of their own is worth more than a few numbers.
@@ -68,6 +68,7 @@ const NEW := {
 	"crescendo": ["Crescendo", "Combo milestones put your gems' statuses on enemies within 4 m"],
 	"refrain": ["Refrain", "After a movement strike, your next 3 timed strikes each throw a copy of it"],
 	"still_life": ["Still Life", "Strikes hang in the air for 3 s and cut enemies that touch them"],
+	"hangman": ["Hangman's Rope", "Enemies you wrap are Exposed while tied, and 1 s more"],
 	"reprisal": ["Reprisal", "Counters put your gems' statuses on enemies within 3 m"]}
 ## Plain numbers that come with an effect (SkillTree.STATS).
 const STATS := {"great_weight": {"reach": 0.6}, "double_dash": {"stam_max": 1.0}, "iron_colossus": {"guard_pct": 1.0}}

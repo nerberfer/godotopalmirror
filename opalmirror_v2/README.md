@@ -157,7 +157,7 @@ Click **right mouse** to fire at what you're looking at (enemies get a little ai
   Long Chain (30 m), Spring Coil (you keep much more speed when the reel ends). The reel takes a brief beat
   to bite, then winds up.
 - **Glove**: cooldown and charges, plus a special. Leather Glove (quick reload), Twin-Reel Gauntlet (2 charges),
-  Climber's Grip (hang on the wall for 1.5 s where you land, wall jumps and air dash refreshed),
+  Binder's Grip (enemies your rope wraps stay tied 1.5 s longer, and so do others within 4 m),
   Brawler's Fist (shockwave when you arrive).
 - **Gem** (off-hand gem slot): Ruby burns hooked enemies, Sapphire chills, Emerald heals, Topaz staggers
   longer, Amethyst makes your next hit crit, Opal refunds a charge on kills.

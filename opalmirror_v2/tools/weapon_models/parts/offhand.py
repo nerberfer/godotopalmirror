@@ -334,7 +334,34 @@ def twin_cast():
         return o
     return staff_root(me, tuple(c), pair, hoop_), (Anim('idle', T0, idle, 24),)
 
-PARTS = {f.__name__: f for f in (bastion, aegis_strike, retribution, iron_colossus, swing_weight, chain_gang, meat_hook, wrecking_ball, open_channel, grand_finale, arcane_weave, twin_cast)}
+def black_cord():
+    if 'black_cord' not in _m: _m['black_cord'] = dressed('fine_black_cord', kit._twist('#4a424c', 371, .92, 0, '#0c0a0d'))
+    return _m['black_cord']
+def hangman():
+    """A black rope with light shut between its strands, and the noose at its end drawn tight round what it caught: a ghost of a flame."""
+    me = new(); c = black_cord(); light = fx('hangman', '#a8d4f0', 1.5); C = (0, -.098)
+    def twist(m_, p, R, turns, sides=6):                      # the rope, and a thread of light in the groove between its two strands
+        p = np.asarray(p, float); n = len(p); t = np.gradient(p, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; u = np.cross(t, (0, 0, 1.)); bad = np.linalg.norm(u, axis=1) < .2; u[bad] = np.cross(t[bad], (1., 0, 0)); u /= np.linalg.norm(u, axis=1)[:, None]; v = np.cross(t, u)
+        a = np.linspace(0, turns * 2 * PI, n)[:, None]
+        for ph in (0, PI): m_.tube(c, p + (u * np.cos(a + ph) + v * np.sin(a + ph)) * R * .46, [R * .66] * n, sides)
+        for ph in (PI / 2, -PI / 2): m_.tube(light, p + (u * np.cos(a + ph) + v * np.sin(a + ph)) * R * .74, [R * .20] * n, 4)
+    fine = lambda R, z, ph, tl: (lambda a: np.c_[C[0] + R * np.sin(a), C[1] + R * np.cos(a), z + tl * np.sin(a)])(np.linspace(0, 2 * PI, 91) + ph)
+    for i, (R, z) in enumerate(((.096, .004), (.076, .018), (.097, .034), (.074, .048))): twist(me, fine(R, z, i, .006 * (-1) ** i), .0125, 9)
+    for a in (.5, 2.64, 4.7): d = np.array((math.sin(a), math.cos(a), 0)); m = facing(np.array((*C, .026)) + d * .086, np.cross(d, (0, 0, 1.)), d); [ring(me, DARK(), .034, .0042, y, m, 16, 6) for y in (-.007, .007)]
+    r = chain_root(me); T0 = 6.; y0 = -.196
+    n = piece('Noose', (0, y0, .030)); h = n.mesh
+    twist(h, cr([(0, .006, 0), (.003, -.012, .002), (0, -.030, 0)], 8), .0115, 1.4)
+    for i in range(7): ring(h, c, .0200 - .0004 * i, .0072, -.034 - .0125 * i, Rz(5), 20, 7)          # the hangman's knot: seven turns
+    for i in range(6): ring(h, light, .0228 - .0004 * i, .0018, -.0402 - .0125 * i, Rz(5), 20, 4)
+    lathe(h, c, [(.0001, -.122), (.0180, -.120), (.0180, -.030), (.0001, -.028)], 12)
+    a = np.linspace(0, 2 * PI, 81); w = .060 * np.sin(a) * (1 - .30 * np.cos(a)); L = np.c_[w, -.117 - .060 * (1 - np.cos(a)), .006 * np.sin(a)]; twist(h, L, .0110, 8)
+    f = piece('Flame', (0, -.182, 0)); q = np.linspace(0, 1, 10); prof = [(max(.0290 * math.sin(PI * min(x * 1.12, 1) ** .62) if x < .89 else .0001, .0001), -.030 + .074 * x) for x in q]; lathe(f.mesh, fx('hangman', '#a8d4f0', 1.5), prof, 14)
+    n.add(f); r.add(n)
+    def idle(t):
+        b = .5 + .5 * wave(t, T0 / 3); return {'Noose': {'r': (3 * wave(t, T0, .2), 9 * wave(t, T0, .1), 6 * wave(t, T0 / 2))}, 'Flame': {'t': (0, .004 * wave(t, T0 / 3, .3), 0), 's': (1 - .10 * b, .94 + .16 * b, 1 - .10 * b)}}
+    return r, (Anim('idle', T0, idle, 24),)
+
+PARTS = {f.__name__: f for f in (bastion, aegis_strike, retribution, iron_colossus, swing_weight, chain_gang, meat_hook, wrecking_ball, hangman, open_channel, grand_finale, arcane_weave, twin_cast)}
 def job(name):
     r, anims = PARTS[name](); sockets(getattr(r, 'at', r), getattr(r, 'sockets', [])); r.name = name; write(name, r, anims)
 if __name__ == '__main__':
