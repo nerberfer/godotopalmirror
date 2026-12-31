@@ -2,7 +2,7 @@ extends AbSandSweep
 class_name AbToadSwipe
 ## TOAD LEAPER - Swipe (Drayton, Dec 14 2026: the first version had no tell and a step back beat it).
 ## Its cue (toad_swish) plays as it's chosen. A moss-green half-disc (REACH 4 m) is drawn on the
-## floor for the whole WIND_TOAD wind-up, turning with you while the toad creeps in to CREEP_TO m;
+## floor for the whole WIND_STD wind-up, turning with you while the toad creeps in to CREEP_TO m;
 ## it locks for the last MeleeCombo.DODGE_TIME, then a low edge (CLEAR_HEIGHT) sweeps right to left
 ## over SWEEP_TIME (the Burrower's sweeps the other way). From CREEP_TO m you can't walk 4 m clear
 ## in that time: jump over the passing edge (a counter), or dash/slide out of the marked area.
@@ -16,9 +16,7 @@ var _landed := false
 func _init() -> void:
 	super()
 	dodged_by = ["jump"]
-	windup = WIND_TOAD
-	clip_windup = WIND_STD
-	start_pitch = WIND_STD / WIND_TOAD
+	windup = WIND_STD
 	max_range = 2.6
 	cooldown = 2.0
 	weight = 3.0

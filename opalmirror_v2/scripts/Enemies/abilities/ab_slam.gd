@@ -11,9 +11,6 @@ const CUE := preload("res://audio/sfx/enemy/opal_slam_cue.wav")
 @export var reach: float = 2.3
 @export var anim: String = "slam"
 
-var ends_combo := false          # the Rampage's fourth blow: it follows you in, and the Rampage's reel comes after
-const STEP_IN_TO := 2.4          # m from you it bounds to with that one
-
 var _t := 0.0
 var _struck := false
 var _dir := Vector3.FORWARD
@@ -24,7 +21,6 @@ func _init() -> void:
 	dodged_by = []
 
 func enter():
-	alone = ends_combo               # (part of a combo that has you to itself)
 	_t = windup
 	_struck = false
 	_locked = false
@@ -37,8 +33,6 @@ func process(delta: float):
 	_t -= delta
 	if not _struck:
 		_aim()
-		if ends_combo and enemy.player_alive():
-			enemy.player.melee.keep_counter()
 	if not _struck and _t <= 0.0:
 		_struck = true
 		enemy.lunge(0.3)
@@ -47,18 +41,8 @@ func process(delta: float):
 		FX.dust_ring(enemy.get_parent(), at, 0.8)
 		if enemy.player_alive():
 			_land(enemy.player)
-	if _struck and ends_combo and _t <= -0.2:
-		_cd = cooldown
-		(enemy.state_machine.get_node("Rampage") as AbRampage).reel_next = true
-		emit_signal("Transitioned", self, "Rampage")
-	elif _struck and _t <= -0.45:
+	if _struck and _t <= -0.45:
 		finish()
-
-
-func exit():
-	ends_combo = false
-	alone = false
-	super.exit()
 
 
 ## It turns with you until AbRampage.SLAM_LOCK before it lands, or until you dash or slide in time.
@@ -89,10 +73,4 @@ func _in_strip(pos: Vector3) -> bool:
 
 
 func physics_process(_delta: float):
-	if ends_combo and not _struck and _t < AbRampage.STEP_IN and enemy.player_alive():
-		var way := _dir if _locked else enemy.direction_to_player().slide(Vector3.UP).normalized()
-		var gap := (enemy.player.global_position - enemy.global_position).dot(way) - STEP_IN_TO
-		if gap > 0.05:
-			enemy.move(way, minf(gap / maxf(_t * 0.5, 0.03), AbRampage.LUNGE))
-			return
 	enemy.stop()

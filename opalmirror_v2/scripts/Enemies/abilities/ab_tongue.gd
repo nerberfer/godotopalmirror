@@ -1,7 +1,7 @@
 extends AbSnare
 class_name AbTongue
 ## TOAD LEAPER - Tongue (Drayton, Dec 13 2026: Grotto asks you to combine moves).
-##   A wet slurp (toad_slurp) and a WIND_TOAD wind-up: the toad rears up on its hind legs, as tall as you, and opens
+##   A wet slurp (toad_slurp) and a WIND_STD wind-up: the toad rears up on its hind legs, as tall as you, and opens
 ##   its mouth at your head's height (Drayton, Dec 29 2026: it "looks just as much like you could jump over it"; the
 ##   Mossback lies flat, so the tongue came from knee height and crossed the floor below your crosshair).
 ##   No aim bar (Drayton, Dec 18 2026); it still turns its aim with you until lock_time before it fires.
@@ -48,9 +48,7 @@ func _init() -> void:
 	super()
 	dodged_by = ["slide"]
 	committed = true
-	windup = WIND_TOAD
-	clip_windup = WIND_STD
-	start_pitch = WIND_STD / WIND_TOAD
+	windup = WIND_STD
 	min_range = 3.0
 	max_range = 7.0
 	cooldown = 3.5

@@ -27,8 +27,7 @@ var _open := false
 
 func _init() -> void:
 	dodged_by = ["slide", "dash"]
-	windup = WIND_QUICK
-	clip_windup = WIND_STD
+	windup = WIND_STD
 	min_range = 3.0
 	max_range = 11.0
 	cooldown = 5.5
@@ -54,7 +53,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("volley", windup)
 	enemy.telegraph(windup)
-	play_cue(CUE, -6.0, CUE.get_length() - windup)
+	play_cue(CUE, -6.0)
 
 
 func process(delta: float):
@@ -70,7 +69,6 @@ func process(delta: float):
 		_grow(k)
 		if k >= 1.0:
 			finish()
-			enemy.flurry_over(OPENING)          # its cage stood open for REGROW: that was the long rest
 
 
 func physics_process(_delta: float):

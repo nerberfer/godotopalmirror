@@ -33,7 +33,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim(anim, windup)          # its release lands as the shot leaves
 	enemy.telegraph(windup)
-	fit_cue(cue, windup)
+	play_cue(cue)
 
 func process(delta: float):
 	_t -= delta

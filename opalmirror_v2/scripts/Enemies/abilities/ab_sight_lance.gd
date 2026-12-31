@@ -53,8 +53,7 @@ var _spark := 0.0
 
 func _init() -> void:
 	dodged_by = ["dash"]
-	windup = WIND_QUICK
-	clip_windup = WIND_STD
+	windup = WIND_STD
 	min_range = 3.0
 	max_range = 13.0
 	cooldown = 4.5
@@ -80,7 +79,7 @@ func enter():
 	enemy.stop()
 	enemy.play_attack_anim("sight", windup)
 	enemy.telegraph(windup)
-	play_cue(CUE, -8.0, CUE.get_length() - windup)
+	play_cue(CUE, -8.0)
 	_track()
 
 

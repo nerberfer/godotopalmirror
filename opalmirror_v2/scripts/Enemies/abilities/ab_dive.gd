@@ -10,8 +10,6 @@ class_name AbDive
 ##   SKID:  it overshoots and ploughs to a stop low, at chest height (clip "crash", then dazed in "stunned"), for SKID_TIME: open to a string
 ##          (hops across the pack count as one string). A counter's free hold keeps it there.
 ##   RISE:  climbs back up to rejoin the swarm.
-##   TURN:  sometimes (`twice`), when it missed you, it pulls out of the dive instead of crashing, wheels round (TURN_TIME) and
-##          dives again (WIND_SNAP). The second always ends in the skid.
 ## The pack takes turns (Enemy.takes_turns): only one scarab winds up or dives at a time.
 
 @export var dive_speed: float = 15.0
@@ -22,7 +20,7 @@ class_name AbDive
 ## Its height above the floor while skidding (chest height: a level swing reaches it).
 @export var skid_height: float = 1.0
 
-enum Phase { WINDUP, DIVE, SKID, RISE, TURN }
+enum Phase { WINDUP, DIVE, SKID, RISE }
 var _phase := Phase.WINDUP
 var _t := 0.0
 var _dir := Vector3.ZERO
@@ -31,10 +29,6 @@ var _launch_pos := Vector3.ZERO
 var _hover := 0.0
 var _skid_v := Vector3.ZERO
 var _crashing := false
-@export var twice := 0.4
-const TURN_TIME := 0.3
-var _second := false
-var _landed := false             # it hurt you
 const CRASH := 0.6               # s of the crash clip (scarab_rig.py) before it hangs there dazed
 
 
@@ -46,8 +40,6 @@ func enter():
 	_phase = Phase.WINDUP
 	_t = windup
 	_hit = false
-	_second = false
-	_landed = false
 	_hover = enemy.hover_height
 	enemy.stop()
 	enemy.play_attack_anim("dive_windup", windup)
@@ -68,16 +60,11 @@ func process(delta: float):
 				var d := enemy.center().distance_to(enemy.player.global_position)
 				if d < _reach_r():
 					_hit = true
-					_landed = true
 					enemy.hit_player(damage_mult, 6.0)
 				elif _left_path():
 					_hit = true
 			if _t <= 0.0 or (enemy.get_slide_collision_count() > 0 and _t < dive_time - 0.1):
-				# (a wall always stops it; the floor behind you, where most dives end, it can pull up from)
-				if not _second and not _landed and enemy.wall_hit_normal() == Vector3.ZERO and goes_on(twice, TURN_TIME + WIND_SNAP + 0.4):
-					_wheel()
-				else:
-					_skid()
+				_skid()
 		Phase.SKID:
 			if _crashing and _t <= skid_time - CRASH:
 				_crashing = false
@@ -87,13 +74,6 @@ func process(delta: float):
 				_t = 0.6
 				enemy.hover_height = _hover
 				enemy.play_anim("rise", 1.0, true)
-		Phase.TURN:
-			enemy.strike_in = maxf(_t, 0.0) + WIND_SNAP + _flight()
-			if _t <= 0.0:
-				_phase = Phase.WINDUP
-				_t = WIND_SNAP
-				enemy.play_attack_anim("dive_windup", WIND_SNAP)
-				enemy.telegraph(WIND_SNAP)
 		Phase.RISE:
 			if _t <= 0.0:
 				finish()
@@ -102,9 +82,6 @@ func physics_process(delta: float):
 	match _phase:
 		Phase.DIVE:
 			pass                                     # kinematic: flies along its velocity
-		Phase.TURN:
-			_skid_v = _skid_v.move_toward(Vector3.ZERO, dive_speed / TURN_TIME * delta)
-			enemy.move(_skid_v, _skid_v.length())
 		Phase.SKID:
 			# slides on along its dive, slowing to a stop
 			_skid_v = _skid_v.move_toward(Vector3.ZERO, 9.0 * delta)
@@ -149,26 +126,6 @@ func _left_path() -> bool:
 ## The hit sphere's radius round its centre: the contact check, strike_in and the exit counter all use it.
 func _reach_r() -> float:
 	return hit_radius + 0.5
-
-## s its dive takes to reach you from here.
-func _flight() -> float:
-	return maxf(enemy.center().distance_to(enemy.player.global_position) - _reach_r(), 0.0) / dive_speed
-
-
-## Out of the dive, back up and round at you: it buzzes up again, quicker, into the second.
-func _wheel() -> void:
-	_phase = Phase.TURN
-	_t = TURN_TIME
-	_second = true
-	_hit = false
-	enemy.kinematic = false
-	enemy.unstoppable = false
-	enemy.hover_height = _hover
-	enemy.reset_hover_base()
-	_skid_v = Vector3(_dir.x, 0.0, _dir.z) * dive_speed * 0.6
-	enemy.play_anim("rise", 1.6, true)
-	Sfx.play_at("scarab_buzz", enemy.center(), 0.0, 0.9 / (TURN_TIME + WIND_SNAP))
-
 
 ## Down at chest height, sliding on: its window.
 func _skid() -> void:

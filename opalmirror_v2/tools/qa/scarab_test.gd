@@ -72,7 +72,6 @@ func _physics_process(delta: float) -> bool:
 		_a.health_component.MaxHealth = 1.0e4
 		_a.health_component.heal(1.0e4)
 		_a.attack_timer = 0.0
-		_a.get_node("StateMachine/Dive").twice = 0.0      # (the second dive: rhythm_test)
 		_a.state_machine.transition_to("Dive")
 		_check("wind-up", absf(_a.winding - 0.9) < 0.05, "winding=%.2f n=%d a=%s state=%s" % [_a.winding, es.size(), _a.name, _a.state_machine.current_state.name])
 		_b.attack_timer = 0.0
