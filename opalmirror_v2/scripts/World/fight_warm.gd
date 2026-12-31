@@ -63,6 +63,12 @@ func _fill() -> void:
 	add_child(blood)
 	add_child(KillBurst._quad(0.1, Color.WHITE, KillBurst._soft()))
 	add_child(KillBurst._quad(0.1, Color.WHITE, KillBurst._spark()))
+	if Game.stats.grapple:                          # what the attacks only the hook clears put on the floor (HookOnly)
+		for m: Material in [SinkHole.skin(), SporeFlood.skin(), Quake.skin()]:
+			var q := MeshInstance3D.new()
+			q.mesh = QuadMesh.new()
+			q.material_override = m
+			add_child(q)
 	var seen := {}
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy

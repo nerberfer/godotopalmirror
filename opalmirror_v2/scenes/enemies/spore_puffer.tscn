@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_spore_web.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/spore_puffer.glb" id="m_glb"]
+[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_spore_flood.gd" id="flood"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.5
@@ -86,6 +87,15 @@ max_range = 12.0
 cooldown = 7.0
 weight = 2.0
 damage_mult = 1.2
+return_state = "EnemyKite"
+
+[node name="Flood" type="Node" parent="StateMachine"]
+script = ExtResource("flood")
+min_range = 0.0
+max_range = 13.0
+cooldown = 22.0
+windup = 2.4
+damage_mult = 1.5
 return_state = "EnemyKite"
 
 [node name="Model" type="Node3D" parent="."]

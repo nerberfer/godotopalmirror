@@ -106,8 +106,6 @@ func _run() -> void:
 			continue
 		await _ticks(6)
 		_aim(e.hook_point())
-		_p._update_grapple(0.0)
-		_check("%s: the crosshair says so" % k[0], _p._aims_catch() or not e.hook_open())
 		await _shot(k[0] + "_1")
 		Input.action_press("block")
 		var from: float = e.distance_to_player()

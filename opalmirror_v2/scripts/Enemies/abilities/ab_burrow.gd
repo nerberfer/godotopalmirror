@@ -179,6 +179,10 @@ func _clear_marker() -> void:
 		_marker.queue_free()
 		_marker = null
 
+## (AbSinkhole: the rope has you.)
+func _spares(_p: Player) -> bool:
+	return false
+
 func _erupt() -> void:
 	_clear_marker()
 	_go_under(false)
@@ -206,7 +210,7 @@ func _erupt() -> void:
 	var p := enemy.player
 	p.add_shake(0.3 if enemy.distance_to_player() < 6.0 else 0.12)
 	var up := enemy.height_gap()
-	if up <= -1.8 or up >= OVER:
+	if up <= -1.8 or up >= OVER or _spares(p):
 		return
 	var dist := enemy.distance_to_player()
 	var from := p.melee.move_origin - enemy.global_position

@@ -233,6 +233,7 @@ const SOUNDS := {
 	"sunroller_death": [[F + "enemy/sunroller_death.wav"], -3.0, 0.03],
 	"scarab_death": [[F + "enemy/scarab_death.wav"], -4.0, 0.06],
 	"sand_blast": [[F + "enemy/sand_blast.wav"], -4.0, 0.04],        # Sentry Sandblast: wind-up hiss + burst
+	"quake_roll": [[F + "enemy/quake_roll.wav"], 0.0, 0.03],      # the Geodeback's quake: the slam and ring after ring going out
 	"sand_wave_slam": [[F + "enemy/sand_wave_slam.wav"], -4.0, 0.05],  # Burrower's head into the sand, the wave rolling off
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
 	# --- pickups ---

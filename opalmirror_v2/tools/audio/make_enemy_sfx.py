@@ -1301,6 +1301,71 @@ ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_hauled",
          "elder_leap", "elder_death")
 
 
+# ---------------------------------------------------------------- the attacks only the hook gets you out of (Dec 31 2026)
+def sinkhole(length: float = 3.8) -> np.ndarray:
+    """Sand running down a hole: it starts at 1 s, circles faster and faster round you over a low moan, cut at the eruption."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(131)
+    turn = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(1.2 + 5.5 * u ** 2) / SR)
+    sand = _band(rng.standard_normal(t.size), 0.12 + 0.25 * u, 0.02) * 2.2 * turn
+    grit = (rng.random(t.size) < 0.002 + 0.012 * u) * rng.standard_normal(t.size) * 0.7
+    moan = _hum(62 - 22 * u + 2 * np.sin(2 * np.pi * 3 * t), t, ((1, 1.0), (2, 0.6), (3, 0.35), (4, 0.2))) * 0.45
+    env = (0.15 + 0.85 * smooth(t, 0.7, 2.6)) * _edges(t, length, 0.05, 0.03)
+    return _soft((sand + grit + moan * smooth(t, 0.8, 1.8)) * env, 5000)
+
+
+def spore_flood(length: float = 2.4) -> np.ndarray:
+    """One huge breath in: a creaking swell of skin rising, wet bubbles coming quicker, and a hiss that opens up to the surge."""
+    t = np.arange(int(SR * length)) / SR
+    u = t / length
+    rng = np.random.default_rng(132)
+    skin = _hum(70 + 95 * u ** 1.6 + 5 * np.sin(2 * np.pi * 5 * t), t, ((1, 1.0), (2, 0.5), (3, 0.3), (5, 0.12)))
+    skin *= 0.7 + 0.3 * np.sin(2 * np.pi * np.cumsum(7 + 14 * u) / SR)
+    air = _band(rng.standard_normal(t.size), 0.08 + 0.35 * u ** 2, 0.02) * 3.0 * (0.15 + 0.85 * u ** 2)
+    x = skin * 0.5 + air
+    at = 0.1
+    while at < length - 0.1:
+        n = int(SR * 0.07)
+        tt = np.arange(n) / SR
+        f = (220 + 260 * at / length + rng.uniform(-40, 40)) * (1 + 1.5 * tt / 0.07)
+        i0 = int(at * SR)
+        x[i0:i0 + n] += np.sin(2 * np.pi * np.cumsum(f) / SR)[:t.size - i0] * np.exp(-tt / 0.02)[:t.size - i0] * 0.7
+        at += rng.uniform(0.05, 0.1) + 0.14 * (1 - at / length)
+    return _soft(x * (0.25 + 0.75 * u ** 1.2) * _edges(t, length, 0.05, 0.03), 4200)
+
+
+def quake_charge(length: float = 2.4) -> np.ndarray:
+    """A bellow deep in the shell (to 1.2 s), then stone grinding upward as it rears, held off by a breath before the slam."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(133)
+    roar = _maw(58 + 22 * np.sin(np.pi * np.clip(t / 1.2, 0, 1)), rng) * smooth(t, 0.0, 0.25) * (1 - smooth(t, 0.95, 1.3))
+    u = np.clip((t - 1.1) / (length - 1.1), 0, 1)
+    grind = _band(rng.standard_normal(t.size), 0.04 + 0.08 * u, 0.005) * 5.0 * (0.4 + 0.6 * np.abs(np.sin(np.pi * np.cumsum(6 + 16 * u) / SR)))
+    rise = _hum(48 + 60 * u ** 1.5, t) * 0.5
+    x = roar / np.max(np.abs(roar)) + (grind + rise) * u ** 0.8 * (1 - smooth(t, length - 0.14, length - 0.05))
+    return _soft(x * _edges(t, length, 0.03, 0.03), 3200)
+
+
+def quake_roll(length: float = 3.2) -> np.ndarray:
+    """The slam, then the rings going out: thuds 0.28 s apart (Quake.GAP) with crystal cracking on each, further and further off."""
+    t = np.arange(int(SR * length)) / SR
+    rng = np.random.default_rng(134)
+    x = np.zeros(t.size)
+    for k in range(8):
+        i0 = int(k * 0.28 * SR)
+        tt = t[:t.size - i0]
+        a = 1.5 if k == 0 else 0.85 * 0.9 ** k
+        x[i0:] += a * np.sin(2 * np.pi * np.cumsum(38 + 60 * np.exp(-tt / 0.05)) / SR) * np.exp(-tt / (0.3 if k == 0 else 0.13))
+        crack = (rng.random(tt.size) < 0.05 * np.exp(-tt / 0.05)) * rng.standard_normal(tt.size)
+        x[i0:] += crack * a * 0.8
+    x += _band(rng.standard_normal(t.size), 0.05, 0.004) * 3.5 * np.exp(-t / 1.1)
+    return _soft(x * _edges(t, length, 0.002, 0.6), 3600)
+
+
+HOOK_ONLY = ("sinkhole", "spore_flood", "quake_charge", "quake_roll")
+
+
 if __name__ == "__main__":
     import sys
     only = sys.argv[1:]
@@ -1311,7 +1376,7 @@ if __name__ == "__main__":
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     for name in ("spore_web", "web_launch", "web_snap", "puffer_swell", "sand_wave_charge", "sand_wave_slam",
-                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + SUNROLLER + TOAD + WISP + GEO + SENTRY + ELDER:
+                 "vine_whip_low", "vine_whip_high", "vine_whip_low_q", "vine_whip_high_l", "vine_chomp", "vine_latch") + SCARAB + SUNROLLER + TOAD + WISP + GEO + SENTRY + ELDER + HOOK_ONLY:
         _write(name, globals()[name]())
     _write("sand_blast", sand_blast())
     # Keep the composite for Sand Sweep. The Sentry plays the two parts separately

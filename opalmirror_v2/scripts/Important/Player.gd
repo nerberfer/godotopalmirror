@@ -143,6 +143,7 @@ var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensn
 ## Air blowing against you (the Unblinking Sentry's gust, AbEyeGust): carries you along at this speed on top of your own.
 var headwind := Vector3.ZERO
 var wade := 1.0                 # your running speed in water, set by WaterPool while you stand in it (1: dry)
+var undertow := Vector3.ZERO    # and a Burrower's sinkhole, which also takes back any step away from it (SinkHole)
 var drift := Vector3.ZERO       # the same, from the ground: sliding sand underfoot (SandPull)
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
@@ -269,6 +270,8 @@ const WHIRL_KICK := 9.0          # m/s the catch gives you
 const WHIRL_GAIN := 2.0          # m/s2 you pick up by yourself...
 const WHIRL_PUMP := 5.0          # ...and more by pushing the way you go
 const WHIRL_MAX := 17.0
+var _over_up := 0.0              # m the danger on the floor stands up right now, and for how much longer...
+var _over_t := 0.0               # ...a swing round something carries you over it (over_floor)
 const WHIRL_LIFT := 0.9          # m off the floor it carries you...
 const WHIRL_TIME := 3.0          # ...sinking to it in this many s, which ends the swing
 const WHIRL_BRUSH := 0.15        # s the rope still pays out after a wall
@@ -1146,7 +1149,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 				velocity.z = horizontal.y
 	if _blown_t > 0.0 and is_on_wall() and get_wall_normal().dot(_blown_v.normalized()) < -0.5:
 		_blown_t = 0.0                   # the wall stopped you
-	var carried := headwind + drift
+	var carried := headwind + drift + undertow
 	if carried != Vector3.ZERO and _blown_t <= 0.0:
 		var rest := move_and_collide(carried * delta)
 		if rest:                         # along a pillar or the wall, not stuck on it
@@ -2363,6 +2366,7 @@ func _update_grapple(delta: float) -> void:
 	if Input.is_action_just_pressed("block") and hook_charges > 0 and _hook_state == "" and _mantle_t <= 0.0 and not _flask_up:
 		_fire_hook()
 	_hook_press += delta
+	_over_t -= delta
 	_hook_held = _hook_held and Input.is_action_pressed("block")
 	# hook flight
 	if _hook_state == "taut":
@@ -2376,7 +2380,6 @@ func _update_grapple(delta: float) -> void:
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
 	swing_aim = _aims_swing()
-	get_tree().call_group("HUD", "set_swing_aim", swing_aim, _aims_catch())
 	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
 	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 	var eye = viewmodel.rope_eye_frac()
@@ -2684,26 +2687,22 @@ func _overhead(at: Vector3, normal: Vector3) -> bool:
 	return to.y >= SWING_ABOVE and (normal.y < -0.4 or to.normalized().y >= SWING_STEEP)
 
 
-## You're aiming at an enemy a pull would tear out of its attack right now (the brackets round the crosshair).
-func _aims_catch() -> bool:
-	if hook_charges < 1 or _hook_state != "":
-		return false
-	var dir: Vector3 = -camera.global_transform.basis.z
-	for node in get_tree().get_nodes_in_group("Enemy"):
-		var e := node as Enemy
-		if e == null or not e.hook_open():
-			continue
-		var to: Vector3 = e.hook_point() - camera.global_position
-		if to.length() <= float(Game.stats.hook_range) and rad_to_deg(dir.angle_to(to)) <= HOOK_ASSIST_DEG + 2.0:
-			return true
-	return false
-
-
 func swinging() -> bool:
 	return _hook_state == "swing"
 
 
-## You're aiming at stone overhead you could swing under right now (the bow over the crosshair; any wall in reach can be whirled round).
+## The rope is moving you: reeling you in or swinging you.
+func on_rope() -> bool:
+	return _hook_state in ["taut", "zip", "swing"]
+
+
+## Something on the floor hurts up to `up` m: until it stops saying so, swinging round a thing keeps your feet above that.
+func over_floor(up: float) -> void:
+	_over_up = up
+	_over_t = 0.1
+
+
+## You're aiming at stone overhead you could swing under right now (the swing lesson asks; any wall in reach can be whirled round).
 func _aims_swing() -> bool:
 	if hook_charges < 1 or _hook_state != "" or camera.global_rotation.x < 0.12:
 		return false
@@ -3079,6 +3078,8 @@ func _whirl_step(delta: float, rope: Vector3) -> void:
 	var ground := _stone(global_position, global_position + Vector3.DOWN * 5.0)
 	if not ground.is_empty():
 		y = maxf(y, ground.position.y + FEET + WHIRL_LIFT * (1.0 - _swing_t / (RING_TIME if _ring_r > 0.0 else WHIRL_TIME)))
+		if _over_t > 0.0:
+			y = maxf(y, ground.position.y + FEET + _over_up + 0.15)
 	velocity = flat + Vector3.UP * clampf((y - global_position.y) * 6.0, -9.0, 4.5)
 
 
