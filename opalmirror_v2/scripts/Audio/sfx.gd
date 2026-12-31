@@ -236,7 +236,9 @@ const SOUNDS := {
 	"sand_wave_slam": [[F + "enemy/sand_wave_slam.wav"], -4.0, 0.05],  # Burrower's head into the sand, the wave rolling off
 	"crystal_eruption": [[F + "world/crystal_eruption.wav"], -2.0, 0.05],
 	# --- pickups ---
-	"coin": [[F + "pickup/coin.wav"], -12.0, 0.1],
+	"coin": [[F + "pickup/coin_0.wav", F + "pickup/coin_1.wav", F + "pickup/coin_2.wav", F + "pickup/coin_3.wav"], -15.0, 0.015],   # make_coin_sfx.py
+	"coin_drop": [[F + "pickup/coin_drop_0.wav", F + "pickup/coin_drop_1.wav", F + "pickup/coin_drop_2.wav"], -12.0, 0.06],   # one hitting the floor
+	"coins_gain": [[F + "pickup/coins_gain.wav"], -9.0, 0.03],       # a handful at once: salvage
 	"shard": [[F + "pickup/shard.wav"], -13.0, 0.1],
 	"part": [[F + "pickup/part.wav"], -5.0, 0.04],
 	"equip": [[F + "pickup/equip.wav"], -6.0, 0.04],

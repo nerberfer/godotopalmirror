@@ -1080,6 +1080,7 @@ func salvage_equipped(slot: String) -> int:
 	equipped[slot] = null
 	var v := ItemDB.salvage_value(it)
 	add_coins(v)
+	Sfx.play("coins_gain")
 	recalc()
 	inventory_changed.emit()
 	return v
@@ -1101,6 +1102,7 @@ func salvage(i: int) -> int:
 	var v := ItemDB.salvage_value(item)
 	bag[i] = null
 	add_coins(v)
+	Sfx.play("coins_gain")
 	inventory_changed.emit()
 	return v
 

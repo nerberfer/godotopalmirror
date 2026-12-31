@@ -12,6 +12,7 @@ const SIDE := 66.0                    # where the coins and flasks start
 const COIN_Y := 21.0                  # the middle of the coins' row
 const FLASK_Y := 40.0                 # and of the flasks'
 const COIN_SIZE := 10.5
+const COIN_POP := 0.3                 # how much bigger the coin gets as one goes in
 const FLASK_SIZE := 18.0
 const NO_FLASK := ItemDB.PICTURE % "potion"
 const MAX_FLASKS := 6                 # more charges than this: one flask and "7/8"
@@ -81,6 +82,7 @@ var health := 100.0
 var max_health := 100.0
 var level := 1
 var coins := 0
+var _coin_pop := 0.0                  # 1 as a coin goes in, back to 0
 var charges := 0
 var max_charges := 0
 var _flask_full: Texture2D
@@ -173,6 +175,8 @@ func set_gold(k: float) -> void:
 
 
 func set_coins(n: int) -> void:
+	if n > coins:
+		_coin_pop = 1.0
 	coins = n
 	queue_redraw()
 
@@ -195,6 +199,9 @@ func _process(delta: float) -> void:
 	_slosh = move_toward(_slosh, 0.0, delta * 0.7)
 	_mat.set_shader_parameter("trail", _trail)
 	_mat.set_shader_parameter("slosh", _slosh)
+	if _coin_pop > 0.0:
+		_coin_pop = move_toward(_coin_pop, 0.0, delta * 4.5)
+		queue_redraw()
 	var a := move_toward(_dose_a, 1.0 if _dose_on else 0.0, delta * 7.0)
 	if a != _dose_a:
 		_dose_a = a
@@ -215,8 +222,9 @@ func _draw() -> void:
 	Art.text(self, str(level), g.x, g.y + 4.5, Game.FONT_HEAD if level < 10 else Game.FONT_BODY, Art.C_TEXT, 0.5)
 	# coins
 	var cz := Vector2.ONE * COIN_SIZE
-	draw_texture_rect(COIN, Rect2(Vector2(SIDE, COIN_Y - cz.y * 0.5), cz), false)
-	Art.text(self, str(coins), SIDE + cz.x + 3.0, COIN_Y + 4.5, Game.FONT_HEAD, Art.C_GOLD)
+	var big := cz * (1.0 + COIN_POP * _coin_pop)
+	draw_texture_rect(COIN, Rect2(Vector2(SIDE + cz.x * 0.5, COIN_Y) - big * 0.5, big), false)
+	Art.text(self, str(coins), SIDE + cz.x + 3.0, COIN_Y + 4.5, Game.FONT_HEAD, Art.C_GOLD.lerp(Color(1.0, 0.97, 0.8), _coin_pop))
 	# the flask's key, then one flask for each charge (Drayton, Dec 23 2026: the key sits next to the flasks)
 	var kw := ceilf(Art.width(_key, Game.FONT_BODY)) + 6.0
 	draw_rect(Rect2(SIDE, FLASK_Y - 6.0, kw, 12), Color(0.04, 0.03, 0.04, 0.7))
