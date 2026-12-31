@@ -205,7 +205,7 @@ func _pick(i: int) -> void:
 			b.focus_mode = FOCUS_NONE
 		return
 	Game.open_slot(i)
-	if world == null:
+	if world == null or RuinHub.hooked != (Game.player_class == "grappler"):      # (a hall with the other course: build it anew)
 		Game.go_hub()
 		return
 	_gone = 0.0

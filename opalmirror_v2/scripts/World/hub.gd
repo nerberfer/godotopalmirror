@@ -8,7 +8,8 @@ extends Node3D
 ##   the pool                in the middle: opal for what this save hasn't unlocked (opal_screen.gd)
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
 ##                           a symbol on its front for each class that has (HubSeals)
-##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
+##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class; the
+##                           Grappler has one of its own there (RuinHub.hooked)
 ## The wall behind the pool is left free for run modifiers.
 
 const PORTAL := preload("res://scenes/world/exit_portal.tscn")
@@ -115,7 +116,7 @@ func _name(on: Node3D, at: Vector3, text: String, color: Color) -> ReadableLabel
 func take(id: String) -> void:
 	if id == Game.player_class:
 		return
-	Game.pick_class(id)
+	Game.pick_class(id)          # (the course stands as it was built: a run begins right after, and leads back to a new hall)
 	time = -1.0
 	Sfx.play("equip")
 	_say_best()
@@ -446,7 +447,8 @@ func _lines() -> void:
 
 ## The stones that drop away, swing, glide and slam.
 func _hazards() -> void:
-	for c: Array in RuinHub.CRUMBLE:
+	var made := RuinHub.parts()
+	for c: Array in made.crumble:
 		var body := StaticBody3D.new()
 		var xf := Transform3D(RuinHub._square(c[0]), RuinHub.at(c[0], c[1], float(c[4]) - 0.22))
 		var st := SurfaceTool.new()
@@ -481,24 +483,30 @@ func _hazards() -> void:
 		stone.half = minf(c[2], c[3]) * 0.5
 		add_child(stone)
 		_stones.append(stone)
-	for i in RuinHub.SWING.size():
+	for i in made.swing.size():
 		var sw := HubSwing.new()
-		sw.setup(RuinHub.SWING[i], builder)
+		sw.setup(made.swing[i], builder)
 		add_child(sw)
 		swings.append(sw)
-	for i in RuinHub.GLIDE.size():
+	for i in made.glide.size():
 		var gl := HubGlide.new()
-		gl.setup(RuinHub.GLIDE[i], i, builder)
+		gl.setup(made.glide[i], i, builder)
 		add_child(gl)
 		glides.append(gl)
 		_lamp(gl, Vector3.UP * 2.6, WARM, 1.7, 7.0)
-	for r: Array in RuinHub.SLAM:
+	for r: Array in made.slam:
 		var ram := HubSlam.new()
-		ram.setup(r[0], r[1], (float(r[0]) - float(RuinHub.SLAM[0][0])) / Player.RUN_SPEED, builder)
+		ram.setup(r[0], r[1], (float(r[0]) - float(made.slam[0][0])) / Player.RUN_SPEED, builder)
 		add_child(ram)
 		slams.append(ram)
 		_lamp(self, RuinHub.at(r[0], 0.0, RuinHub.LOW + 3.6), WARM, 1.7, 7.5)
-	for i: Array in RuinHub.ISLES + RuinHub.CRUMBLE.slice(5).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
+	if RuinHub.hooked:
+		for q: Array in RuinHub.HOOK_PILLARS:
+			_lamp(self, RuinHub.at(q[0], -q[1], RuinHub.LOW + 2.4), WARM, 2.6, 9.0)
+		for q: Array in [RuinHub.HOOK_WALL, RuinHub.HOOK_WINDOW]:
+			for side: float in [-2.0, 2.0]:                # (a face each)
+				_lamp(self, RuinHub.at((q[0] + q[1]) * 0.5 + side * 1.6, 0.0, float(q[2]) + 1.2), WARM, 1.8, 8.0)
+	for i: Array in made.isles + made.crumble.slice(0 if RuinHub.hooked else 5).map(func(c): return [c[0], c[0], c[1], 0.0, c[4]]):      # (you must see what you jump to)
 		_lamp(self, RuinHub.at((i[0] + i[1]) * 0.5, i[2], float(i[4]) + 2.6), WARM, 1.7, 7.5)
 
 
