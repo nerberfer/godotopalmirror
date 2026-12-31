@@ -97,6 +97,7 @@ const DARK_SHARE := [0.0, 0.15, 0.3, 0.45]
 var solid: Node3D        # under the navigation region: walls, floors, piers
 var roof: Node3D         # outside it: ceilings (so their tops never bake as floor)
 var props: Node3D        # torches and braziers
+var columns: Array = []      # whole columns out in a fight, each on its own: {group, at, top, shapes} (RuinRigging.column)
 var roosts := {}         # group -> tops of stone stands an enemy that can't walk may start on (RuinRigging)
 var theme: Dictionary
 var rng := RandomNumberGenerator.new()
@@ -187,6 +188,7 @@ func build() -> void:
 			"cavern": _cavern(s)
 			"dune_bowl", "fallen_arches", "island", "crossing": RuinSandstone.build(self, s)
 			"swing", "root_slide", "stones": RuinGrotto.build(self, s)
+			"giant", "colonnade": RuinHookRooms.build(self, s)
 			"hub_hall", "hub_course": RuinHub.build(self, s)
 			"practice": RuinArena.build(self, s)
 			_: _chamber(s)
@@ -214,6 +216,7 @@ func build() -> void:
 		_group = b[2]
 		_brazier(b[0], b[1], b.size() > 3)
 	_commit()
+	RuinRigging.stand_up(self)
 
 
 func _pick(table: Array) -> String:
@@ -2731,12 +2734,10 @@ func _rotunda(s: Dictionary) -> void:
 		RuinHeights.round_windows(self, s, 0.0, spring)
 	# a dome is always beyond the column torches' reach
 	braziers.append([Vector3(c.x, y + spring + dome_h, c.z), clampf((spring + dome_h) * 0.28, 3.0, 4.5) if not heights else spring + dome_h - 7.5, _group])
-	# the plinth of a lost statue in the middle (hop onto it), its stump still standing
-	prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
-	if mine:                                                         # (or what they dug all this for)
+	if mine:                                   # (what they dug all this for, in the middle of them)
+		prism(_s("dark"), c, c + Vector3.UP * 0.9, 2.2, 8)
 		RuinMine.prize(self, c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5))
-		return
-	_pillar("column", c + Vector3.UP * 0.9, rng.randf_range(2.5, 3.5), true)
+	RuinRigging.ring_of_columns(self, s)
 
 
 # ---------------- fighting pit (2026-12-15, Noah's layout) ----------------
@@ -2983,7 +2984,7 @@ func _cavern(s: Dictionary) -> void:
 				continue
 			var sk := _wear.randf_range(0.0, sink_max)
 			match rng.randi() % 3:
-				0: _pillar("column", p + Vector3.DOWN * sk, rng.randf_range(3.5, 5.5))
+				0: RuinRigging.column(self, p + Vector3.DOWN * sk, rng.randf_range(3.5, 5.5), sk)
 				1: _pillar("column", p + Vector3.DOWN * sk, rng.randf_range(1.8, 3.0) + sk * 0.6, true)
 				2: _fallen(p, minf(sk * 0.3, 0.3))
 			if sk > 0.3:

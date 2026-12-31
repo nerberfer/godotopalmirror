@@ -6,6 +6,8 @@ extends RefCounted
 ##           reach, get more of them, low over the fight and over the drop. Their fire is a picture only: no light to pay for.
 ##   stands  a block of stone in the fight, or a lone pier in a chasm beside its bridge, with an enemy that can't walk on top
 ##           (Dungeon._roost). Everyone can get up there: a block takes a jump and a mantle, a pier a running jump off the bridge.
+##   columns whole ones out in the fight of a round room, 8 m or so apart, to swing from one to the next (Drayton, Dec 31 2026: they
+##           stood against the walls, with a stump in the middle). A Geodeback rolls them down (FightColumn).
 ## Its own random numbers, so floors keep the layout they had.
 
 const BOWL_GRIP := 1.0           # m round a bowl the hook catches it
@@ -33,6 +35,76 @@ static func room(b: RuinBuilder, s: Dictionary) -> void:
 		_pier(b, s, r)
 	if r.randf() < float(BLOCK_CHANCE.get(String(s.kind), 0.0)):
 		_block_in(b, s, r)
+
+
+const FIGHT_COLUMN := "res://scripts/World/fight_column.gd"      # (loaded when needed: it names Sfx, and checks build floors without it)
+const RING_OUT := 5.1            # m from the middle of a round room
+const RING_UP := [6.2, 7.4]
+
+
+## Three or four of them round the middle of a round room, clear of the ways in.
+static func ring_of_columns(b: RuinBuilder, s: Dictionary) -> void:
+	var c: Vector3 = s.center
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([b.g.rng.seed, b._group, "columns"])
+	var n := 4 if float(s.r) > 11.9 else 3
+	var turn := r.randf() * TAU
+	var best := -INF
+	for k in 24:                                       # the turn that leaves the doorways the most room
+		var t := TAU * k / 24.0
+		var room := INF
+		for i in n:
+			var at := c + Vector3.RIGHT.rotated(Vector3.UP, t + TAU * i / n) * RING_OUT
+			for d in s.doors:
+				room = minf(room, Vector2(at.x - d.pos.x, at.z - d.pos.z).length())
+		room += r.randf() * 0.4
+		if room > best:
+			best = room
+			turn = t
+	for i in n:
+		var at := c + Vector3.RIGHT.rotated(Vector3.UP, turn + TAU * i / n) * RING_OUT
+		column(b, at, r.randf_range(RING_UP[0], RING_UP[1]), 0.0)
+
+
+## A whole column of the biome's own make, drawn and bumped into on its own (FightColumn, stood up once the floor is committed).
+static func column(b: RuinBuilder, at: Vector3, up: float, sunk: float) -> void:
+	var grp := b._group
+	var from := b._bodies.size()
+	b._group = "c%d_%s" % [b.columns.size(), grp]
+	b.group_rooms[b._group] = [int(grp.substr(1))]
+	var rad := 0.42
+	if b.mine:                                         # uncut rock left standing
+		rad = 0.62
+		RuinMine.stack(b, at, up, rad * 2.1)
+		b.fog_blockers.append([Vector2(at.x, at.z), rad])
+		var cyl := CylinderShape3D.new()
+		cyl.radius = rad
+		cyl.height = up
+		b._bodies.append([cyl, Transform3D(Basis(), at + Vector3.UP * up * 0.5)])
+	else:
+		b._pillar("column", at, up)
+	b.columns.append({"group": b._group, "at": at, "top": up, "sunk": sunk, "r": rad, "shapes": b._bodies.slice(from)})
+	b._bodies.resize(from)
+	b._group = grp
+	b._claim(at, rad + 0.6)
+
+
+static func stand_up(b: RuinBuilder) -> void:
+	for q: Dictionary in b.columns:
+		var body: StaticBody3D = load(FIGHT_COLUMN).new()
+		body.top = float(q.top) - float(q.sunk)
+		body.radius = q.r
+		b.solid.add_child(body)
+		body.global_position = q.at + Vector3.UP * float(q.sunk)
+		for sh: Array in q.shapes:
+			var cs := CollisionShape3D.new()
+			cs.shape = sh[0]
+			body.add_child(cs)
+			cs.global_transform = sh[1]
+		body.parts.append_array(b.details.get(q.group, []))
+		for holder: Node in [b.solid, b.roof]:
+			if holder.has_node(NodePath(String(q.group))):
+				body.parts.append(holder.get_node(NodePath(String(q.group))))
 
 
 static func _dirs(s: Dictionary) -> Array:

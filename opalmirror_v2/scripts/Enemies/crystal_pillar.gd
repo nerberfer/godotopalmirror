@@ -7,11 +7,11 @@ class_name CrystalPillar
 ## pillar between you and the Opalbuster and bait the charge into it. It lasts LIFE s, then crumbles; each
 ## Opalbuster keeps at most MAX_EACH up (the oldest goes).
 
-const HEIGHT := 2.3
-const RADIUS := 0.42             # collision
+const HEIGHT := 3.4              # tall and thick enough to swing round (2.3 and 0.42 until Dec 31 2026)
+const RADIUS := 0.55             # collision
 const RISE := 0.28               # growing out of the floor
-const LIFE := 14.0
-const MAX_EACH := 2
+const LIFE := 25.0                # (14 until Dec 31 2026)
+const MAX_EACH := 3
 const CLEAR := 1.0               # never grows on you: pushed out to this far from the player
 const COLOR := Color(0.72, 0.45, 1.0)     # PropMesh.CRYSTAL_COLORS[0], the wall amethysts
 const GLOW := Color(0.75, 0.45, 1.0)
@@ -62,20 +62,20 @@ func _ready() -> void:
 	var mat := PropMesh.crystal_mat(0)
 	# one tall prism and a cluster of leaning ones round its foot, like a wall amethyst grown out of the floor
 	var main := MeshInstance3D.new()
-	main.mesh = PropMesh.spike(6, 0.4, 0.34, HEIGHT - 0.45, 0.45, 0.06)
+	main.mesh = PropMesh.spike(6, 0.54, 0.44, HEIGHT - 0.6, 0.6, 0.06)
 	main.material_override = mat
 	main.rotation = Vector3(randf_range(-0.06, 0.06), 0.0, randf_range(-0.06, 0.06))
 	_art.add_child(main)
 	var n := 6
 	for i in n:
-		var h := randf_range(0.55, 1.35)
+		var h := randf_range(0.7, 1.8)
 		var r := h * randf_range(0.15, 0.2)
 		var m := MeshInstance3D.new()
 		m.mesh = PropMesh.spike(6, r, r, h, r * 1.7, 0.06)
 		m.material_override = mat
 		var a := TAU * i / n + randf_range(-0.3, 0.3)
 		var lean := randf_range(0.35, 0.7)
-		m.position = Vector3(cos(a), 0.0, sin(a)) * randf_range(0.32, 0.5)
+		m.position = Vector3(cos(a), 0.0, sin(a)) * randf_range(0.42, 0.62)
 		m.rotation = Vector3(sin(a) * lean, randf() * TAU, -cos(a) * lean)
 		_art.add_child(m)
 	var light := OmniLight3D.new()
@@ -115,4 +115,5 @@ func shatter(hard: bool = true) -> void:
 	if hard:
 		FX.puffs(get_parent(), global_position + Vector3.UP * 0.3, STONE, 10, 2.0)
 	Sfx.play_at("opal_crash" if hard else "opal_pillar", mid, 0.0 if hard else -6.0, 1.0 if hard else 0.8)
+	get_tree().call_group("Player", "stone_gone", global_position, RADIUS + 0.6)
 	queue_free()

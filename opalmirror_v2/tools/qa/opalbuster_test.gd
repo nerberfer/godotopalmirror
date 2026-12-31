@@ -548,14 +548,14 @@ func _pillars() -> void:
 	_check("a thrown crystal that lands grows a pillar", grew and pil.collision_layer == 1, "grew %s state %s shots %d" % [grew, _state(), get_nodes_in_group("EnemyShot").size()])
 	_p.global_position -= _side() * 3.0
 	var room: Node = _e.get_parent()
-	for i in 3:
+	for i in 4:
 		_pillar_script().plant(room, _p.global_position + _fwd() * (4.0 + i) + _side() * 3.0 + Vector3.DOWN, _e)
 	await _frames(2)
 	var mine := 0
 	for n in get_nodes_in_group("CrystalPillar"):
 		if n.maker == _e and not n._gone:
 			mine += 1
-	_check("at most two pillars each", mine == 2, "%d" % mine)
+	_check("at most three pillars each", mine == 3, "%d" % mine)
 
 
 func _done() -> void:

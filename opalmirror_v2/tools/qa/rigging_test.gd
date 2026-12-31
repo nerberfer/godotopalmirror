@@ -52,10 +52,12 @@ func _physics_process(delta: float) -> bool:
 			var held := 0
 			var bowls := get_nodes_in_group("SwingBowl")
 			for b: Node3D in bowls:
-				var q := PhysicsRayQueryParameters3D.create(b.global_position + Vector3(1.5, -5.0, 0.5), b.global_position, 1 | 32)
+				var q := PhysicsRayQueryParameters3D.create(b.global_position + Vector3(0.9, -3.0, 0.3), b.global_position, 1 | 32)
 				var hit := space.intersect_ray(q)
 				if hit and hit.collider == b:
 					held += 1
+				else:
+					print("  missed: %s at %s, met %s" % [_d.ruin.spaces.filter(func(s): return Geometry2D.is_point_in_polygon(Vector2(b.global_position.x, b.global_position.z), s.poly)).map(func(s): return [s.kind, b.global_position - s.center]), b.global_position, hit.get("position")])
 			_ok(held > 0 and held >= bowls.size() - 2, "%d of %d fire bowls catch a hook from below" % [held, bowls.size()])
 			for grp: String in _d.ruin_builder.roosts:
 				for top: Vector3 in _d.ruin_builder.roosts[grp]:

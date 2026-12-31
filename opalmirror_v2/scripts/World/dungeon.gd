@@ -2988,8 +2988,8 @@ const EMPTY_DRAW := 4.0          # how much likelier an empty room is to be pick
 const QUIET_MOST := 1
 const FILL_PAIR := 0.4           # how often a room filled past the floor's count gets two scarabs, not a lone enemy
 ## Rooms with open floor all round, where enemies can burst out of the ground.
-const SURPRISE_ROOMS := ["nave", "cavern", "rotunda", "great", "fallen_arches"]
-const WAVE_ROOMS := ["dune_bowl", "island", "chasm"]      # ... and these for a second wave: you are fighting there already
+const SURPRISE_ROOMS := ["nave", "cavern", "rotunda", "great", "fallen_arches", "giant"]
+const WAVE_ROOMS := ["dune_bowl", "island", "chasm", "colonnade"]      # ... and these for a second wave: you are fighting there already
 const TRAP_CHANCE := 0.6         # how often the floor's chest is one that springs an ambush
 var hidden := 0                  # enemies still under the floor (RoomSurprise), in _enemies_alive but not in the tree
 var trap_room := -1              # the room of the chest with an ambush: no other fight in it
@@ -3169,7 +3169,8 @@ func _man_stands(rooms: Array, cards: Array, depth: Dictionary) -> void:
 func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := 0.0) -> int:
 	var up: Array = []                             # standing there
 	var under: Array = []                          # [kind, how many] still to burst out
-	for g: Array in card.groups:
+	var groups: Array = card.groups.filter(func(g: Array) -> bool: return g[0] in SPAWN_ROOTED) + card.groups.filter(func(g: Array) -> bool: return not g[0] in SPAWN_ROOTED)
+	for g: Array in groups:                        # (those that can't walk first: the others stand round them)
 		var n: int = mini(int(g[1]), CHAMBER_MOST) if ruin.spaces[ri].purpose == "passage" else int(g[1])
 		if card.start == "ambush" and not g[0] in FightDeck.DOZES or card.start == "wave" and is_same(g, card.groups[-1]):
 			under.append([g[0], n])
@@ -3222,26 +3223,39 @@ func _roost(ri: int, kind: String) -> Vector3:
 	return Vector3.INF
 
 
-## Where one of a fight's enemies stands: those that can't walk deep in the room and well apart, so that they cover it; the
-## others between them and the way you come in.
+## Where one of a fight's enemies stands: those that can't walk out in the middle and well apart, and the others round them, so that
+## you can swing round one and sweep the rest up with the rope (Drayton, Dec 31 2026, "living pillars"; they stood deep in the room
+## with the others between them and the way in). With nobody rooted, the others stand toward the way you come in.
 const FIGHT_TRIES := 4
+const ROOTED_APART := 8.0        # m
+const ROUND_IT := Vector2(3.6, 6.0)      # m from the rooted one the others stand, if there is room
 func _fight_spot(ri: int, kind: String, flying: bool, depth: Dictionary, others: Array) -> Vector3:
 	var roost := _roost(ri, kind)
 	if roost != Vector3.INF:
 		return roost
 	var way_in := _way_in(ri, depth)
+	var mid: Vector3 = ruin.spaces[ri].center
 	var best := Vector3.INF
 	var top := -INF
+	var by: Array = [] if kind in SPAWN_ROOTED else others.filter(func(o: Enemy) -> bool: return kind_of(o) in SPAWN_ROOTED)
+	if not by.is_empty():
+		var o: Enemy = by.pick_random()
+		var near := _spot_by(ri, kind, flying, o.global_position)
+		if near != Vector3.INF:
+			return near
 	for k in FIGHT_TRIES:
 		var at := _enemy_spot(ri, kind, flying, depth)
 		if at == Vector3.INF:
 			break
 		_taken.pop_back()
-		var score := at.distance_to(way_in) * (1.0 if kind in SPAWN_ROOTED else -0.5)
+		var score := 0.0
+		var rooted: Array = others.filter(func(o: Enemy) -> bool: return kind_of(o) in SPAWN_ROOTED)
 		if kind in SPAWN_ROOTED:
-			for o: Enemy in others:
-				if kind_of(o) in SPAWN_ROOTED:
-					score += at.distance_to(o.global_position)
+			score = -Vector2(at.x - mid.x, at.z - mid.z).length()
+			for o: Enemy in rooted:
+				score -= maxf(ROOTED_APART - at.distance_to(o.global_position), 0.0) * 3.0
+		else:
+			score = -at.distance_to(way_in)
 		if score > top:
 			top = score
 			best = at
@@ -3249,6 +3263,25 @@ func _fight_spot(ri: int, kind: String, flying: bool, depth: Dictionary, others:
 		return _room_spot(ri, 0.5, 0.85)
 	_taken.append(best)
 	return best
+
+
+## Clear floor for a `kind` round `it`, on the room's own level; INF if there is none.
+func _spot_by(ri: int, kind: String, flying: bool, it: Vector3) -> Vector3:
+	var sp: Dictionary = ruin.spaces[ri]
+	var room: float = SPAWN_ROOM.get(kind, SPAWN_ROOM_MIN)
+	var turn := randf() * TAU
+	for k in 24:
+		var o := Vector2.from_angle(turn + TAU * 0.382 * k) * randf_range(ROUND_IT.x, ROUND_IT.y)
+		var q := Vector2(it.x, it.z) + o
+		if not Geometry2D.is_point_in_polygon(q, sp.poly):
+			continue
+		if sp.doors.any(func(d) -> bool: return Vector2(d.pos.x, d.pos.z).distance_to(q) < minf(SPAWN_DOOR_GAP, float(sp.radius) * 0.7)):
+			continue
+		var g := _enemy_floor(Vector3(q.x, sp.center.y, q.y), room * (1.0 if k < 12 else 0.7))
+		if g != Vector3.INF and (flying or _walks_out(g, sp)):
+			_taken.append(g)
+			return g
+	return Vector3.INF
 
 
 ## The doorway of room `ri` nearest the start.

@@ -11,6 +11,12 @@ const ROOMS := [
 	{"kind": "island", "name": "The island"},
 	{"kind": "crossing", "name": "The crossing",
 		"fight": [Vector3(-5.5, 0, -15), Vector3(6, 0, 15), Vector3(4, 0, -13.8), Vector3(6, 0, -14.5), Vector3(8, 0, -13.6)]},
+	# (every biome has these, built round the grappling hook: RuinHookRooms, RuinRigging)
+	{"kind": "giant", "name": "Huge pillar",
+		"fight": [Vector3(0, 0, -7), Vector3(6, 0, 3), Vector3(-6, 0, -2), Vector3(-6, 0, 1), Vector3(-7, 0, -0.5)]},
+	{"kind": "colonnade", "name": "Colonnade",
+		"fight": [Vector3(0, 0, -13.5), Vector3(5, 0, -14.5), Vector3(1, 0, -17), Vector3(2.5, 0, -17), Vector3(-1, 0, -17)]},
+	{"kind": "rotunda", "name": "Round room"},
 ]
 const FIGHT := ["sentry", "burrower", "scarab", "scarab", "scarab"]
 const SPOTS := [Vector3(0, 0, -4), Vector3(3.5, 0, 2), Vector3(-4, 0, -2), Vector3(-3, 0, 1), Vector3(-1.5, 0, -1.5)]

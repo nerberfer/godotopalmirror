@@ -30,6 +30,8 @@ const JOINABLE := ["nave", "rotunda", "chamber", "cavern"]
 ## take the place of shared rooms on each of its floors (Drayton, Dec 22 2026: each biome gets rooms of its own).
 const BIOME_ROOMS := {"sandstone": ["dune_bowl", "fallen_arches", "island", "crossing"]}
 const BIOME_PER_FLOOR := 2
+## Rooms built round the grappling hook, one a floor in every biome (RuinHookRooms; Drayton, Dec 31 2026).
+const HOOK_ROOMS := ["giant", "colonnade"]
 const PIT_DEPTH := 6.0        # a fighting pit's floor under its doorways (Noah, Dec 15 2026: "a real drop into danger")
 const PIT_DOOR_GAP := 19.0    # a pit's doorways keep about 80 degrees apart round it: each climb out needs its stretch of wall
 const CHASM_GAP := 24.0       # the chasm's width across a chasm hall (six 4 m bridge spans on piers)
@@ -368,6 +370,10 @@ func _plan_kinds(n: int) -> Array:
 		var at := range(1, n - 1 - (1 if boss_exit else 0))     # (never the start or the exit; a boss floor's last but one is grand)
 		for k in mini(BIOME_PER_FLOOR, at.size()):
 			out[at.pop_at(rng.randi() % at.size())] = own.pop_at(rng.randi() % own.size())
+	var hook: String = HOOK_ROOMS[rng.randi() % HOOK_ROOMS.size()]
+	var free := range(1, n - 1 - (1 if boss_exit else 0)).filter(func(i: int) -> bool: return not (BIOME_ROOMS.get(biome, []) as Array).has(out[i]))
+	if not free.is_empty():
+		out[free[rng.randi() % free.size()]] = hook
 	if force_kind != "" and not out.has(force_kind):
 		out[maxi(n - 2, 1)] = force_kind
 	if boss_exit:
@@ -407,7 +413,7 @@ func _make_space(kind: String) -> Dictionary:
 			s.mezz = (1 if rng.randf() < 0.5 else -1) if rng.randf() < 0.5 else 0
 			s.radius = Vector2(s.length, s.width).length() * 0.5
 		"rotunda":
-			s.r = rng.randf_range(8.5, 10.5)
+			s.r = rng.randf_range(11.0, 12.8)    # (8.5 to 10.5 until Dec 31 2026: no room for its columns out in the fight)
 			s.sides = 8                      # long enough faces for a framed doorway
 			s.height = rng.randf_range(8.0, 10.0)
 			s.radius = s.r
@@ -447,6 +453,19 @@ func _make_space(kind: String) -> Dictionary:
 			s.length = 41.0
 			s.width = 29.0
 			s.height = 11.0
+			s.radius = s.length * 0.5 + 1.0
+		"giant":
+			# round, one huge pillar in its middle (RuinHookRooms)
+			s.r = 15.5
+			s.sides = 14
+			s.height = 9.0
+			s.radius = s.r
+		"colonnade":
+			# long, narrowing to both ends: an abyss across it with columns standing in it, a bridge along one side
+			s.length = 42.0
+			s.width = 28.0
+			s.height = 11.0
+			s.r = 14.0
 			s.radius = s.length * 0.5 + 1.0
 		"swing", "root_slide", "stones":
 			# the Grotto's own rooms (RuinGrotto): uneven ovals, long along the angle
@@ -503,7 +522,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			var n: int = s.get("sides", 8)
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * k / n) * float(s.r))
-		"dune_bowl", "island":              # (half a side round, so a wall faces along the angle)
+		"dune_bowl", "island", "giant":              # (half a side round, so a wall faces along the angle)
 			var n: int = s.sides
 			for k in n:
 				p.append(c + Vector2.from_angle(rot + TAU * (k + 0.5) / n) * float(s.r) * (float(s.wobble[k]) if s.has("wobble") else 1.0))
@@ -518,7 +537,7 @@ func outline(s: Dictionary) -> PackedVector2Array:
 			for v in [Vector2(h, -a), Vector2(h, a), Vector2(a, a), Vector2(a, h), Vector2(-a, h), Vector2(-a, a),
 					Vector2(-h, a), Vector2(-h, -a), Vector2(-a, -a), Vector2(-a, -h), Vector2(a, -h), Vector2(a, -a)]:
 				p.append(c + v.rotated(rot))
-		"crossing":
+		"crossing", "colonnade":
 			var hl: float = s.length * 0.5
 			var hw: float = s.width * 0.5
 			for v in [Vector2(hl, -6), Vector2(hl, 6), Vector2(hl - 9.5, hw), Vector2(9.5 - hl, hw),

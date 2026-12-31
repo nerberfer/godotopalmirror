@@ -73,6 +73,7 @@ alert_state = "EnemyKite"
 script = ExtResource("s1")
 min_range = 4.0
 max_range = 8.0
+flock = true
 
 [node name="Dive" type="Node" parent="StateMachine"]
 script = ExtResource("s2")

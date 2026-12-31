@@ -85,6 +85,7 @@ func physics_process(delta: float):
 		var want := enemy.direction_to_player()
 		var ang := _dir.signed_angle_to(want, Vector3.UP)
 		_dir = _dir.rotated(Vector3.UP, clampf(ang, -turn_rate * delta, turn_rate * delta))
+	_smash()
 	# ricochet
 	var n := enemy.wall_hit_normal()
 	if n != Vector3.ZERO and _dir.dot(n) < 0.0:
@@ -92,3 +93,22 @@ func physics_process(delta: float):
 		_dir = _dir.bounce(n.normalized()).normalized()
 		FX.debris(enemy.get_parent(), enemy.global_position + Vector3.UP * 0.6 - n * enemy.body_radius, PlateShell.STONE, 10, 3.0)
 	enemy.move(_dir, spin_speed)
+
+
+## Columns out in the fight and the Opalbuster's crystals don't turn it: it rolls them down (Drayton, Dec 31 2026, from a list of enemy
+## ideas for the hook). What it breaks is stone you could have swung round, and nobody is hurt by it.
+func _smash() -> void:
+	for node: Node3D in get_tree().get_nodes_in_group("FightColumn") + get_tree().get_nodes_in_group("CrystalPillar"):
+		var to := node.global_position - enemy.global_position
+		if absf(to.y) > 2.5:
+			continue
+		to.y = 0.0
+		var r: float = node.radius if node.is_in_group("FightColumn") else CrystalPillar.RADIUS
+		if to.length() > enemy.body_radius + r + 0.35 or to.dot(_dir) < 0.0:
+			continue
+		if node is CrystalPillar:
+			node.shatter()
+		else:
+			node.smash(_dir)
+		if enemy.player_alive() and enemy.distance_to_player() < 14.0:
+			enemy.player.add_shake(0.4)

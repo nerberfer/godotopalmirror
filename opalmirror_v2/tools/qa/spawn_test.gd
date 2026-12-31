@@ -14,6 +14,8 @@ var _bad := 0
 var _seen := 0
 var _stands := 0              # stone stands (RuinRigging), and those with somebody up on them
 var _up := 0
+var _mixed := 0               # fights of somebody rooted with others standing there too, and those with one within 7 m of it
+var _round := 0
 
 
 func _process(_dt: float) -> bool:
@@ -38,6 +40,7 @@ func _process(_dt: float) -> bool:
 	if _queue.is_empty():
 		print("SPAWN %s: %d enemies checked, %d problems" % ["PASS" if _bad == 0 and _seen > 0 else "FAIL", _seen, _bad])
 		print("SPAWN %d of %d stone stands have somebody on them" % [_up, _stands])
+		print("SPAWN rooted ones with others there too: %d fights, %d with one within 7 m" % [_mixed, _round])
 		quit(0 if _bad == 0 and _seen > 0 else 1)
 		return true
 	_cur = _queue.pop_front()
@@ -105,7 +108,7 @@ func _check() -> void:
 			_problem(e, room, "no way to walk to a doorway")
 	for r in _d.ruin.spaces.size():
 		var sp: Dictionary = _d.ruin.spaces[r]
-		if not RuinGraph.BIOME_ROOMS.get(_d.ruin.biome, []).has(sp.kind):
+		if not (RuinGraph.BIOME_ROOMS.get(_d.ruin.biome, []) + RuinGraph.HOOK_ROOMS).has(sp.kind):
 			continue
 		var from := Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle) + PI * 0.25) * 5.5
 		if sp.kind == "island":                          # every ledge a dash away (at most 0.7 of a 12.8 m dash jump)
@@ -129,6 +132,8 @@ func _check() -> void:
 					_bad += 1
 					print("SPAWN FAIL floor %d seed %d room %d (crossing): a floor %.1f m from any platform" % [_cur[0], _cur[1], r, gap])
 			continue
+		if sp.kind == "colonnade":                       # (from a shore, over the bridge)
+			from = Vector3(sp.center) + Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)) * 13.0
 		if sp.kind == "dune_bowl":                       # (its middle is a hole)
 			from = Vector3(sp.center) + Vector3.RIGHT * 5.0
 		for d in sp.doors:
@@ -137,6 +142,14 @@ func _check() -> void:
 			if path.is_empty() or path[-1].distance_to(to) > 1.5:
 				_bad += 1
 				print("SPAWN FAIL floor %d seed %d room %d (%s): no way to walk to the doorway at %s" % [_cur[0], _cur[1], r, sp.kind, d.pos])
+	for r in load_of:
+		var here: Array = get_nodes_in_group("Enemy").filter(func(e) -> bool: return Geometry2D.is_point_in_polygon(Vector2(e.global_position.x, e.global_position.z), _d.ruin.spaces[r].poly) and not e.boss)
+		var rooted: Array = here.filter(func(e) -> bool: return e.rooted())
+		var others: Array = here.filter(func(e) -> bool: return not e.rooted())
+		if rooted.is_empty() or others.is_empty():
+			continue
+		_mixed += 1
+		_round += int(others.any(func(o) -> bool: return rooted.any(func(q) -> bool: return q.global_position.distance_to(o.global_position) < 7.0)))
 	var most: int = maxi(_d.ROOM_MOST_MIN, ceili(float(_d._par_enemies) / (_d.ruin.spaces.size() - (2 if _d._boss != "" else 1) - (1 if _d.trap_room >= 0 else 0)) * _d.ROOM_MOST_K))
 	for r in load_of:
 		if load_of[r] > most:

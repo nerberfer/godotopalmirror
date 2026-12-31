@@ -22,7 +22,7 @@ const ROUTES := [
 const KEYS := ["forward", "back", "left", "right", "jump", "sprint", "slide"]
 const FIGHT_TIME := 12.0
 const PLATE := 1.55              # HangingPlatform.RADIUS (naming the class here would load the player before Game is there)
-const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 3, 6.5)]   # where you wait, per room (the crossing: up on the bridge, off its brink: a burrower coming up inside you is pushed aside)
+const STAND := [Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(5, 0, 5), Vector3(0, 3, 6.5), Vector3(5, 0, 5), Vector3(-6, 0, -13), Vector3(3, 0, 2)]   # where you wait, per room (the crossing: up on the bridge, off its brink: a burrower coming up inside you is pushed aside)
 
 var _f := 0
 var _game: Node

@@ -126,3 +126,11 @@
   - `Dungeon._man_stands` swaps the dealt fights between rooms so that one with a rooted enemy lands where a stand is (53% of stands have somebody on them, 36% without). The deck, its mixes and the rooms next to floor 1's start are unchanged.
   - It has its own random numbers, so every seed keeps its layout.
   - Tests: `rigging_test.gd`, `spawn_test.gd` (counts the stands); pictures `rigging_shot.gd`.
+- Rooms built round the hook (Drayton, Dec 31 2026, from a list of ideas: "i like the first 3 room suggestions and enemies 1, 2, and 3"; he passed over stone you can pull down). The idea behind them: the best place to be is on the rope, around something, in the middle of the fight. Sizes are Claude's first guesses.
+  - Columns out in the fight (`RuinRigging.ring_of_columns`): round rooms have 3 or 4 whole ones 5.1 m from the middle, 7 to 9 m apart, instead of a broken stump there. The rooms grew to 11 to 12.8 m (8.5 to 10.5) so there are 5 m and more behind them. Amethyst keeps its crystal find in the middle and has columns of uncut rock. Each column is a node of its own (`FightColumn`, `RuinBuilder.columns`), as are a cavern's whole ones, so a Geodeback can break it.
+  - Every floor has one of two rooms (`RuinGraph.HOOK_ROOMS`, `RuinHookRooms`), in every biome, beside Sandstone's own two. This changed every seed's layout.
+  - Huge pillar (`giant`): one pillar 5 m thick up to the vault, 13 m of level floor all round it.
+  - Colonnade (`colonnade`): a floor at either end, 19 m of abyss between them with four columns standing out of it, and a bridge 3.8 m wide along one side for every class and for walkers. It counts as walkable, so boss floors may have it.
+  - Their pillars wear iron bands (group "RopeRing"): the hook's end slides round, so the rope never winds up. You can go round for 5 s (nearly two laps of the huge pillar), stay level for 2.4 s over the drop, and the rope ties up everyone it sweeps through as it goes, where on other stone it catches on the first enemy (`Player._ring_r`).
+  - F1 > World jumps to the huge pillar, the colonnade and a round room. Tests: `hook_rooms_test.gd` (QA_PART=giant, colonnade, round, pack), `spawn_test.gd`, `test_rooms_test.gd`. Pictures: `/mnt/project-files/hook-rooms/`.
+  - They draw no more than a great hall (230 and 386 draw calls from the doorway against 550).

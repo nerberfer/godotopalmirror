@@ -92,6 +92,7 @@ A dash, jump or slide on the beat keeps the combo going, so the room should give
 - Offer more than one kind of move, because using all three in one loop earns Full Circle.
 - Give a route back up from every drop, short enough to use mid-fight.
 - Nothing knee-high in the middle of the floor. It stops dashes and snags enemies.
+- Whole columns 7 to 9 m apart in the middle of the fight, 3.5 m and more from each other and the walls: something to swing from one to the next on the hook (Drayton, Dec 31 2026, picked columns in the fight, one huge pillar and a colonnade over a drop). `RuinRigging.column` stands one up.
 
 ## Making a biome its own place
 

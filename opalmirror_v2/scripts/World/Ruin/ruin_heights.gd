@@ -14,7 +14,7 @@ const DECK := 0.42
 const TOP := Color(1.0, 1.0, 1.0)
 # as grand as the pictures (Drayton, Dec 24 2026): rooms higher than they are wide. Kind -> its height (the walls end at 0.62 of it)
 const TALL := {"great": 33.5, "chasm": 31.0, "rotunda": 23.0}
-const LOFTY := ["dune_bowl", "fallen_arches", "island", "crossing"]    # (their roofs are RuinSandstone._shell's)
+const LOFTY := ["dune_bowl", "fallen_arches", "island", "crossing", "giant", "colonnade"]    # (their roofs are RuinSandstone._shell's)
 const OVER_DECK := 6.6           # a nave's walls over its galleries
 const CHANDELIER_UP := 3.0       # chandeliers hang this much higher, clear of a terrace or mezzanine under them
 
