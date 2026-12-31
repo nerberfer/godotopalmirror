@@ -43,6 +43,15 @@ var _last_chest := Vector3.INF
 var _reach: Array[VineReach] = []
 
 
+const BELOW_MIN := 3.0           # m: closest it latches on to somebody well below it (the whip can't reach down)
+
+
+func usable(dist: float, sees: bool) -> bool:
+	if enemy.height_gap() < -1.0 and dist >= BELOW_MIN and dist < min_range:
+		return _cd <= 0.0 and (sees or not needs_sight)
+	return super(dist, sees)
+
+
 func _init() -> void:
 	committed = true
 	windup = WIND_STD

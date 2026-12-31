@@ -97,6 +97,7 @@ const DARK_SHARE := [0.0, 0.15, 0.3, 0.45]
 var solid: Node3D        # under the navigation region: walls, floors, piers
 var roof: Node3D         # outside it: ceilings (so their tops never bake as floor)
 var props: Node3D        # torches and braziers
+var roosts := {}         # group -> tops of stone stands an enemy that can't walk may start on (RuinRigging)
 var theme: Dictionary
 var rng := RandomNumberGenerator.new()
 var heights := false     # Noah's look: the upper half of the rooms comes from RuinHeights
@@ -198,6 +199,7 @@ func build() -> void:
 		for f: Callable in _later:          # (now everything standing has claimed its floor)
 			f.call()
 		_later.clear()
+		RuinRigging.room(self, s)
 		hung.clear()
 		_poly = PackedVector2Array()
 	for li in g.links.size():
@@ -1562,6 +1564,7 @@ func _brazier(apex: Vector3, drop: float, big: bool = false) -> void:
 		_kit_iron("brazier_chain", Transform3D(Basis(Vector3.UP, 0.0), Vector3(apex.x, y, apex.z)))
 		y -= 1.0
 	_kit_iron("brazier_bowl", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(apex.x, y, apex.z)))
+	RuinRigging.grip(self, Vector3(apex.x, y - 0.9, apex.z))
 	var fire = TORCH_SCENE.instantiate()
 	props.add_child(fire)
 	fire.global_position = Vector3(apex.x, y - 1.05, apex.z)

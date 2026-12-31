@@ -12,6 +12,8 @@ var _d: Node = null
 var _wait := 0
 var _bad := 0
 var _seen := 0
+var _stands := 0              # stone stands (RuinRigging), and those with somebody up on them
+var _up := 0
 
 
 func _process(_dt: float) -> bool:
@@ -35,6 +37,7 @@ func _process(_dt: float) -> bool:
 		return false
 	if _queue.is_empty():
 		print("SPAWN %s: %d enemies checked, %d problems" % ["PASS" if _bad == 0 and _seen > 0 else "FAIL", _seen, _bad])
+		print("SPAWN %d of %d stone stands have somebody on them" % [_up, _stands])
 		quit(0 if _bad == 0 and _seen > 0 else 1)
 		return true
 	_cur = _queue.pop_front()
@@ -65,6 +68,8 @@ func _check() -> void:
 	NavigationServer3D.map_force_update(map)
 	var load_of := {}
 	var last: Node = null
+	for tops: Array in _d.ruin_builder.roosts.values():
+		_stands += tops.size()
 	for e in get_nodes_in_group("Enemy"):
 		if e.boss:
 			continue
@@ -75,6 +80,10 @@ func _check() -> void:
 		load_of[room] = int(load_of.get(room, 0)) + 1
 		var p: Vector3 = e.floor_point()
 		var u: float = (p - Vector3(sp.center)).dot(Vector3.RIGHT.rotated(Vector3.UP, -float(sp.angle)))
+		if e.scene_file_path.get_file().get_basename() in ["sand_sentry", "vine_lasher"] \
+				and _d.ruin_builder.roosts.get("s%d" % room, []).any(func(t: Vector3) -> bool: return t.distance_to(p) < 0.6):
+			_up += 1
+			continue                                     # (up on a stone stand: rigging_test.gd)
 		if _d._under_deck(p):
 			_problem(e, room, "sealed under a raised end")
 		if sp.kind == "chasm" and absf(u) < float(sp.gap) * 0.5 + 1.5:

@@ -65,6 +65,11 @@ var _t_second := 0.0
 var _t_bite := 0.0
 
 
+## (Up on a stone stand it would sweep over your head: the Latch hauls you up instead.)
+func usable(dist: float, sees: bool) -> bool:
+	return super(dist, sees) and enemy.height_gap() > -1.0
+
+
 func _init() -> void:
 	committed = true
 	windup = WIND_STD

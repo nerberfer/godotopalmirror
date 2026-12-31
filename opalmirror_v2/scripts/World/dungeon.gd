@@ -2763,7 +2763,7 @@ func _room_spot(i: int, radius: float = 0.7, spread_frac: float = 0.6) -> Vector
 ## Clear floor each enemy needs round it to start (m): its body and tail, not just its capsule.
 const SPAWN_ROOM := {"geodeback": 2.0, "burrower": 2.0, "lasher": 1.6, "opalbuster": 1.4, "toad": 1.4, "sentry": 1.0}
 const SPAWN_ROOM_MIN := 0.8
-const SPAWN_ROOTED := ["sentry", "lasher"]      # can't walk: never up on a level you have to climb to
+const SPAWN_ROOTED := ["sentry", "lasher"]      # can't walk: never up on a level you have to climb to, but for a stone stand (_roost)
 const SPAWN_DOOR_GAP := 5.0                     # from a doorway (less in a small chamber)
 const SPAWN_EDGE_GAP := 2.5                     # from a chasm's edge, past the clear floor above
 const SPAWN_TERRACE := 0.3                      # walkers that start on a great hall's terrace, if its stair is whole
@@ -3082,7 +3082,9 @@ func _ruin_enemies() -> void:
 		for g: Array in groups[ri]:
 			for _j in int(g[1]):
 				var e: Enemy = ENEMY_SCENES[g[0]].instantiate()
-				var spot := _enemy_spot(ri, g[0], e.flying, depth)
+				var spot := _roost(ri, g[0])
+				if spot == Vector3.INF:
+					spot = _enemy_spot(ri, g[0], e.flying, depth)
 				if spot == Vector3.INF:
 					spot = _room_spot(ri, 0.5, 0.85)
 				if spot == Vector3.INF:
@@ -3126,6 +3128,7 @@ func _deal_fights() -> void:
 		return {"small": small.call(r), "ambush": String(ruin.spaces[r].kind) in SURPRISE_ROOMS,
 				"wave": String(ruin.spaces[r].kind) in SURPRISE_ROOMS + WAVE_ROOMS}),
 		Game.fights_seen(ruin.biome), Game.fights_run)
+	_man_stands(rooms, cards, depth)
 	Game.fights_dealt(ruin.biome, cards.map(func(c) -> String: return c.id))
 	# as many elites as before: a champion is the only one on floor 2, and one of several from floor 3
 	var champion: bool = cards.any(func(c) -> bool: return c.start == "champion")
@@ -3137,6 +3140,29 @@ func _deal_fights() -> void:
 	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
 	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)
 	_par_enemies = used
+
+
+## Rooms with a stone stand swap fights with others, so that somebody is up there to hook over to (RuinRigging). The floor's fights
+## stay the ones dealt, and the rooms by the start keep theirs (floor 1 introduces its enemies there).
+func _man_stands(rooms: Array, cards: Array, depth: Dictionary) -> void:
+	var rooted := func(c: Dictionary) -> bool:
+		return c.start != "ambush" and c.groups.any(func(g: Array) -> bool: return g[0] in SPAWN_ROOTED and not (c.start == "wave" and is_same(g, c.groups[-1])))
+	var stands := func(r: int) -> bool: return ruin_builder != null and ruin_builder.roosts.has("s%d" % r)
+	var takes := func(r: int, c: Dictionary) -> bool:
+		var kind := String(ruin.spaces[r].kind)
+		return c.start in ["ambush", "wave"] and kind in SURPRISE_ROOMS or c.start == "wave" and kind in WAVE_ROOMS or not c.start in ["ambush", "wave"]
+	var near := func(r: int) -> bool: return int(depth.get(r, 1)) <= 1 and Game.floor_num == 1
+	for i in rooms.size():
+		if not stands.call(rooms[i]) or rooted.call(cards[i]) or near.call(rooms[i]):
+			continue
+		for j in rooms.size():
+			if rooted.call(cards[j]) and not stands.call(rooms[j]) and not near.call(rooms[j]) \
+					and (ruin.spaces[rooms[i]].purpose == "passage") == (ruin.spaces[rooms[j]].purpose == "passage") \
+					and takes.call(rooms[i], cards[j]) and takes.call(rooms[j], cards[i]):
+				var c: Dictionary = cards[i]
+				cards[i] = cards[j]
+				cards[j] = c
+				break
 
 
 ## Puts a card's enemies in room `ri`. Returns how many there are, those still under the floor included.
@@ -3184,10 +3210,25 @@ func _set_fight(ri: int, card: Dictionary, depth: Dictionary, elites := 0.0) -> 
 	return up.size() + s.enemies.size()
 
 
+## A free stone stand in room `ri` for an enemy that can't walk (RuinRigging), up there or out over the drop: hook over to it.
+const ROOST_CHANCE := 0.9
+func _roost(ri: int, kind: String) -> Vector3:
+	if ruin_builder == null or not kind in SPAWN_ROOTED or randf() > ROOST_CHANCE:
+		return Vector3.INF
+	for top: Vector3 in ruin_builder.roosts.get("s%d" % ri, []):
+		if not _taken.has(top):
+			_taken.append(top)
+			return top
+	return Vector3.INF
+
+
 ## Where one of a fight's enemies stands: those that can't walk deep in the room and well apart, so that they cover it; the
 ## others between them and the way you come in.
 const FIGHT_TRIES := 4
 func _fight_spot(ri: int, kind: String, flying: bool, depth: Dictionary, others: Array) -> Vector3:
+	var roost := _roost(ri, kind)
+	if roost != Vector3.INF:
+		return roost
 	var way_in := _way_in(ri, depth)
 	var best := Vector3.INF
 	var top := -INF
