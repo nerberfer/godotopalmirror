@@ -24,15 +24,15 @@ const CoinModel := preload("res://scripts/World/coin_model.gd")
 const SPIN := 1.1              # rad/s
 const COIN_SPIN := 2.6
 const COIN_LEAN := 0.16        # rad: a coin leans a little as it turns
-const COIN_REST := 0.15        # m above the floor where a dropped coin bounces, then it lifts to HOVER
+const COIN_REST := 0.085       # m above the floor where a dropped coin bounces, then it lifts to HOVER
 const COIN_BOUNCES := 2
 const HOVER := 0.35
 const C_COIN := Color(1.0, 0.82, 0.4)
-## A pile of coins: each clink waits its turn (up to CLINK_LATE behind), a hair higher the longer the run of them goes on.
-const CLINK_GAP := 0.06        # s
-const CLINK_LATE := 0.4
+## A pile of coins: each tap waits its turn (up to CLINK_LATE behind), a hair higher the longer the run of them goes on.
+const CLINK_GAP := 0.075       # s
+const CLINK_LATE := 0.5
 const CLINK_RUN := 0.6         # s without a coin ends the run
-const CLINK_STEP := 0.022
+const CLINK_STEP := 0.012
 const CLINK_TOP := 12
 
 static var _clink_at := 0.0    # when the last clink plays (s)

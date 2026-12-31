@@ -101,6 +101,7 @@ func _volley() -> void:
 	_place_puffer()
 	_look_at_puffer()
 	var ab = _e.get_node("StateMachine/Web")
+	ab.then_spore = 0.0                  # (the pod that may follow has its own check in rhythm_test)
 	ab._cd = 0.0
 	_e.attack_timer = 0.0
 	_e.state_machine.transition_to("Web")

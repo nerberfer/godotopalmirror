@@ -10,6 +10,8 @@ class_name AbSporeWeb
 ## the web is harmless until then, and a swing tears it. Committed: a combo hold or a stagger can't
 ## stop it. The model's clip is `spin_web` (the scene maps "Web:charge_spore" to it).
 
+## Often (`then_spore`) a quick spore pod (AbSpore) follows the web: dash through, then don't stand where you land.
+@export var then_spore := 0.6
 const CUE := preload("res://audio/sfx/enemy/spore_web.wav")
 
 func _init() -> void:
@@ -42,6 +44,13 @@ func process(delta: float):
 	if not _fired and _t >= windup:
 		_fired = true
 		_kick()
+	if _fired and _t - delta < windup + 0.35 and _t >= windup + 0.35:
+		var pod := enemy.state_machine.get_node_or_null("Spore") as AbSpore
+		if pod and goes_on(then_spore, pod.windup + pod.flight, pod):
+			_cd = cooldown
+			enemy._ability_sound(pod)
+			emit_signal("Transitioned", self, "Spore")
+			return
 	if _fired and _t >= windup + 0.5:
 		finish()
 

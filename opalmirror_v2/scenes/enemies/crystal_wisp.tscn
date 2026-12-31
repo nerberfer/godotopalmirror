@@ -31,6 +31,7 @@ run_speed = 2.6
 chase_distance = 13.0
 attack_damage = 10.0
 attack_gap = 0.8
+flurry = 2
 knockback_resist = 0.2
 shard_drop = Vector2i(2, 3)
 potion_chance = 0.1

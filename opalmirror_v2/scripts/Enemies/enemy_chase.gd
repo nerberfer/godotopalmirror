@@ -97,7 +97,9 @@ func _close_ready() -> bool:
 
 
 func physics_process(_delta: float):
-	if _hold:
+	if enemy.still():
+		enemy.stop()
+	elif _hold:
 		enemy.move(_dir, enemy.walk_speed)
 		if enemy.is_on_wall():
 			_strafe = -_strafe

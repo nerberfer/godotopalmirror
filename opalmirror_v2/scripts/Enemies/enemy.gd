@@ -54,6 +54,12 @@ const ELITE_TRAITS := {
 @export var attack_damage: float = 12.0
 ## Minimum pause between any two attacks.
 @export var attack_gap: float = 0.6
+## Its rhythm (Drayton, Dec 31 2026; notes/enemy-design.md, "Rhythms"): how often it rests short, middling and long after an attack.
+@export var rest_odds := Vector3(0.3, 0.45, 0.25)
+## Attacks it throws one right after another before a long rest (1: it rests after each).
+@export var flurry := 1
+## It stands dead still for a time between these before each attack, then goes (0: never).
+@export var stillness := Vector2.ZERO
 ## Global damage tuning on top of floor scaling (+15%; the Geodeback opts out with 1.0).
 @export var damage_scale: float = 1.15
 @export_range(0.0, 1.0) var knockback_resist: float = 0.0
@@ -343,6 +349,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if attack_timer > 0.0:
 		attack_timer -= delta
+	if _still_for != "":
+		_still_t -= delta
 	_claim = maxf(_claim - delta, 0.0)
 	_claim_for = _claim_for + delta if _claim > 0.0 else 0.0
 	if is_dead:
@@ -541,11 +549,71 @@ func path_direction_to_player() -> Vector3:
 		return direction_to_player()
 	return d.normalized()
 
+const REST_SHORT := 0.5          # s: on you again right away
+const REST_LONG := 2.3           # s: a long opening
+const REST_FLURRY := 0.25        # s between the attacks of a flurry...
+const REST_AFTER := 2.8          # ...and after it
+const HURT := 0.5                # under this share of its health...
+const HURT_REST := 0.65          # ...its rests are this much shorter, and never long
+var _rest := 1                   # the last rest: 0 short, 1 middling, 2 long
+var _flurried := 0               # attacks of this flurry so far
+
+
+## s before it may start its next attack: uneven, but never two short or two long in a row.
+func next_rest() -> float:
+	var hurt := health_component.health < health_component.MaxHealth * HURT
+	var k := HURT_REST if hurt else 1.0
+	if flurry > 1:
+		_flurried += 1
+		if _flurried < flurry:
+			for ab in _abilities():              # it has something to go on with: point blank, that may be the same attack again
+				if ab != state_machine.current_state or distance_to_player() < ab.min_range:
+					ab._cd = 0.0
+			return REST_FLURRY
+		_flurried = 0
+		return REST_AFTER * k
+	var short := 0.0 if _rest == 0 else rest_odds.x * (0.5 if Game.floor_num <= 1 else 1.0)
+	var long := 0.0 if _rest == 2 or hurt else rest_odds.z
+	var roll := randf() * (short + rest_odds.y + long)
+	_rest = 0 if roll < short else 2 if roll < short + long else 1
+	return REST_SHORT if _rest == 0 else ([0.0, EnemyAbility.OPENING, REST_LONG][_rest] * k)
+
+
+## The attack that just ended was a long opening by itself: the flurry is over, and it rests `rest` s.
+func flurry_over(rest: float) -> void:
+	if boss or flurry <= 1:
+		return
+	_flurried = 0
+	attack_timer = rest
+
+
+var _still_t := -1.0             # s of standing still left (-1: it isn't)
+var _still_for := ""             # the attack that comes after
+const STILL_WAIT := 1.5          # s longer it stays still at most, for another enemy's attack to pass
+
+## Dead still before it strikes: nothing is coming yet, so nothing shows that it is but the stillness.
+func still() -> bool:
+	return _still_t > -STILL_WAIT and _still_for != ""
+
+
+func _end_still() -> void:
+	if _still_for != "":
+		_still_for = ""
+		play_anim(idle_anim)
+
+
 ## Weighted random pick among attacks that are off cooldown and in range.
 ## Returns the ability's node name, or "" if none fit right now.
 func pick_ability(allowed: Array[String] = []) -> String:
 	if attack_timer > 0.0 or _hold_t > 0.0 or not player_alive():
 		return ""
+	if _still_for != "":
+		if _still_t > 0.0:
+			return ""
+		allowed = [_still_for]
+		if not still() or not (state_machine.get_node(_still_for) as EnemyAbility).usable(distance_to_player(), can_see_player()):
+			_end_still()                         # you got out of its reach, or it waited too long: something else
+			return ""
 	if allowed.is_empty() and not sequences.is_empty():
 		if _seq.is_empty():
 			_seq = (sequences.pick_random() as Array).duplicate()
@@ -580,9 +648,15 @@ func pick_ability(allowed: Array[String] = []) -> String:
 	if pick.alone and _claim_for < CLAIM_MAX and not floor_taken() and not _floor_free():
 		_claim = CLAIM                           # it wants you to itself: next, once the attacks under way are over
 		return ""
+	if stillness.y > 0.0 and _still_for == "":
+		_still_for = pick.name
+		_still_t = randf_range(stillness.x, stillness.y)
+		play_anim(idle_anim, 0.12)               # (it all but stops breathing)
+		return ""
 	if not _group_clear(pick.windup) or not _dodge_clear(pick) or not _my_turn(pick):
 		return ""                                # someone else's attack lands about then: wait a moment
 	_claim = 0.0
+	_still_for = ""
 	_take_turn(pick)
 	if not _seq.is_empty() and String(_seq[0]) == String(pick.name):
 		_seq.pop_front()
@@ -721,8 +795,8 @@ func _my_turn(ab: EnemyAbility) -> bool:
 	return true
 
 
-func _take_turn(ab: EnemyAbility) -> void:
-	_turn = [_clock() + ab.lands_in(), get_instance_id()]
+func _take_turn(ab: EnemyAbility, land := -1.0) -> void:
+	_turn = [_clock() + (land if land >= 0.0 else ab.lands_in()), get_instance_id()]
 	turns.append(_turn)
 
 
@@ -736,11 +810,11 @@ func _track_turn() -> void:
 
 ## Two enemies never ask for a jump and then a slide, or the other way round, faster than you can do both (Drayton, Dec 29
 ## 2026, with the pairings): you must land before you can slide, and get up before you can jump.
-func _dodge_clear(ab: EnemyAbility) -> bool:
+func _dodge_clear(ab: EnemyAbility, at := -1.0) -> bool:
 	var mine := ab.only_move()
 	if mine == "":
 		return true
-	var land := ab.lands_in()
+	var land := at if at >= 0.0 else ab.lands_in()
 	var company := false
 	for n in get_tree().get_nodes_in_group("Enemy"):
 		var e := n as Enemy
@@ -765,14 +839,14 @@ func _apart(mine: String, land: float, other: String, other_land: float) -> bool
 
 
 ## Sound for an ability starting, by its script (ab_stomp.gd -> golem_stomp ...).
-const ABILITY_SOUNDS := {"ab_stomp": "golem_stomp", "ab_burrow": "burrow",
+const ABILITY_SOUNDS := {"ab_burrow": "burrow",
 	"ab_spore": "spore_puff", "ab_snare": "vine_lash", "ab_hop": "toad_croak", "ab_tongue": "toad_slurp", "ab_toad_swipe": "toad_swish",
 	"ab_leap": "toad_leap", "ab_eruption": "crystal_eruption", "ab_dive": "scarab_buzz"}
 
 func _ability_sound(ab: Node) -> void:
 	var key := String(ab.get_script().resource_path).get_file().get_basename()
 	if ABILITY_SOUNDS.has(key):
-		Sfx.play_at(ABILITY_SOUNDS[key], global_position + Vector3.UP * 0.5)
+		Sfx.play_at(ABILITY_SOUNDS[key], global_position + Vector3.UP * 0.5, 0.0, (ab as EnemyAbility).start_pitch)
 
 ## Did the last move bump into level geometry (not the player / other enemies)?
 ## Returns the wall normal, or Vector3.ZERO.
@@ -970,7 +1044,10 @@ func _make_shadow() -> void:
 
 # ---------------- sprite animation ----------------
 
+var _anim_made_for := 0.0        # the wind-up the clip playing was made for (0: the one it plays with; EnemyModel)
+
 func play_anim(anim_name: String, speed: float = 1.0, restart: bool = false) -> void:
+	_anim_made_for = 0.0
 	if not anims.has(anim_name):
 		anim_name = idle_anim
 	if anim_name != _anim or restart:
@@ -982,6 +1059,9 @@ func play_anim(anim_name: String, speed: float = 1.0, restart: bool = false) -> 
 ## exactly `windup` seconds from now. Attack sheets are drawn that way.
 func play_attack_anim(anim_name: String, windup: float, impact_frame: int = 2) -> void:
 	play_anim(anim_name, float(impact_frame) / maxf(windup, 0.05), true)
+	var ab := state_machine.current_state as EnemyAbility if state_machine else null
+	if ab:
+		_anim_made_for = ab.clip_windup
 
 func _animate(delta: float) -> void:
 	if not anims.has(_anim):

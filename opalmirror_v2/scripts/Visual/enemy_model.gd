@@ -1365,13 +1365,27 @@ func _play() -> void:
 		ap.speed_scale = clampf(ground / move_ref_speed, 0.6, 1.8)
 	elif strike_at.has(clip):
 		# play_attack_anim: speed = impact_frame / windup (impact frame 2), so windup = 2 / speed
-		ap.speed_scale = float(strike_at[clip]) * speed / 2.0
+		ap.speed_scale = _strike_rate(float(strike_at[clip]), 2.0 / maxf(speed, 0.01), t / maxf(speed, 0.01))
 	else:
 		ap.speed_scale = speed
 	if step_sounds.has(clip) and (moving or not move_map.values().has(clip)):
 		_footfalls(step_sounds[clip])
 	else:
 		_step_p = -1.0
+
+
+const LAST := 0.4                # s before a blow that look the same however long its wind-up is
+
+## How fast an attack's clip plays, `at` s into a wind-up of `windup` s, to reach its strike at the end. With a wind-up the clip was
+## made for (EnemyAbility.clip_windup), the last moment and everything after the blow keep that one's pace, and only the start
+## stretches or hurries: it never stops moving.
+func _strike_rate(strike: float, windup: float, at: float) -> float:
+	var made_for: float = enemy.get("_anim_made_for") if enemy.get("_anim_made_for") != null else 0.0
+	if made_for <= 0.0 or is_equal_approx(made_for, windup):
+		return strike / windup
+	var pace := strike / made_for
+	var last := minf(LAST, windup * 0.5)
+	return pace if at >= windup - last else (strike - pace * last) / (windup - last)
 
 
 var _step_p := -1.0

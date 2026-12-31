@@ -23,6 +23,7 @@ var _wave: WAVE
 func _init() -> void:
 	dodged_by = ["jump"]
 	windup = WIND_STD
+	clip_windup = WIND_STD
 	max_range = 3.5
 	weight = 3.0
 	damage_mult = 1.6
@@ -41,6 +42,7 @@ func enter():
 		enemy.health_component.died.connect(_cue.stop)
 		_cue.position.y = 0.5
 	_cue.stream = CHARGE
+	_cue.pitch_scale = CHARGE.get_length() / windup
 	_cue.play()
 	enemy.stop()
 	enemy.play_attack_anim("charge_fan", windup)
@@ -73,6 +75,7 @@ func process(delta: float):
 		_wave.use_shards(SHARD, CRACK)          # 3D style: a ring of the sentry's red stone bursting from the floor
 	_cue.stop()
 	_cue.stream = IMPACT
+	_cue.pitch_scale = 1.0
 	_cue.play()
 	enemy.expose_weak(vent_time)
 	enemy.play_anim("stunned", 1.0, true)
