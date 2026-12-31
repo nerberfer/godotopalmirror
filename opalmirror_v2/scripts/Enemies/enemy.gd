@@ -1297,6 +1297,44 @@ func snatch(by: Node3D) -> void:
 	Sfx.play_at("hit_heavy", center(), 0.0, 0.8)
 
 
+# --- wrapped up in the grapple's rope (Player._wrap_enemies) ---
+const BIND_AGAIN := 5.0          # s after it is free before it can be bound again
+var _bind_t := 0.0
+var _bind_cd := 0.0
+
+
+## Held fast, arms and all, for `time` s more. An attack already under way still comes (Drayton, Dec 21 2026: "i shouldn't be able to
+## hit an enemy mid windup and stop their attack"); it is held once that is over. False if nothing can bind it now.
+func bind(time: float) -> bool:
+	if boss or unstoppable or is_dead or _bind_t <= 0.0 and _bind_cd > 0.0:
+		return false
+	var fresh := _bind_t <= 0.0
+	_bind_t = maxf(_bind_t, time)
+	if fresh:
+		RopeCoil.wind(self)
+	if flying:
+		_duck_t = maxf(_duck_t, _bind_t + 0.5)
+	return true
+
+
+func bound() -> bool:
+	return _bind_t > 0.0 and not is_dead
+
+
+func _tick_bind(delta: float) -> void:
+	_bind_cd = maxf(_bind_cd - delta, 0.0)
+	if _bind_t <= 0.0:
+		return
+	_bind_t -= delta
+	if _bind_t <= 0.0:
+		_bind_cd = BIND_AGAIN
+		if has_meta("wrapped"):
+			remove_meta("wrapped")
+	elif winding <= 0.0 and strike_in > 50.0:
+		_hard_stun = maxf(_hard_stun, 0.1)
+		_stun = maxf(_stun, 0.1)
+
+
 ## Under the sand: only its mound shows.
 func is_under() -> bool:
 	return model != null and model.hidden
@@ -1466,6 +1504,7 @@ func _tick_status(delta: float) -> void:
 		if _hold_t <= 0.0:
 			attack_timer = minf(attack_timer, 0.15)  # the player dropped the beat: an opening
 	_hard_stun = maxf(_hard_stun - delta, 0.0)
+	_tick_bind(delta)
 	# dizzy sparks over its head while properly stunned
 	if _hard_stun > 0.0:
 		_stun_fx -= delta

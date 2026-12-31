@@ -1,6 +1,7 @@
 extends SceneTree
 ## Swinging round walls and pillars with real input (hold the grapple on stone about your own height), on an open floor: a square and
-## a round pillar, a long wall, a tight room, a drop. QA_LOG=1 prints the flight.
+## a round pillar, a wall of the room (it draws you in instead, and never turns you back), a column on the way to it, a drop, and
+## enemies the rope wraps up. QA_LOG=1 prints the flight.
 ## godot --headless --path . --fixed-fps 60 -s tools/qa/grapple_whirl_test.gd
 const AT := Vector3(0, 100, 0)
 var _f := 0
@@ -20,6 +21,11 @@ var _bent := 0
 var _far := 0.0
 var _y0 := 0.0
 var _last := 0.0
+var _back := 0.0
+var _foe = null
+var _wrapped := false
+var _began := 0
+var _wind_was := 0.0
 
 
 func _check(label: String, ok: bool) -> void:
@@ -63,7 +69,10 @@ func _build() -> void:
 			s.radius = 1.1
 			s.height = 20.0
 			_put(AT + Vector3(0, 3, -8), s)
-		4, 8: _box(AT + Vector3(0, 3, -8), Vector3(40, 8, 1))
+		4, 8, 9, 10:
+			_box(AT + Vector3(0, 3, -14 if _case > 8 else -8), Vector3(40, 8, 1))
+			if _case == 9:
+				_box(AT + Vector3(2.2, 3, -7), Vector3(1.2, 8, 1.2))
 		5:
 			for x: float in [-4.5, 4.5]:
 				_box(AT + Vector3(x, 3, -2), Vector3(1, 8, 14))
@@ -107,6 +116,16 @@ func _physics_process(_d: float) -> bool:
 		_high = 0.0
 		_on = 0
 		_bent = 0
+		_back = 0.0
+		_wrapped = false
+		if _foe != null and is_instance_valid(_foe):
+			_foe.queue_free()
+		_foe = null
+		if _case in [10, 11, 12]:
+			_foe = load("res://scenes/enemies/%s.tscn" % ["dune_burrower", "sand_sentry", "sentry_boss"][_case - 10]).instantiate()
+			_foe.process_mode = Node.PROCESS_MODE_DISABLED
+			current_scene.add_child(_foe)
+			_foe.global_position = AT + (Vector3(2.4, -1, -7) if _case == 10 else Vector3(0, -1, -8))
 		_t = 0
 		return false
 	_t += 1
@@ -127,6 +146,7 @@ func _physics_process(_d: float) -> bool:
 			_last = Vector2(_p.velocity.x, _p.velocity.z).length()
 		_high = maxf(_high, _p.global_position.y - AT.y)
 		_bent = maxi(_bent, _p._bends.size())
+		_back = maxf(_back, _p.velocity.z)
 	_was = out
 	if OS.get_environment("QA_LOG") != "" and _t % 8 == 0:
 		print("case %d t%d '%s' at %s v %.1f len %.1f to %.1f bends %d" % [_case, _t, _p._hook_state, _p.global_position - AT, _p.velocity.length(), _p._swing_len, _p._swing_to, _p._bends.size()])
@@ -152,13 +172,14 @@ func _physics_process(_d: float) -> bool:
 			_hold("block", _t >= 5)
 			_hold("right", _t < 40)
 			if _t == 90:
-				_check("a flat wall: on along it, %.1f m/s at the least, %.1f m to the right" % [_least, _p.global_position.x], _least > 6.0 and _p.global_position.x > 6.0)
+				_check("a wall of the room: drawn in on a curve (%.1f m to the side), then it's over ('%s'); %.1f m/s back at the most" % [_p.global_position.x, _p._hook_state, _back],
+						_p.global_position.z < AT.z - 5.5 and _p._hook_state == "" and _p.global_position.x > 1.5 and _back < 1.0)
 				_next()
 		5:
 			_hold("block", _t >= 5)
 			_hold("right", _t < 40)
 			if _t == 130:
-				_check("a tight room: %d frames on the rope, round its corners at %.1f m/s at the least" % [_on, _least], _on > 100 and _least > 5.0)
+				_check("a tight room: on along its side, %.1f m/s back at the most" % _back, _on > 15 and _back < 1.0)
 				_next()
 		6:
 			_hold("block", _t >= 5)
@@ -181,7 +202,28 @@ func _physics_process(_d: float) -> bool:
 			if _t == 100:
 				_check("Climber's Grip: swings, then hangs on the wall it touches", _on > 5 and _far > 1.0)
 				_next()
-		9:
+		9, 10:
+			_hold("block", _t >= 5)
+			_hold("right", _t < 100)
+			if _foe and _t == 6:
+				_foe.process_mode = Node.PROCESS_MODE_INHERIT
+				_foe.state_machine.process_mode = Node.PROCESS_MODE_DISABLED
+			_wrapped = _wrapped or _foe and _foe.bound()
+			if _t == 150:
+				_check("on the way to a wall the rope catches %s: %d bends%s" % ["a column" if _case == 9 else "an enemy", _bent, ", wrapped up %s" % _wrapped if _foe else ""], _bent > 0 and (_foe == null or _wrapped))
+				_next()
+		11, 12:
+			_hold("block", _t >= 5 and _t < 130)
+			if _t == 6:
+				_foe.process_mode = Node.PROCESS_MODE_INHERIT        # (fighting back)
+			_wrapped = _wrapped or _foe.bound()
+			if _foe.bound() and _foe.winding > 0.0 and _wind_was <= 0.0:
+				_began += 1
+			_wind_was = _foe.winding
+			if _t == 320:
+				_check("hold on %s: round it, wrapped up %s (attacks begun while it was: %d), then loose %s" % [_foe.display_name, _wrapped, _began, not _foe.bound()], _on > 60 and _began == 0 and _wrapped == (_case == 11) and not _foe.bound())
+				_next()
+		13:
 			quit(1 if _failed else 0)
 			return true
 	return false

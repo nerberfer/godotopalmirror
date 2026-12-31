@@ -285,7 +285,7 @@ const CLASSES := {
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
-		"desc": "Tap to fly to an enemy or wall. Hold to pull the enemy to you, or to swing under a roof and round walls and pillars. The faster you strike, the harder.",
+		"desc": "Tap to fly to an enemy or wall. Hold to pull the enemy to you, or to swing under a roof and round a pillar. Rope wound round an enemy wraps it up. The faster you strike, the harder.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: kills restore a spell charge. Always knows Arcane Bolt",

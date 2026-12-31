@@ -92,7 +92,7 @@ func _test() -> void:
 	_p._hook_held = true
 	_p._hook_press = _p.HOOK_HOLD
 	_p._hook_land()
-	_check("held: a rooted enemy pulls you in", _p._hook_state == "zip" and _heavy._yank_t <= 0.0)
+	_check("held: round a rooted enemy you go", _p._hook_state == "swing" and _heavy._yank_t <= 0.0)
 	_heavy.knockback_resist = resist
 	_reset()
 	_p._hook_state = ""
