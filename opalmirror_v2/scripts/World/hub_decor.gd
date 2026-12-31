@@ -38,7 +38,7 @@ func _ready() -> void:
 	_banners()
 	_library()
 	_armoury(RuinHub.round_at(240.0, 1.0), _wall())
-	_pool(RuinHub.pool())
+	_pool()
 	_growing()
 	_lamp(RuinHub.round_at(105.0, 11.8) + Vector3.UP * 3.0, Color(1.0, 0.72, 0.42), 1.6, 7.0)      # (the free wall)
 	for c: Array in [[78, 11.6, 9, 0.4], [100.5, 11.8, 8, 0.4], [291.5, 12.2, 6, 0.0], [308, 12.4, 5, 0.0], [141, 12.0, 4, 0.0], [159.5, 12.1, 4, 0.0],
@@ -277,49 +277,80 @@ func _box(st: SurfaceTool, on: Transform3D, at: Vector3, size: Vector3, c: Color
 				st.add_vertex(on * (q[k] as Vector3))
 
 
-## A round basin of laid stones with the mirror's own colours in its water.
-func _pool(at: Vector3) -> void:
+## The opal pool, round the mirror's steps (RuinHub.POOL): a low rim you step over, water to wade in, a stone way across, opal
+## growing out of it.
+func _pool() -> void:
+	const RIM := 0.2
+	const N := 40
+	var r := RuinHub.POOL.y
+	var body := StaticBody3D.new()
+	add_child(body)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const N := 14
-	const WIDE := 1.35
-	for row in 2:
-		for k in N:
-			var a := TAU * (k + row * 0.5) / N
-			var o := Vector3(cos(a), 0, sin(a))
-			RuinBlocks.block(st, Transform3D(Basis(o.cross(Vector3.UP), Vector3.UP, -o), at + o * WIDE + Vector3.UP * (0.13 + row * 0.25)),
-					Vector3(TAU * WIDE / N + 0.02, 0.25, 0.36 + row * 0.1))
+	var stones := []
+	for k in N:
+		var o := Vector3.BACK.rotated(Vector3.UP, TAU * (k + 0.5) / N)
+		if o.z > 0.0 and absf(o.x) * r < RuinHub.POOL_WAY + 0.25:
+			continue
+		stones.append(RuinBlocks.block(st, Transform3D(Basis(o.cross(Vector3.UP), Vector3.UP, -o), o * r + Vector3.UP * RIM * 0.5), Vector3(TAU * r / N + 0.02, RIM, 0.42)))
+	for k in 3:
+		for sd: float in [-0.5, 0.5]:
+			stones.append(RuinBlocks.block(st, Transform3D(Basis(), Vector3(sd * RuinHub.POOL_WAY, RIM * 0.5 - 0.02, RuinHub.POOL.x + 0.15 + k * 0.6)),
+					Vector3(RuinHub.POOL_WAY - 0.02, RIM, 0.58)))
 	_mesh(st.commit(), builder._mat("block", "Bricks095"), Transform3D())
-	var disc := CylinderMesh.new()
-	disc.top_radius = WIDE - 0.1
-	disc.bottom_radius = WIDE - 0.1
-	disc.height = 0.3
-	disc.radial_segments = 20
-	var quad := PlaneMesh.new()
-	quad.size = Vector2.ONE * WIDE * 1.72
-	_mesh(disc, builder._mat("block", "Bricks095"), Transform3D(Basis(), at + Vector3.UP * 0.12))
-	_mesh(quad, _shaded("res://shaders/world/hub_pool.gdshader"), Transform3D(Basis(Vector3.UP, 0.3), at + Vector3.UP * 0.34))
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = WIDE + 0.2
-	shape.height = 0.5
-	cs.shape = shape
-	body.add_child(cs)
-	add_child(body)
-	body.position = at + Vector3.UP * 0.25
-	_lamp(at + Vector3.UP * 1.0, Color(0.4, 0.85, 0.9), 2.2, 6.0)
+	for s: Array in stones:
+		_solid(body, s[0], s[1])
+	# the water: a flat ring from under the steps to under the rim
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	st.set_tangent(Plane(1, 0, 0, 1))
+	for k in N:
+		var a := Vector2.from_angle(TAU * k / N)
+		var b := Vector2.from_angle(TAU * (k + 1) / N)
+		for v: Vector2 in [a * (RuinHub.POOL.x - 0.2), a * r, b * r, a * (RuinHub.POOL.x - 0.2), b * r, b * (RuinHub.POOL.x - 0.2)]:
+			st.set_uv(Vector2(0.5, 0.5) + v / 3.0)
+			st.add_vertex(Vector3(v.x, 0, v.y))
+	_mesh(st.commit(), _shaded("res://shaders/world/hub_pool.gdshader"), Transform3D(Basis(), Vector3.UP * 0.12)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for deg: float in [28.0, 152.0, 208.0, 332.0]:
+		var at := RuinHub.round_at(deg, 3.4)
+		var out := at.normalized()
+		var side := out.cross(Vector3.UP)
+		_opal(at, 0.85, 0.13, out * 0.12, 0)
+		_opal(at + side * 0.2, 0.5, 0.1, side * 0.55 + out * 0.2, 1)
+		_opal(at - side * 0.17 + out * 0.08, 0.36, 0.08, side * -0.6, 0)
+		var trunk := CylinderShape3D.new()
+		trunk.radius = 0.24
+		trunk.height = 0.9
+		_solid(body, trunk, Transform3D(Basis(), at + Vector3.UP * 0.45))
+	for deg: float in [-25.0, 90.0, 205.0]:
+		_lamp(RuinHub.round_at(deg, 3.4) + Vector3.UP * 0.8, Color(0.4, 0.85, 0.9), 1.3, 4.0)
 	var rise := CylinderMesh.new()
-	rise.top_radius = WIDE * 0.62
-	rise.bottom_radius = WIDE * 0.78
-	rise.height = 3.4
-	rise.radial_segments = 24
+	rise.top_radius = 3.3
+	rise.bottom_radius = 3.5
+	rise.height = 2.0
+	rise.radial_segments = 40
 	rise.rings = 1
 	rise.cap_top = false
 	rise.cap_bottom = false
-	_rise = _mesh(rise, _shaded("res://shaders/world/hub_pool_light.gdshader"), Transform3D(Basis(), at + Vector3.UP * (0.34 + 1.7)))
+	_rise = _mesh(rise, _shaded("res://shaders/world/hub_pool_light.gdshader"), Transform3D(Basis(), Vector3.UP * (0.12 + 1.0)))
+	(_rise.material_override as ShaderMaterial).set_shader_parameter("way", RuinHub.POOL_WAY + 0.1)
 	_rise.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rise.visible = false
+
+
+func _solid(body: StaticBody3D, shape: Shape3D, xf: Transform3D) -> void:
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	cs.transform = xf
+
+
+## One crystal, leaning `lean`.
+func _opal(at: Vector3, h: float, r: float, lean: Vector3, color: int) -> void:
+	var up := (Vector3.UP + lean).normalized()
+	var x := up.cross(Vector3.FORWARD).normalized()
+	_mesh(PropMesh.spike(6, r * 0.9, r, h, r * 1.8, 0.08), PropMesh.crystal_mat(color), Transform3D(Basis(x, up, x.cross(up)), at))
 
 
 ## There is opal for a chest: light stands over the water.

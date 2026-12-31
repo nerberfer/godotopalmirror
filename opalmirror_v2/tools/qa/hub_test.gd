@@ -123,6 +123,24 @@ func _run() -> void:
 	_check("a pedestal shows a symbol for each class that beat its boss", _hub.figures["toad_boss"].tag.text == "Not beaten yet" and SaveSlots.read(1).met.has("toad_boss")
 			and [seals.call("scarab_boss"), seals.call("toad_boss"), seals.call("hydra_boss"), seals.call("sentry_boss")] == [-1, 0, 1, 2])
 
+	# the pool, a ring round the mirror: you walk to the mirror over the stone way or straight through the water
+	for from: Vector3 in [Vector3(0, 0, 6.2), Vector3(4.6, 0, 4.0), Vector3(-6.0, 0, -0.6), Vector3(1.0, 0, -6.0)]:
+		await _stand(from, _stone.MIRROR)
+		Input.action_press("forward")
+		var by_water := false
+		var both := false
+		var there := false
+		for k in 150:
+			await physics_frame
+			await process_frame
+			by_water = by_water or _hub.pool.inside
+			both = both or _hub.pool.inside and _hub.mirror._inside
+			there = Vector2(_p.global_position.x, _p.global_position.z).length() < 1.7
+			if there:
+				break
+		_let_go()
+		_check("from %s you walk to the mirror; the pool offers itself only at the water" % from, there and _hub.mirror._inside and not both
+				and by_water == (from.x != 0.0), "%s water %s both %s" % [_p.global_position, by_water, both])
 	await _stand(_stone.MIRROR + Vector3(0, 0, 1.5), _stone.MIRROR)
 	await _interact()
 	var first = _hub.hud._practice_ask
