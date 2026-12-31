@@ -21,13 +21,13 @@ var sandbox := false
 var dev_floor := 1        # main-menu dev tool: start the next run on this floor
 var island := false       # beyond the last floor's mirror, on the last boss's island (Dungeon._ready_island)
 var dev_start := false    # main-menu dev tool: the next run is a developer run (any floor, even 1)
-var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Player tab: Music turns it off)
-var music_v2 := true    # the music that follows the game (MusicDirector); off: the classic combo beat, or only ambience (F1 Player tab: Music)
-var flawless_timing := true   # a Flawless hit takes a click dead on the cue too, and has its own note and opal look (MeleeCombo._judge; F1 Player tab: Flawless)
-var guide_wind := true    # with a combo, between fights, a soft wind blows toward the nearest enemies (GuideWind; F1 Player tab: Wind)
-var enemy_holds := false  # combo hits hold an enemy (Enemy.beat_hold: no new attack until its poise runs out), as before Dec 28 2026; off: they attack on their own rhythm, in turns (Enemy._my_turn; a trial, F1 Player tab: Enemies)
-var kill_blows := true        # killing blows (a weapon hit that kills) set things off, not the last swing of a loop (KillBlows; a trial, F1 Player tab: Big moment)
-var combo_timer := true   # combos run on a timer that hits fill, and end when you lose health (MeleeCombo.running; a trial, F1 Player tab: Combo rules)
+var combo_groove := true  # the combo beat: a music bed and drums played by your string (ComboGroove; a trial, F1 Compare tab: Music turns it off)
+var music_v2 := true    # the music that follows the game (MusicDirector); off: the classic combo beat, or only ambience (F1 Compare tab: Music)
+var flawless_timing := true   # a Flawless hit takes a click dead on the cue too, and has its own note and opal look (MeleeCombo._judge; F1 Compare tab: Flawless)
+var guide_wind := true    # with a combo, between fights, a soft wind blows toward the nearest enemies (GuideWind; F1 Compare tab: Wind)
+var enemy_holds := false  # combo hits hold an enemy (Enemy.beat_hold: no new attack until its poise runs out), as before Dec 28 2026; off: they attack on their own rhythm, in turns (Enemy._my_turn; a trial, F1 Compare tab: Enemies)
+var kill_blows := true        # killing blows (a weapon hit that kills) set things off, not the last swing of a loop (KillBlows; a trial, F1 Compare tab: Big moment)
+var combo_timer := true   # combos run on a timer that hits fill, and end when you lose health (MeleeCombo.running; a trial, F1 Compare tab: Combo rules)
 var swing3d := true        # 3D swing paths (MeleeCombo shapes with "path"); off: the old flat swings, to compare
 var swing_len := {}        # 3D swings per weapon head: strike length x this (default 2), same beat
 var swing_cam := {}        # 3D swings per weapon head: camera roll and dip with the swing (default 1, 0 = off)
@@ -1547,6 +1547,61 @@ func start_sandbox() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(GAME_SCENE)
 
+## The hub's developer run on "test": a test floor from the start (Drayton, Dec 31 2026: "we remove the sandbox in favor of a developer
+## run. anything that i can do in the sandbox now should be doable in the dev run"). In the code a test floor is still `sandbox`.
+func start_test() -> void:
+	dev_run = true
+	start_sandbox()
+
+
+## From a developer run to a test floor, or a new one: no goal or clock, a few enemies and an empty boss pit. Your gear, health and
+## the floor you are on, whose strength the enemies have, stay. `go`: where to once it is built (Dungeon._test_go); `with`: how to build it, by the name of its variable here.
+func test_floor(go: Dictionary = {}, with: Dictionary = {}) -> void:
+	if not sandbox:
+		_log_run("left")
+		sandbox = true
+		sandbox_theme = LevelTheme.for_floor(floor_num)
+		sandbox_ruin = true
+		sandbox_great = ""
+	for k: String in with:
+		set(k, with[k])
+	boss_fight = {}
+	island = false
+	shop_here = true
+	set_meta("test_go", go)
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## Off the test floor: the developer run goes on, on a new floor of the number it was on.
+func leave_test() -> void:
+	sandbox = false
+	boss_fight = {}
+	island = false
+	floor_hurt = false
+	run_live = true
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+## Start this floor again as `cls`: with gear for it (_dev_setup), or `bare` in a new run's.
+func dev_restart(cls: String, bare: bool = false) -> void:
+	_log_run("left")
+	var f := floor_num
+	player_class = cls
+	new_run()
+	floor_num = f
+	if f > 1 and not bare:
+		_dev_setup(f)
+	run_live = not sandbox
+	if sandbox:
+		potions = max_potions()
+		coins = maxi(coins, 500)
+		shop_here = true
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
 ## F1's boss fight as a run would have it: the gear, levels and skills of an average run by then (RunBuild), the boss as strong as on
 ## its own floor, in its own place. `roll`: the same build again (a retry after you die); -1: a new one.
 var boss_fight := {}               # {"boss", "roll"} while the sandbox is one of these
@@ -1742,6 +1797,11 @@ func restart_run() -> void:
 		return
 	if sandbox and not boss_fight.is_empty():
 		fight_boss(boss_fight.boss, boss_fight.roll)
+		return
+	if sandbox and dev_run:                            # (what you put on for the test stays on)
+		health = stats.max_health
+		potions = max_potions()
+		test_floor()
 		return
 	_record_best()
 	_log_run("left")

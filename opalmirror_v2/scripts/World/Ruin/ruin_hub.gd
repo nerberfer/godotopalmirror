@@ -57,11 +57,10 @@ const SLAB := {"s": 100.0, "y": 5.02, "long": 7.7, "wide": 4.0, "pitch": 25.0}  
 const PIER := Vector3(-5.3, 2.2, 4.7)
 const HUNG := [Vector3(-7.2, 3.4, -1.4), Vector3(-2.6, 4.3, -6.6), Vector3(4.6, 5.0, -5.4)]
 
-## Where the hall's things stand: the opal mirror in the middle under the light, and behind it, as you arrive, the way to
-## practice on its left and the sandbox on its right, as far out to either side. The rest is round the walls, facing in.
+## Where the hall's things stand: the opal pool in the middle under the light (Drayton, Dec 31 2026), and round the walls, facing
+## in, the opal mirror, the way to practice and the rest.
 const ARRIVE := Vector3(0, 1.15, 8.4)
-const MIRROR := Vector3(0, 0.4, 0)
-const STEP := 0.15              # the low round step under the dummy and the cracked mirror
+const STEP := 0.15              # the low round step under the dummy and the opal mirror
 const TROPHY_H := 0.95
 
 
@@ -74,7 +73,8 @@ static func trophy(i: int) -> Vector3:                   # the nine bosses, in t
 	return round_at(195.0 - i * 7.1, 13.5)
 
 
-static func cracked() -> Vector3:                        # the sandbox mirror
+## The way into a run (Drayton, Dec 31 2026: where the sandbox's was). Not straight behind the pool, whose light and name hid it.
+static func mirror() -> Vector3:
 	return round_at(61.0, 12.2)
 
 
@@ -86,20 +86,9 @@ static func book() -> Vector3:
 	return round_at(-60.0, 12.4)
 
 
-## The opal pool: a ring of water round the mirror's steps, from there to its rim, crossed by one stone way on the side you arrive
-## (Drayton, Dec 31 2026, picked it from three mock-ups: the round basin beside the mirror was "kind of awkward").
-const POOL := Vector2(2.6, 4.0)
-const POOL_WAY := 0.95           # half the way's width
-
-
-## The point of the water nearest `p`, never on the way over it.
-static func pool_edge(p: Vector3) -> Vector3:
-	var r := (POOL.x + POOL.y) * 0.5
-	var a := atan2(p.x, p.z)                 # (0: straight toward where you arrive)
-	var clear := asin((POOL_WAY + 0.55) / r)
-	if absf(a) < clear:
-		a = clear if a >= 0.0 else -clear
-	return Vector3(sin(a), 0, cos(a)) * r
+## The opal pool, in the very middle: how far out its rim is, and how high (it stands on a round step, POOL_STEP out and STEP high).
+const POOL := Vector2(2.1, 0.55)
+const POOL_STEP := 3.1
 
 
 ## Turned to face the hall's middle.
@@ -187,9 +176,8 @@ static func _hall(b: RuinBuilder, s: Dictionary) -> void:
 		RuinSandstone._wall_column(b, s, k, 0.0, SPRING, k % 2 == 0)
 	_arcade(b)
 	_paving(b, c, [Vector2(RING, 1.0)])
-	_drum(b, Vector3(MIRROR.x, 0, MIRROR.z), 2.6, 0.2)       # the mirror's steps
-	_drum(b, Vector3(MIRROR.x, 0.2, MIRROR.z), 1.9, 0.2)
-	_drum(b, cracked(), 1.6, STEP)
+	_drum(b, Vector3.ZERO, POOL_STEP, STEP)
+	_drum(b, mirror(), 1.6, STEP)
 	_drum(b, dummy(), 1.6, STEP)
 	for i in 9:
 		plinth(b, trophy(i), inward(trophy(i)), Vector2(1.25, 1.0), TROPHY_H)

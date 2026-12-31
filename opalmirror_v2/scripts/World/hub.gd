@@ -2,15 +2,14 @@ class_name Hub
 extends Node3D
 ## Between runs (Drayton, Dec 24 2026): the round hall a save starts in and every run leads back to. RuinHub builds its stone;
 ## this puts in what you use:
-##   the opal mirror         in the middle: asks for your class (class_screen.gd), then begins a run
+##   the opal mirror         asks for your class (class_screen.gd), then begins a run
 ##   the training dummy      to hit; Interact: on to the practice arena (Practice)
-##   the cracked mirror      the sandbox
 ##   the book                past runs
-##   the pool                opal for what this save hasn't unlocked (opal_screen.gd)
+##   the pool                in the middle: opal for what this save hasn't unlocked (opal_screen.gd)
 ##   nine pedestals          the floor bosses: empty until this save has met one, dark stone until it has beaten it,
 ##                           a symbol on its front for each class that has (HubSeals)
 ##   the course              a gallery of its own all the way round the hall, timed from line to line, best kept per class
-## The wall behind the opal mirror is left free for run modifiers.
+## The wall behind the pool is left free for run modifiers.
 
 const PORTAL := preload("res://scenes/world/exit_portal.tscn")
 const DUMMY := preload("res://scenes/enemies/sand_sentry.tscn")
@@ -34,7 +33,6 @@ var entities: Node3D
 var builder: RuinBuilder
 var figures := {}                # boss -> its HubStation
 var mirror: Node3D
-var sandbox_mirror: Node3D
 var book: HubStation
 var pool: HubStation
 var dummy: Enemy
@@ -57,12 +55,7 @@ func _ready() -> void:
 	for deg: float in [150.0, 165.0, 185.0]:         # over the pedestals
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()
-	pool = HubPool.new()
-	pool.title = "Opal Pool"
-	pool.prompt = "Spend opal"
-	pool.tag_y = 1.25
-	add_child(pool)
-	pool.tag.position = RuinHub.pool_edge(ARRIVE + Vector3.RIGHT * 0.1) + Vector3.UP * pool.tag_y
+	pool = _station(Vector3.ZERO, "Opal Pool", "Spend opal", 2.1, RuinHub.POOL.x + 1.7, 0.0)
 	pool.tag.color = ICE
 	pool.tag.show_within = 24.0                      # (as the mirrors' names)
 	pool.tag.full_size_at = 7.0
@@ -94,23 +87,14 @@ func _mirrors() -> void:
 	mirror = PORTAL.instantiate()
 	mirror.says = "Begin a run"
 	add_child(mirror)
-	mirror.position = RuinHub.MIRROR
+	var at := RuinHub.mirror()
+	mirror.position = at + Vector3.UP * RuinHub.STEP
+	mirror.rotation.y = RuinHub.inward(at)
 	mirror.stand_awake()
 	mirror.entered.connect(func(): hud.show_classes())
-	sandbox_mirror = PORTAL.instantiate()
-	sandbox_mirror.says = "Enter the sandbox"
-	sandbox_mirror.cracked = true
-	add_child(sandbox_mirror)
-	var at := RuinHub.cracked()
-	sandbox_mirror.position = at + Vector3.UP * RuinHub.STEP
-	sandbox_mirror.rotation.y = RuinHub.inward(at)
-	sandbox_mirror.stand_awake()
-	sandbox_mirror.entered.connect(Game.start_sandbox)
-	_lamp(self, RuinHub.MIRROR + Vector3(0, 3.6, 2.6), ICE, 2.2, 9.0)
-	_lamp(self, RuinHub.cracked() * 0.86 + Vector3.UP * 3.2, Color(0.78, 0.55, 1.0), 1.5, 8.0)
+	_lamp(self, at * 0.82 + Vector3.UP * 3.4, ICE, 2.2, 9.0)
 	_lamp(self, RuinHub.round_at(RuinHub.DOOR, RuinHub.R + 2.5) + Vector3.UP * 2.6, ICE, 1.8, 7.0)      # to the course
-	for m in [[mirror, "Begin a run", ICE], [sandbox_mirror, "Sandbox", Color(0.86, 0.7, 1.0)]]:
-		_name(m[0], Vector3(0, 3.55, 0), m[1], m[2])
+	_name(mirror, Vector3(0, 3.55, 0), "Begin a run", ICE).full_size_at = 14.0       # (read from where you arrive)
 
 
 func _name(on: Node3D, at: Vector3, text: String, color: Color) -> ReadableLabel:

@@ -860,7 +860,7 @@ func _show_report_preview() -> void:
 	var g = get_node_or_null("/root/Game")
 	if g and get_tree().current_scene:
 		if g.get("sandbox"):
-			bits.append("Sandbox")
+			bits.append("Test floor")
 		elif g.get("floor_num") != null:
 			bits.append("Floor %s" % g.get("floor_num"))
 		if g.get("floor_seed") != null and int(g.get("floor_seed")) >= 0:

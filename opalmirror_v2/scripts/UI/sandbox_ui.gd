@@ -1,9 +1,9 @@
 extends CanvasLayer
 class_name SandboxUI
-## F1 test panel (the sandbox, and developer runs as "Dev menu").
-## Items: pick a slot, then a part and a rarity for just that slot. Effects: item effects without the gear.
-## Enemies: pick a type or a boss, toggle up to two elite traits, then spawn. Player: class, health, progress, music.
-## World (sandbox only): where to go, and what the sandbox builds.
+## The developer run's F1 menu, on its floors and its test floors (Game.test_floor).
+## Items: pick a slot, then a part. Enemies: pick a type or a boss, toggle up to two elite traits, then spawn; bosses in their pit.
+## Player: class, health, rewards, looks. World: test floors and rooms, and back. Compare: trial rules against how it was before.
+## With Game.tree_rules also Effects and Skills, on without the gear or the points; without it no item or tree gives those.
 ## The panel must stay under the UI's 270 px, or its footer runs off the screen; long pages scroll.
 
 signal closed
@@ -98,7 +98,8 @@ func close() -> void:
 var _sel_slot := "head"
 var _sel_rarity := 1
 var _slot_btns: Dictionary = {}
-var _type_row: HFlowContainer
+var _type_row: VBoxContainer     # a line for the plain parts, one for the named, one for the cursed
+var _part_btns: Dictionary = {}  # PartFX.key -> its chip
 var _type_btns: Dictionary = {}
 var _item_name: RichTextLabel
 
@@ -229,11 +230,8 @@ func _offhand_gem_text(t: String) -> String:
 func _pick_class(id: String) -> void:
 	if id == Game.player_class:
 		return
-	Game.player_class = id
-	visible = false
-	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	Game.start_sandbox.call_deferred()      # after this click finishes, not mid-signal
+	close()
+	Game.dev_restart.call_deferred(id)      # after this click finishes, not mid-signal
 
 ## The part icons for the selected slot (plus "none" where the slot can be empty).
 func _fill_types() -> void:
@@ -243,7 +241,9 @@ func _fill_types() -> void:
 		_type_row.remove_child(c)
 		c.queue_free()
 	_type_btns.clear()
+	_part_btns.clear()
 	var kind := _slot_kind(_sel_slot)
+	var plain := _row(_type_row, "Part" if Game.tree_rules else "Plain")
 	var types: Array = ItemDB.table_for(kind).keys()
 	if kind == "scroll":
 		types = types.filter(func(t): return ItemDB.slot_accepts(_sel_slot, {"kind": kind, "type": t}))
@@ -261,30 +261,32 @@ func _fill_types() -> void:
 			else:
 				b.mouse_entered.connect(func(): _tip_part(b, kind, t))
 		b.toggled.connect(func(_on: bool): _equip_type(t))
-		_type_row.add_child(b)
+		plain.add_child(b)
 		_type_btns[t] = b
-	if not Game.tree_rules:                                       # the named parts of this slot, and the cursed ones
+	if not Game.tree_rules:
 		var FX_ := ItemDB.PartFX
-		for id: String in FX_.PARTS:
-			if FX_.PARTS[id][0] == kind:
-				_part_chip(FX_.make(id, Game.floor_num))
-		for boon: String in FX_.CURSED:
-			if Curses.BOONS[boon].kind == kind:
-				_part_chip(FX_.cursed(boon, Game.floor_num))
+		var named: Array = FX_.PARTS.keys().filter(func(id): return FX_.PARTS[id][0] == kind)
+		named.sort_custom(func(a, b): return FX_.PARTS[a][2] < FX_.PARTS[b][2])
+		_part_chips("Named", named.map(func(id): return FX_.make(id, Game.floor_num)))
+		_part_chips("Cursed", FX_.CURSED.keys().filter(func(b): return Curses.BOONS[b].kind == kind).map(func(b): return FX_.cursed(b, Game.floor_num)))
 	_refresh_weapon()
 
 
-func _part_chip(item: Dictionary) -> void:
-	if not ItemDB.slot_accepts(_sel_slot, item):
+func _part_chips(title: String, items: Array) -> void:
+	items = items.filter(func(it): return ItemDB.slot_accepts(_sel_slot, it))
+	if items.is_empty():
 		return
-	var b := _button(ItemDB.item_name(item), func():
-		Game.equipped[_sel_slot] = item.duplicate(true)
-		Game.recalc()
-		Game.inventory_changed.emit()
-		_say("Equipped %s." % ItemDB.item_name(item)))
-	b.add_theme_color_override("font_color", ItemDB.rarity_color(item))
-	b.mouse_entered.connect(func(): _popup.show_for(b, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true), ItemDB.rarity_color(item)))
-	_type_row.add_child(b)
+	var line := _row(_type_row, title)
+	for item: Dictionary in items:
+		var b := _chip(ItemDB.item_name(item), ItemDB.rarity_color(item))
+		b.pressed.connect(func():
+			Game.equipped[_sel_slot] = item.duplicate(true)
+			Game.recalc()
+			Game.inventory_changed.emit()
+			_say("Equipped %s." % ItemDB.item_name(item)))
+		b.mouse_entered.connect(func(): _popup.show_for(b, ItemDB.tooltip_bb(item, Game.equipped, Game.boons, true), ItemDB.rarity_color(item)))
+		line.add_child(b)
+		_part_btns[ItemDB.PartFX.key(item)] = b
 
 func _refresh_weapon() -> void:
 	if not visible or _item_name == null:
@@ -295,7 +297,9 @@ func _refresh_weapon() -> void:
 		(_slot_btns[sl] as Button).modulate = Color.WHITE if it != null else Color(1, 1, 1, 0.55)
 	var cur = Game.equipped.get(_sel_slot)
 	for t in _type_btns:
-		(_type_btns[t] as Button).set_pressed_no_signal((cur == null and t == "") or (cur != null and cur.type == t))
+		(_type_btns[t] as Button).set_pressed_no_signal((cur == null and t == "") or (cur != null and cur.type == t and not cur.has("part") and not cur.has("curse")))
+	for k in _part_btns:
+		(_part_btns[k] as Button).set_pressed_no_signal(cur != null and ItemDB.PartFX.key(cur) == k)
 	for i in _rarity_btns.size():
 		_rarity_btns[i].set_pressed_no_signal(i == _sel_rarity and not (cur != null and cur.has("curse")))
 	if cur == null:
@@ -438,13 +442,18 @@ func _loot() -> void:
 	get_tree().call_group("Dungeon", "sandbox_loot", 6)
 	_say("Dropped 6 random parts around you.")
 
-## Rebuild the sandbox (after a World choice).
+## A new test floor (after a World choice).
 func _reload() -> void:
-	Game.island = false
-	visible = false
-	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	get_tree().reload_current_scene()
+	close()
+	Game.test_floor.call_deferred()
+
+## Somewhere the test floor has: at once on one, else on a new one (Dungeon._test_go).
+func _go(what: String, args: Array, go: Dictionary) -> void:
+	close()
+	if Game.sandbox and not Game.island:
+		get_tree().call_group.callv(["Dungeon", what] + args)
+	else:
+		Game.test_floor.call_deferred(go)
 
 ## In the old test hub only (Game.sandbox_ruin off): the new generator ignores all three.
 func _pick_vault(f: int) -> void:
@@ -460,15 +469,13 @@ func _pick_great(k: String) -> void:
 	_reload()
 
 func _pick_theme(i: int) -> void:
-	Game.sandbox_theme = i
-	_reload()
+	close()
+	Game.test_floor.call_deferred({}, {"sandbox_theme": i})
 
 ## A floor from the new generator with this many rooms; 0 = the old test hub.
 func _pick_floor(rooms: int) -> void:
-	Game.sandbox_ruin = rooms > 0
-	if rooms > 0:
-		Game.ruin_rooms = rooms
-	_reload()
+	close()
+	Game.test_floor.call_deferred({}, {"sandbox_ruin": true, "ruin_rooms": rooms} if rooms > 0 else {"sandbox_ruin": false})
 
 
 func _say(text: String) -> void:
@@ -504,7 +511,7 @@ func _build() -> void:
 	# header
 	var top := HBoxContainer.new()
 	outer.add_child(top)
-	top.add_child(_label("Sandbox" if Game.sandbox else "Dev menu", Game.FONT_HEAD, C_GOLD))
+	top.add_child(_label("Developer", Game.FONT_HEAD, C_GOLD))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -530,17 +537,17 @@ func _build() -> void:
 		scroll.add_child(page)
 		_pages[tname] = page
 		var tb := _chip(tname, C_HEAD)
-		tb.custom_minimum_size = Vector2(62, 0)          # six of them and the title in PANEL_SIZE
+		tb.custom_minimum_size = Vector2(68 if _tabs().size() < 6 else 52, 0)          # all of them and the title in PANEL_SIZE
 		tb.toggled.connect(func(_on: bool): _show_tab(tname))
 		tabs.add_child(tb)
 		_tab_btns[tname] = tb
 	_build_weapon()
-	_build_effects()
-	_build_skills()
+	if Game.tree_rules:
+		_build_effects()
+		_build_skills()
 	_build_enemies()
 	_build_player()
-	if _pages.has("World"):
-		_build_world()
+	_build_world()
 	if not _pages.has(_tab):
 		_tab = "Items"
 	_show_tab(_tab)
@@ -560,12 +567,10 @@ func _build() -> void:
 	foot.add_child(_button("Close", close))
 
 
-const TABS := ["Items", "Effects", "Skills", "Enemies", "Player", "World"]
+const TABS := ["Items", "Effects", "Skills", "Enemies", "Player", "World", "Compare"]
 
-## The tabs this menu shows: in a dev run (started from the main menu) the world
-## generation tab is left out; it only rebuilds the sandbox.
 func _tabs() -> Array:
-	return TABS if Game.sandbox else TABS.filter(func(t): return t != "World")
+	return TABS if Game.tree_rules else TABS.filter(func(t): return not t in ["Effects", "Skills"])
 var _pages: Dictionary = {}
 var _tab_btns: Dictionary = {}
 static var _tab := "Items"       # remembered while the sandbox reloads
@@ -591,9 +596,8 @@ func _build_weapon() -> void:
 		srow.add_child(b)
 		_slot_btns[sl] = b
 	w.add_child(_rule())
-	_type_row = HFlowContainer.new()
-	_type_row.add_theme_constant_override("h_separation", 2)
-	_type_row.add_theme_constant_override("v_separation", 2)
+	_type_row = VBoxContainer.new()
+	_type_row.add_theme_constant_override("separation", 4)
 	w.add_child(_type_row)
 	var rrow := HBoxContainer.new()
 	rrow.add_theme_constant_override("separation", 2)
@@ -669,13 +673,12 @@ func _build_enemies() -> void:
 	spawn.add_child(_button("1", _spawn.bind(1)))
 	spawn.add_child(_button("3", _spawn.bind(3)))
 	spawn.add_child(_button("5", _spawn.bind(5)))
-	if Game.sandbox:                                 # (every sandbox floor ends in an empty boss pit)
-		_pit_btn = _button("In the boss pit", _fight_in_pit)
-		_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the pit with only this boss, which wakes once you reach the pit floor. The last floor's bosses wait on the island beyond the mirror."))
-		spawn.add_child(_pit_btn)
-		_run_btn = _button("With average gear", _fight_as_run)
-		_run_btn.mouse_entered.connect(func(): _popup.show_for(_run_btn, "[b]With average gear[/b]\nThe gear, levels and matching skills an average run has by this boss, at its own floor's strength. Replaces yours. Click again for another build; retrying after death keeps it."))
-		spawn.add_child(_run_btn)
+	_pit_btn = _button("In the boss pit", _fight_in_pit)
+	_pit_btn.mouse_entered.connect(func(): _popup.show_for(_pit_btn, "[b]In the boss pit[/b]\nTakes you to the pit with only this boss, which wakes once you reach the pit floor. The last floor's bosses wait on the island beyond the mirror."))
+	spawn.add_child(_pit_btn)
+	_run_btn = _button("With average gear", _fight_as_run)
+	_run_btn.mouse_entered.connect(func(): _popup.show_for(_run_btn, "[b]With average gear[/b]\nThe gear, levels and matching skills an average run has by this boss, at its own floor's strength. Replaces yours. Click again for another build; retrying after death keeps it."))
+	spawn.add_child(_run_btn)
 	spawn.add_child(_button("Kill all", _kill_all))
 	_pick_enemy(0)
 
@@ -689,16 +692,15 @@ func _build_enemies() -> void:
 
 func _build_player() -> void:
 	var r: VBoxContainer = _pages["Player"]
-	if Game.sandbox:                                 # a class switch restarts the sandbox
-		var crow := _row(r, "Class")
-		for id in ItemDB.CLASSES:
-			var cdef: Dictionary = ItemDB.CLASSES[id]
-			var cb := _chip(String(cdef.name), C_TEXT)
-			cb.set_pressed_no_signal(Game.player_class == id)
-			cb.disabled = cdef.get("locked", false)
-			cb.toggled.connect(func(_on: bool): _pick_class(id))
-			cb.mouse_entered.connect(func(): _popup.show_for(cb, "[b]%s[/b] (%s)\n%s\n%s\n[color=#a8a2b4]Restarts the sandbox with that class's kit.[/color]" % [cdef.name, cdef.offhand, cdef.desc, cdef.passive]))
-			crow.add_child(cb)
+	var crow := _row(r, "Class")
+	for id in ItemDB.CLASSES:
+		var cdef: Dictionary = ItemDB.CLASSES[id]
+		var cb := _chip(String(cdef.name), C_TEXT)
+		cb.set_pressed_no_signal(Game.player_class == id)
+		cb.disabled = cdef.get("locked", false)
+		cb.toggled.connect(func(_on: bool): _pick_class(id))
+		cb.mouse_entered.connect(func(): _popup.show_for(cb, "[b]%s[/b] (%s)\n%s\n%s\n[color=#a8a2b4]Starts this floor again as that class.[/color]" % [cdef.name, cdef.offhand, cdef.desc, cdef.passive]))
+		crow.add_child(cb)
 
 	var health := _row(r, "Health")
 	_god = _chip("God mode", C_GOLD)
@@ -707,13 +709,14 @@ func _build_player() -> void:
 	health.add_child(_button("Full heal and flask", _heal))
 	health.add_child(_button("Drop to 40%", _lower_health))
 
-	var prog := _row(r, "Levels")
-	prog.add_child(_button("+1 level", _level_up.bind(1)))
-	prog.add_child(_button("+5 levels", _level_up.bind(5)))
-	if Game.sandbox:
-		prog.add_child(_button("Starting gear", func():
-			close()
-			Game.start_sandbox.call_deferred()))
+	var prog := _row(r, "Build")
+	prog.add_child(_button("+1 level" if Game.tree_rules else "+1 mirror", _level_up.bind(1)))
+	prog.add_child(_button("+5 levels" if Game.tree_rules else "+5 mirrors", _level_up.bind(5)))
+	var bare := _button("Starting gear", func():
+		close()
+		Game.dev_restart.call_deferred(Game.player_class, true))
+	bare.mouse_entered.connect(func(): _popup.show_for(bare, "[b]Starting gear[/b]\nStarts this floor again with what a new run has."))
+	prog.add_child(bare)
 	if Game.tree_rules:
 		prog.add_child(_button("New skill tree", func():       # as a new run would roll it; the points come back
 			Game.skill_points += Game.skills.size()
@@ -729,6 +732,11 @@ func _build_player() -> void:
 		_opal.mouse_entered.connect(func(): _popup.show_for(_opal, "[b]Opal chest[/b]\nOn while you've lost no health this floor. Click to toggle."))
 		purse.add_child(_opal)
 
+	if not Game.tree_rules:
+		_build_looks(r)
+
+	r = _pages["Compare"]
+	r.add_child(_label("Trial rules and how it was before. Your pick stays until you quit.", Game.FONT_SMALL, C_DIM))
 	# the combo timer (MeleeCombo.running), or the rules before it: to compare
 	var rules := _row(r, "Combo rules")
 	var kinds: Array[Button] = []
@@ -854,19 +862,21 @@ func _put_status(id: String) -> void:
 func _build_world() -> void:
 	var r: VBoxContainer = _pages["World"]
 	var go := _row(r, "Go to")
-	go.add_child(_button("Movement range", func():
-		get_tree().call_group("Dungeon", "sandbox_movement_range")
-		close()))
+	if Game.sandbox:
+		go.add_child(_button("Back to floor %d" % Game.floor_num, func():
+			close()
+			Game.leave_test.call_deferred()))
+	var tf := _button("New test floor" if Game.sandbox else "Test floor", _reload)
+	tf.mouse_entered.connect(func(): _popup.show_for(tf, "[b]Test floor[/b]\nNo goal or clock, a few enemies and an empty boss pit. Your gear comes along."))
+	go.add_child(tf)
+	go.add_child(_button("Movement range", _go.bind("sandbox_movement_range", [], {"range": true})))
 	go.add_child(_button("Boss pit", func():
 		close()
 		get_tree().call_group("Dungeon", "sandbox_boss_pit", "")))
-	go.add_child(_button("Start (new floor)", _reload))
 	for biome: String in TestRooms.SETS:
 		var tr := _row(r, biome.capitalize() + " rooms")
 		for i in TestRooms.SETS[biome].size():
-			var rb := _button(TestRooms.SETS[biome][i].name, func():
-				close()
-				get_tree().call_group("Dungeon", "sandbox_test_room", i, biome))
+			var rb := _button(TestRooms.SETS[biome][i].name, _go.bind("sandbox_test_room", [i, biome], {"room": i, "biome": biome}))
 			tr.add_child(rb)
 	var fr := _row(r, "In that room")
 	var fb := _button("Put a fight in this room", func():
@@ -876,12 +886,12 @@ func _build_world() -> void:
 	fr.add_child(fb)
 
 	r.add_child(_rule())
-	r.add_child(_label("These rebuild the sandbox.", Game.FONT_SMALL, C_DIM))
+	r.add_child(_label("These build a new test floor.", Game.FONT_SMALL, C_DIM))
 	var tflow := _row(r, "Theme")
 	for i in LevelTheme.THEMES.size():
 		var t: Dictionary = LevelTheme.THEMES[i]
 		var b := _chip(String(t.id).capitalize(), C_TEXT)
-		b.set_pressed_no_signal(i == Game.sandbox_theme)
+		b.set_pressed_no_signal(Game.sandbox and i == Game.sandbox_theme)
 		b.toggled.connect(func(_on: bool): _pick_theme(i))
 		b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nThis floor's textures, lighting, props and wall details." % t.name))
 		tflow.add_child(b)
@@ -889,12 +899,12 @@ func _build_world() -> void:
 	var nflow := _row(r, "Floor")
 	for opt in [["4 rooms", 4], ["6 rooms", 6], ["7 rooms", 7], ["Old test hub", 0]]:
 		var nb := _chip(opt[0], C_TEXT)
-		nb.set_pressed_no_signal(opt[1] == (Game.ruin_rooms if Game.sandbox_ruin else 0))
+		nb.set_pressed_no_signal(Game.sandbox and opt[1] == (Game.ruin_rooms if Game.sandbox_ruin else 0))
 		nb.toggled.connect(func(_on: bool): _pick_floor(opt[1]))
 		if opt[1] == 0:
 			nb.mouse_entered.connect(func(): _popup.show_for(nb, "[b]Old test hub[/b]\nOld grid rooms that runs no longer use: room types, great rooms and the vault jump puzzle. Choices show here once you're in it."))
 		nflow.add_child(nb)
-	if not Game.sandbox_ruin:
+	if Game.sandbox and not Game.sandbox_ruin:
 		_build_old_hub(r)
 
 
@@ -972,20 +982,7 @@ func _build_effects() -> void:
 			_say("%s %s." % [d.name, "on" if on else "off"]))
 		refl.add_child(b)
 		chips.append(b)
-	# how the weapon and the off-hand look with more of a status on your gear (Drayton, Dec 23 2026)
-	for hand: Array in [["Weapon look", "dev_looks"], ["Offhand look", "dev_off_looks"]]:
-		var looks := _row(r, hand[0])
-		for st in ItemDB.THEME_ORDER:
-			var b := _button(_look_text(st, Game.get(hand[1])), func():
-				var on: Dictionary = Game.get(hand[1])
-				on[st] = posmod(int(on.get(st, 0)) + 1, LOOK_PIPS + 1)
-				if on[st] == 0:
-					on.erase(st)
-				look_chips[[hand[0], st]].text = _look_text(st, on)
-				Game.stats_changed.emit())
-			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nLook only: +1 of the status per click, as the inventory counts it. The 2 strongest show." % hand[0], ItemDB.theme_color(st)))
-			looks.add_child(b)
-			look_chips[[hand[0], st]] = b
+	look_chips.merge(_build_looks(r))
 	for th in ItemDB.THEME_ORDER:
 		var col: Color = ItemDB.theme_color(th)
 		r.add_child(_label(ItemDB.THEMES[th].name, Game.FONT_BODY, col))
@@ -1030,6 +1027,25 @@ func _build_effects() -> void:
 			b.toggled.connect(func(on: bool): _set_effect("affix", id, on, v, text))
 			arow.add_child(b)
 			chips.append(b)
+
+
+## How the weapon and the off-hand look with more of a status on your gear (Drayton, Dec 23 2026). Returns its chips.
+func _build_looks(r: VBoxContainer) -> Dictionary:
+	var look_chips := {}
+	for hand: Array in [["Weapon look", "dev_looks"], ["Offhand look", "dev_off_looks"]]:
+		var looks := _row(r, hand[0])
+		for st in ItemDB.THEME_ORDER:
+			var b := _button(_look_text(st, Game.get(hand[1])), func():
+				var on: Dictionary = Game.get(hand[1])
+				on[st] = posmod(int(on.get(st, 0)) + 1, LOOK_PIPS + 1)
+				if on[st] == 0:
+					on.erase(st)
+				look_chips[[hand[0], st]].text = _look_text(st, on)
+				Game.stats_changed.emit())
+			b.mouse_entered.connect(func(): _popup.show_for(b, "[b]%s[/b]\nLook only: +1 of the status per click, as the inventory counts it. The 2 strongest show." % hand[0], ItemDB.theme_color(st)))
+			looks.add_child(b)
+			look_chips[[hand[0], st]] = b
+	return look_chips
 
 
 ## Every notable and keystone that does something of its own, switched on without learning it (Drayton, Dec 23 2026: to see

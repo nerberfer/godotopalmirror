@@ -80,7 +80,7 @@ func _texts() -> Array:
 	if not Game.practice.is_empty():
 		return ["", "Practice", "", Art.C_DIM]
 	if sandbox:
-		return ["F1 test menu", "Sandbox", "Tab inventory", Art.C_DIM]
+		return ["F1 menu", "Test floor", "Tab inventory", Art.C_DIM]
 	var goal := "%d left" % left
 	if cleared or tier != "":
 		goal = "Mirror awake" if awake else "Open the chest"

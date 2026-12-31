@@ -2101,6 +2101,16 @@ func _clear_air() -> void:
 		we.environment.ambient_light_energy = maxf(we.environment.ambient_light_energy, 0.6)
 
 
+## Where F1 wanted to go when it asked for this test floor (Game.test_floor): {"range": true} or {"room", "biome"}.
+func _test_go() -> void:
+	var go: Dictionary = Game.get_meta("test_go", {})
+	Game.remove_meta("test_go")
+	if go.has("range"):
+		sandbox_movement_range()
+	elif go.has("room"):
+		sandbox_test_room(go.room, go.biome)
+
+
 const TEST_ROOMS_ORIGIN := Vector3(-3000, 0, 3000)
 const TEST_ROOMS_APART := Vector3(0, 0, 1200)      # from one biome's row to the next
 var _test_rooms: TestRooms = null                  # the row you went to last
@@ -2235,7 +2245,7 @@ func _ready_ruin() -> void:
 	_hook_player()
 	if Game.sandbox:
 		hud.set_sandbox()
-		hud.show_message("NEW GENERATOR\n%s" % theme.name)
+		hud.show_message("TEST FLOOR\n%s" % theme.name)
 		_fps_readout()
 	else:
 		hud.set_floor(Game.floor_num)
@@ -2316,6 +2326,7 @@ func _ready_ruin() -> void:
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
 	FightWarm.run(self)
+	_test_go()
 	if Game.has_meta("sandbox_pit_boss"):                # asked for from the old hub, which has no pit
 		var want := String(Game.get_meta("sandbox_pit_boss"))
 		Game.remove_meta("sandbox_pit_boss")
@@ -2358,7 +2369,7 @@ func _ready_hub() -> void:
 	b.ruin_base = 1
 	b.build()
 	player.global_position = Hub.ARRIVE
-	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z - RuinHub.MIRROR.z)
+	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z)          # (toward the pool in the middle)
 	player.safe_min_y = -0.5
 	_hook_player()
 	hud.set_hub()
@@ -2869,19 +2880,24 @@ func _ruin_floor_content() -> void:
 	hud.setup_ruin_minimap(ruin, null, false)
 
 
-## F1 (sandbox): into the floor's boss pit (the last room, behind its portcullis), standing on its floor a few
+## F1: into a test floor's boss pit (the last room, behind its portcullis), standing on its floor a few
 ## metres in from the way in and looking at its middle; with `kind` (a BOSS_SCENES key) that boss is put in the
 ## middle too, and any other enemy in the pit removed. The old test hub has no pit: it reloads as a new-generator
 ## sandbox first.
 func sandbox_boss_pit(kind: String = "") -> void:
 	var out_there: bool = kind in LevelTheme.ISLAND_BOSSES
+	if not Game.sandbox:                                 # (a developer run: on a test floor)
+		Game.set_meta("sandbox_pit_boss", kind)
+		Game.test_floor()
+		Game.island = out_there
+		return
 	if ruin == null or kind != "" and out_there != Game.island:      # (the last floor's bosses fight on the island: over there, or back)
 		Game.sandbox_ruin = true
 		Game.island = out_there
 		Game.sandbox_great = ""
 		Game.set_meta("sandbox_pit_boss", kind)
 		get_tree().paused = false
-		get_tree().reload_current_scene()
+		get_tree().change_scene_to_file(Game.GAME_SCENE)
 		return
 	var sp: Dictionary = ruin.spaces[ruin.exit]
 	var c: Vector3 = sp.center

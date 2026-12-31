@@ -25,7 +25,6 @@ const SOLID_LAYER := 64        # solid to you only, like the chests: enemies, sh
 
 var awake := false
 var says := "Step through the mirror"
-var cracked := false             # the hub's way to the sandbox: broken glass, violet
 var waits_for_chest := false     # the floor is cleared: only the chest is left to open
 var _t := 0.0
 var _inside := false
@@ -45,9 +44,6 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	_dress()
-	if cracked:
-		_glass.set_shader_parameter("cracks", 1.0)
-		light.light_color = Color(0.78, 0.55, 1.0)
 	_show_glow(0.0)
 
 
