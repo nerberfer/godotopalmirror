@@ -607,6 +607,8 @@ func flash_damage(_amount: float = 0.0) -> void:
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
 func show_message(text: String) -> void:
+	if Game.loading.says(text):
+		return
 	if Game.loading.up:                              # (once you can see it)
 		Game.loading.finished.connect(show_message.bind(text), CONNECT_ONE_SHOT)
 		return

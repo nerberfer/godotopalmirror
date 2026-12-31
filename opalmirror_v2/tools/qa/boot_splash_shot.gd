@@ -22,7 +22,7 @@ func _run() -> void:
 	current_scene.set_process(false)
 	for m: ShaderMaterial in current_scene._title_mats:
 		m.set_shader_parameter("sheen", 0.0)
-	current_scene._wait.get_child(0).material.set_shader_parameter("fill", 0.0)
+	current_scene._wait.fill = 0.0
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()

@@ -10,6 +10,7 @@ extends Control
 
 const MenuArt := preload("res://scripts/UI/menu_art.gd")      # the lettering, bars and rows the in-game menus share
 const SaveList := preload("res://scripts/UI/save_list.gd")
+const LoadingMirror := preload("res://scripts/UI/loading_mirror.gd")
 const FightWarm := preload("res://scripts/World/fight_warm.gd")
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
 const C_TEXT := MenuArt.C_TEXT
@@ -25,7 +26,8 @@ const SWAY := Vector2(1.1, 0.45) # degrees it drifts across and up
 const GLIDE := 1.0               # s from there into the player's eyes; you can already move
 const FADE_OUT := 0.35           # s the menu takes to go
 const FADE_IN := 0.8             # s the hall takes to come out of the dark
-const WAIT_AT := Vector2(-64, -76) # the loading mirror's middle, from the bottom right corner
+const WAIT_AT := Vector2(-64, -66) # the loading mirror's middle, from the bottom right corner
+const WAIT_TALL := 100.0
 const HANDS := 440.0             # px below the screen your weapon rises from
 
 var world: Node                  # the game scene behind the menu
@@ -40,7 +42,7 @@ var _home: Control              # the title, saves and their shades: hidden whil
 var _saves: Control             # the save files, Settings and Quit
 var _save_list: SaveList
 var _t := 0.0
-var _wait: Control              # the loading mirror, while the hall is on its way
+var _wait: LoadingMirror           # the loading mirror, while the hall is on its way
 var _wait_fill := 0.0
 var _wait_shown := 0.0
 var _built := false
@@ -240,9 +242,10 @@ func _process(delta: float) -> void:
 	if _wait and _wait.modulate.a > 0.0:
 		var want := 1.0 if _built else maxf(_wait_fill, 0.5 + 0.5 * Game.loading.progress() if Game.loading.behind else 0.0)
 		_wait_shown = move_toward(_wait_shown, want, delta * maxf(0.2, (want - _wait_shown) * 6.0))
-		var m := _wait.get_child(0).material as ShaderMaterial
-		m.set_shader_parameter("fill", _wait_shown)
-		m.set_shader_parameter("t", _t)
+		_wait.fill = _wait_shown
+	elif _wait:
+		_wait.queue_free()
+		_wait = null
 	if _cam and is_instance_valid(_player):
 		if _gone >= 0.0 and not get_tree().paused:
 			_gone += minf(delta, 0.05)              # (a slow frame doesn't jump the glide)
@@ -265,22 +268,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------------- helpers ----------------
 
-func _add_wait() -> Control:
-	var c := Control.new()
-	c.set_anchors_preset(PRESET_BOTTOM_RIGHT)
-	c.position = WAIT_AT
-	c.mouse_filter = MOUSE_FILTER_IGNORE
-	var s := Game.LoadingScreen.symbol()
-	s.position = -s.size * 0.5
-	c.add_child(s)
-	var l := MenuArt.label("Loading", 11)
-	l.material = MenuArt.letter_mat(l)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.custom_minimum_size.x = 80.0
-	l.position = Vector2(-40, 27)
-	c.add_child(l)
-	add_child(c)
-	return c
+func _add_wait() -> LoadingMirror:
+	var m := LoadingMirror.new(WAIT_TALL)
+	m.set_anchors_preset(PRESET_BOTTOM_RIGHT)
+	m.position = m.centred(WAIT_AT)
+	add_child(m)
+	return m
 
 
 ## A dark gradient over one edge of the screen so the text reads over the room.
