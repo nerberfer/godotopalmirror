@@ -105,6 +105,10 @@ func _wind(time: float, from: float) -> void:
 	_aim()
 
 
+## Its feet pulled out from under it.
+func hook_open() -> bool:
+	return _phase == Phase.RUN
+
 func process(delta: float):
 	_t -= delta
 	match _phase:

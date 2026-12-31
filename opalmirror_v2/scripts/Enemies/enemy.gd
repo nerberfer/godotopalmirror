@@ -1245,6 +1245,66 @@ func yank(by: Node3D, time: float, speed: float = YANK_SPEED) -> void:
 	_yank_by = by
 	_yank_t = time
 	_yank_v = speed
+	if flying:
+		_duck_t = maxf(_duck_t, time + 1.0)          # hauled down to where you can reach it
+
+
+# --- caught on the hook (Drayton, Dec 31 2026: enemies that "ask for" the hook, hooked anywhere) ---
+const SNATCH_STUN := 1.7        # s it reels...
+const SNATCH_OPEN := 2.4        # ...and s it is Exposed
+const SNATCH_SPEED := 15.0
+const SNATCH_HEAVY := 10.0
+
+
+## A pull right now tears it out of what it's doing: under the sand, in the air, rolling, charging (EnemyAbility.hook_open), or
+## for a Crystal Wisp simply hovering.
+func hook_open() -> bool:
+	if boss or dummy or is_dead or state_machine == null:
+		return false
+	return _can_ground() or state_machine.current_state is EnemyAbility and (state_machine.current_state as EnemyAbility).hook_open()
+
+
+func _can_ground() -> bool:
+	var g = state_machine.states.get("grounded")
+	return g != null and state_machine.current_state != g and g.can_ground()
+
+
+## Dragged out of it toward `by`, reeling and Exposed.
+func snatch(by: Node3D) -> void:
+	var under := is_under()
+	var grounded := _can_ground()
+	if grounded:
+		state_machine.transition_to("Grounded")
+	elif state_machine.states.has("tipped"):
+		state_machine.transition_to("Tipped")
+	else:
+		(state_machine.current_state as EnemyAbility).finish()
+		_hard_stun = maxf(_hard_stun, SNATCH_STUN)
+		_stun = maxf(_stun, SNATCH_STUN)
+		play_anim("stunned", 1.0, true)
+	velocity = Vector3.ZERO
+	_knock = Vector3.ZERO
+	yank(by, 0.6, SNATCH_HEAVY if heavy() else SNATCH_SPEED)
+	if not flying and not grounded:
+		_launch = 5.5 if under else 3.0
+	if not state_machine.states.has("tipped"):       # (that one opens as it lands on its back)
+		expose_weak(SNATCH_OPEN)
+	var lvl := get_parent()
+	if under:
+		FX.debris(lvl, floor_point() + Vector3.UP * 0.3, SandWave.DUST, 26, 6.0, 0.2, -11.0, 0.8)
+	FX.dust_ring(lvl, floor_point(), 1.2)
+	FX.burst(lvl, center(), Color(1.0, 0.86, 0.45), 14, 4.0)
+	Sfx.play_at("hit_heavy", center(), 0.0, 0.8)
+
+
+## Under the sand: only its mound shows.
+func is_under() -> bool:
+	return model != null and model.hidden
+
+
+## Where the hook bites.
+func hook_point() -> Vector3:
+	return floor_point() + Vector3.UP * 0.3 if is_under() else center()
 
 
 ## Snare Hook, Meat Hook: take `mult` x damage for `time` seconds (the stronger kept).

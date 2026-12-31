@@ -65,6 +65,10 @@ func enter():
 func _eta() -> float:
 	return minf(TUNNEL, enemy.distance_to_player() / TUNNEL_SPEED)
 
+## Fished out of the sand.
+func hook_open() -> bool:
+	return _phase == Phase.TUNNEL or _phase == Phase.RUMBLE
+
 func process(delta: float):
 	_t -= delta
 	match _phase:

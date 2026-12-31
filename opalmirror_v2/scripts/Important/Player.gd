@@ -220,6 +220,7 @@ const HOOK_FLY_SPEED = 75.0
 const HOOK_ASSIST_DEG = 5.0      # aim assist cone for enemies
 const ZIP_STOP = 1.3
 const YANK_TIME = 0.7
+const SNATCH_WINDOW := 1.6       # s after tearing an enemy out of its attack that a strike is still the grapple's (it takes a moment to come down)
 const HOOK_HOLD := 0.18         # s: still held this long after firing, the hook drags the enemy to you; let go sooner, you fly to it
 const CLING_TIME = 1.5
 const CLING_STOP = 0.6          # Climber's Grip, grapple held: reel all the way in to the wall (ZIP_STOP stops short of it)
@@ -2344,7 +2345,7 @@ func _update_grapple(delta: float) -> void:
 		if _hook_t <= 0.0 or _hook_enemy == null or not is_instance_valid(_hook_enemy) or _hook_enemy.is_dead:
 			_hook_state = ""
 	swing_aim = _aims_swing()
-	get_tree().call_group("HUD", "set_swing_aim", swing_aim)
+	get_tree().call_group("HUD", "set_swing_aim", swing_aim, _aims_catch())
 	# chain + hook in the world; the rope leaves the 3D launcher's eye (same spot on screen, ROPE_DEPTH into the world)
 	var hand: Vector3 = camera.global_transform * Vector3(-0.32, -0.28, -0.45)
 	var eye = viewmodel.rope_eye_frac()
@@ -2368,7 +2369,7 @@ func _update_grapple(delta: float) -> void:
 
 func _hook_target() -> Vector3:
 	if _hook_enemy != null and is_instance_valid(_hook_enemy) and not _hook_enemy.is_dead:
-		return _hook_enemy.center()
+		return _hook_enemy.hook_point()
 	if _hook_ring and _hook_node != null and is_instance_valid(_hook_node):
 		return _hook_node.global_position       # moving vault rings
 	return _hook_point
@@ -2422,11 +2423,11 @@ func _fire_hook() -> void:
 		var e := node as Enemy
 		if e == null or e.is_dead:
 			continue
-		var to: Vector3 = e.center() - from
+		var to: Vector3 = e.hook_point() - from
 		var d: float = to.length()
 		if d > rng_m or rad_to_deg(dir.angle_to(to)) > HOOK_ASSIST_DEG:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(from, e.center(), 1)
+		var q := PhysicsRayQueryParameters3D.create(from, e.hook_point(), 1)
 		q.exclude = [get_rid()]
 		if not space.intersect_ray(q).is_empty():
 			continue
@@ -2434,7 +2435,7 @@ func _fire_hook() -> void:
 			best = d
 			_hook_enemy = e
 	if _hook_enemy:
-		_hook_point = _hook_enemy.center()
+		_hook_point = _hook_enemy.hook_point()
 	else:
 		var q := PhysicsRayQueryParameters3D.create(from, from + dir * rng_m, 1 | 4 | 32)
 		q.exclude = [get_rid()]
@@ -2519,7 +2520,9 @@ func _hook_choose() -> void:
 	elif not _hook_held:
 		_start_zip(true)
 	elif _hook_press >= HOOK_HOLD:
-		if e.rooted():
+		if e.hook_open():
+			_snatch(e)
+		elif e.rooted():
 			_start_zip(true)
 		else:
 			_pull(e)
@@ -2538,6 +2541,18 @@ func _pull(e: Enemy) -> void:
 	viewmodel.kick(0.6)
 	_hook_state = "hold"
 	_hook_t = time
+
+
+## Held on an enemy that is wide open to it (Enemy.hook_open): torn out of its attack.
+func _snatch(e: Enemy) -> void:
+	e.snatch(self)
+	DamageNumber.spawn(get_parent(), e.center() + Vector3.UP * 1.3, "CAUGHT", Color(1.0, 0.86, 0.45))
+	skill_fx.wreck(e, 0.6)
+	viewmodel.kick(1.0)
+	_shake = maxf(_shake, 0.35)
+	_hook_state = "hold"
+	_hook_t = 0.6
+	_grapple_strike_t = SNATCH_WINDOW
 
 
 ## A grapple strike landed: the hook is ready again (Drayton, Dec 31 2026).
@@ -2619,6 +2634,21 @@ func release_grapple_for_strike() -> void:
 func _can_swing() -> bool:
 	return _hook_n != Vector3.ZERO and _hook_point.y - camera.global_position.y >= SWING_ABOVE \
 			and not (Game.stats.glove == "cling" and _hook_n.y > -0.4)
+
+
+## You're aiming at an enemy a pull would tear out of its attack right now (the brackets round the crosshair).
+func _aims_catch() -> bool:
+	if hook_charges < 1 or _hook_state != "":
+		return false
+	var dir: Vector3 = -camera.global_transform.basis.z
+	for node in get_tree().get_nodes_in_group("Enemy"):
+		var e := node as Enemy
+		if e == null or not e.hook_open():
+			continue
+		var to: Vector3 = e.hook_point() - camera.global_position
+		if to.length() <= float(Game.stats.hook_range) and rad_to_deg(dir.angle_to(to)) <= HOOK_ASSIST_DEG + 2.0:
+			return true
+	return false
 
 
 func swinging() -> bool:

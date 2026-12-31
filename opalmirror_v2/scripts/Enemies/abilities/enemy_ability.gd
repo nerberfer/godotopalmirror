@@ -91,6 +91,11 @@ func evade(dist: float, hit_dist: float) -> bool:
 func usable(dist: float, sees: bool) -> bool:
 	return _cd <= 0.0 and dist >= min_range and dist <= max_range and (sees or not needs_sight)
 
+## Right now a pull on the grapple tears it out of this attack (Enemy.snatch).
+func hook_open() -> bool:
+	return false
+
+
 ## "jump" or "slide" if that is the only move that clears it, else "".
 func only_move() -> String:
 	return the_move(dodged_by)

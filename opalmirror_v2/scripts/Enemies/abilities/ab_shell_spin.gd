@@ -32,6 +32,10 @@ func enter():
 	if then_state != "":
 		Sfx.play_at("whoosh_heavy", enemy.global_position + Vector3.UP * 0.6, 0.0, 0.5)   # (the boss's wind-up cue)
 
+## Tipped over as it rolls.
+func hook_open() -> bool:
+	return _phase == Phase.SPIN
+
 func process(delta: float):
 	_t -= delta
 	_hit_cd -= delta

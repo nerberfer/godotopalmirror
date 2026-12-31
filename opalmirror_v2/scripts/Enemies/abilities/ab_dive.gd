@@ -45,6 +45,10 @@ func enter():
 	enemy.play_attack_anim("dive_windup", windup)
 	enemy.telegraph(windup)
 
+## Snatched out of its dive.
+func hook_open() -> bool:
+	return _phase == Phase.DIVE
+
 func process(delta: float):
 	_t -= delta
 	match _phase:

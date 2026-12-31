@@ -11,6 +11,7 @@ extends Control
 ##                 dash/jump/slide still counts; a primed special is a bright opal ring that
 ##                 shrinks around as its time runs out.
 ##   bow above - what you aim at would hold a swing (Grappler: hold the grapple there)
+##   brackets - a pull on the grapple would tear the enemy you aim at out of its attack
 ##   lit circle - stays on while the combo is alive, shatters when it is lost (MeleeCombo.alive). Only with F1's old
 ##                 combo rules: the combo timer has its own bar (combo_bar.gd).
 
@@ -58,6 +59,8 @@ var hand_broken := false
 var hand_shown := false
 var swing_aim := false
 var _swing_a := 0.0
+var catch_aim := false
+var _catch_a := 0.0
 var _flash := 0.0
 var _idle := 0.0
 var _alpha := 0.0
@@ -175,6 +178,7 @@ func set_offhand(cur: float, mx: float, broken: bool, shown: bool) -> void:
 
 func _process(delta: float) -> void:
 	_flash = maxf(_flash - delta, 0.0)
+	_catch_a = move_toward(_catch_a, 1.0 if catch_aim else 0.0, delta * 14.0)
 	_swing_a = move_toward(_swing_a, 1.0 if swing_aim else 0.0, delta * 10.0)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("Player")
@@ -198,6 +202,11 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _catch_a > 0.0:                               # (they snap in from outside)
+		var r := RADIUS + 3.0 + 5.0 * (1.0 - _catch_a)
+		for a: float in [-150.0, -30.0]:
+			draw_arc(centre, r, deg_to_rad(a - 16.0), deg_to_rad(a + 16.0), 8, Color(C_EMPTY, 0.7 * _catch_a), WIDTH + 1.6, false)
+			draw_arc(centre, r, deg_to_rad(a - 14.0), deg_to_rad(a + 14.0), 8, Color(C_HAND, _catch_a), WIDTH + 0.6, false)
 	if _swing_a > 0.0:
 		draw_arc(centre, RADIUS, deg_to_rad(-118.0), deg_to_rad(-62.0), 14, Color(C_EMPTY, 0.7 * _swing_a), WIDTH + 1.0, false)
 		draw_arc(centre, RADIUS, deg_to_rad(-116.0), deg_to_rad(-64.0), 14, Color(C_HAND, 0.95 * _swing_a), WIDTH, false)

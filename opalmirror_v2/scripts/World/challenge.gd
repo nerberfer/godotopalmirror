@@ -24,7 +24,7 @@ const LIST := [
 	{"id": "slide", "name": "Slide Strike", "goal": "Strike twice out of a slide", "n": 2, "pic": "armed",
 		"how": "Run at the dummy and slide ({slide}). Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "hook", "name": "Grapple Strike", "goal": "Strike twice out of a grapple", "n": 2, "pic": "armed",
-		"how": "Tap {block} at the dummy to fly to it, then {attack}: that gives the hook back. Hold it to pull lighter enemies to you", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
+		"how": "Tap {block} at the dummy to fly to it, then {attack}: that gives the hook back. Hold it to pull an enemy to you, best while brackets show round the crosshair", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "swing", "name": "Swing Strike", "goal": "Strike once out of a swing", "n": 1, "pic": "armed",
 		"how": "Look up until a bow shows over the crosshair. Hold {block} to swing, let go toward the dummy, then {attack}. Faster hits harder", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",

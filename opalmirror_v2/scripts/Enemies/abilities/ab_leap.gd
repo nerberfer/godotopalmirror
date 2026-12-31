@@ -51,6 +51,10 @@ func enter():
 	enemy.play_attack_anim("charge_windup", windup, 2)
 	enemy.telegraph(windup)
 
+## Snatched out of the air.
+func hook_open() -> bool:
+	return _phase == Phase.AIR
+
 func process(delta: float):
 	_t -= delta
 	if _phase == Phase.WINDUP and _t <= 0.0:
