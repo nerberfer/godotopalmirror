@@ -1,7 +1,7 @@
 class_name HookOnly
 extends RefCounted
 ## Attacks only the grappling hook gets you out of (Drayton, Dec 31 2026: "we need more attacks that can only be dodged with the
-## grappling hook"): the Burrower's sinkhole, the Spore Puffer's spore flood, the Geodeback's quake. No run, dash, jump or slide
+## grappling hook"): the Spore Puffer's spore flood and the Geodeback's quake (a Burrower's sinkhole came off again the same day). No run, dash, jump or slide
 ## clears them, so they come only when the hook can: you have one, it is back in time, and there is something to hook. One
 ## at a time, far apart, and nothing marks where to hook (Drayton: "i don't want indicators of where to grapple").
 
@@ -12,21 +12,22 @@ const COLUMN := 2.5              # m further you see on both sides of something 
 static var _last := -99.0
 
 
-## `lead`: s until it reaches you. `swing`: it covers the floor, so you need something to hang from or go round.
-static func fair(e: Enemy, lead: float, swing: bool) -> bool:
+## `lead`: s until it reaches you.
+static func fair(e: Enemy, lead: float) -> bool:
 	var p := e.player
 	if e.boss or p == null or not Game.stats.grapple or absf(Enemy._clock() - _last) < APART:
 		return false
 	if p.hook_charges < 1 and float(Game.stats.hook_cd) - p._hook_reload > lead - SPARE:
 		return false
-	return _hold(p, swing)
+	return _hold(p)
 
 
 static func begin() -> void:
 	_last = Enemy._clock()
 
 
-static func _hold(p: Player, swing: bool) -> bool:
+## Something to hang from or go round: they cover the floor.
+static func _hold(p: Player) -> bool:
 	var most := float(Game.stats.hook_range) * 0.9
 	var eye: Vector3 = p.camera.global_position
 	var space := p.get_world_3d().direct_space_state
@@ -42,8 +43,6 @@ static func _hold(p: Player, swing: bool) -> bool:
 	for i in RAYS:
 		var a := TAU * i / RAYS
 		far.append(out.call(Vector3(cos(a), 0.0, sin(a))))
-		if not swing and far[i] < 900.0 and far[i] > SinkHole.REACH:
-			return true                              # anything outside the hole will do
 	for i in RAYS:
 		var d: float = far[i]
 		if d < 900.0 and d > 2.0 and far[i - 1] > d + COLUMN and far[(i + 1) % RAYS] > d + COLUMN:

@@ -143,7 +143,6 @@ var _dash_mult := 1.0           # this dash's speed and i-frames (cut while ensn
 ## Air blowing against you (the Unblinking Sentry's gust, AbEyeGust): carries you along at this speed on top of your own.
 var headwind := Vector3.ZERO
 var wade := 1.0                 # your running speed in water, set by WaterPool while you stand in it (1: dry)
-var undertow := Vector3.ZERO    # and a Burrower's sinkhole, which also takes back any step away from it (SinkHole)
 var drift := Vector3.ZERO       # the same, from the ground: sliding sand underfoot (SandPull)
 var _blown_t := 0.0             # time left thrown along by blow_away, at _blown_v
 var _blown_v := Vector3.ZERO
@@ -1149,7 +1148,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 				velocity.z = horizontal.y
 	if _blown_t > 0.0 and is_on_wall() and get_wall_normal().dot(_blown_v.normalized()) < -0.5:
 		_blown_t = 0.0                   # the wall stopped you
-	var carried := headwind + drift + undertow
+	var carried := headwind + drift
 	if carried != Vector3.ZERO and _blown_t <= 0.0:
 		var rest := move_and_collide(carried * delta)
 		if rest:                         # along a pillar or the wall, not stuck on it
@@ -2689,11 +2688,6 @@ func _overhead(at: Vector3, normal: Vector3) -> bool:
 
 func swinging() -> bool:
 	return _hook_state == "swing"
-
-
-## The rope is moving you: reeling you in or swinging you.
-func on_rope() -> bool:
-	return _hook_state in ["taut", "zip", "swing"]
 
 
 ## Something on the floor hurts up to `up` m: until it stops saying so, swinging round a thing keeps your feet above that.

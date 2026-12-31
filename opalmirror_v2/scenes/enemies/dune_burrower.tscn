@@ -14,7 +14,6 @@
 [ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_burrow.gd" id="s3"]
 [ext_resource type="Script" path="res://scripts/Visual/enemy_model.gd" id="m_em"]
 [ext_resource type="PackedScene" path="res://assets/models/enemies/dune_burrower.glb" id="m_glb"]
-[ext_resource type="Script" path="res://scripts/Enemies/abilities/ab_sinkhole.gd" id="hole"]
 
 [sub_resource type="CapsuleShape3D" id="Capsule_body"]
 radius = 0.6
@@ -88,14 +87,6 @@ script = ExtResource("wave")
 max_range = 9.0
 cooldown = 2.5
 weight = 2.0
-
-[node name="Sinkhole" type="Node" parent="StateMachine"]
-script = ExtResource("hole")
-min_range = 0.0
-max_range = 13.0
-cooldown = 22.0
-windup = 1.0
-damage_mult = 1.6
 
 [node name="Model" type="Node3D" parent="."]
 script = ExtResource("m_em")

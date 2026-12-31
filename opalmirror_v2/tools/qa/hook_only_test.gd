@@ -1,11 +1,11 @@
 extends SceneTree
-## The attacks only the grappling hook gets you out of (Drayton, Dec 31 2026): the Burrower's Sinkhole, the Puffer's Flood, the
+## The attacks only the grappling hook gets you out of (Drayton, Dec 31 2026): the Puffer's Flood and the
 ## Geodeback's Quake. On a real floor with real input: standing, running, jumping and dashing all get hit; the hook gets clear.
 ## Never for another class, never without a hook in time, never two together.
-##   QA_ONLY=Sinkhole|Flood|Quake|rules (default: all)   QA_LOG=1 prints the flight   QA_SEED (default 7)
+##   QA_ONLY=Flood|Quake|rules (default: all)   QA_LOG=1 prints the flight   QA_SEED (default 7)
 ##   QA_SHOTS=<folder>: pictures of the attack from your eyes instead (needs xvfb-run and --rendering-driver opengl3)
 ## godot --headless --path . --fixed-fps 60 -s tools/qa/hook_only_test.gd
-const CASES := {"Sinkhole": "dune_burrower", "Flood": "spore_puffer", "Quake": "geodeback"}
+const CASES := {"Flood": "spore_puffer", "Quake": "geodeback"}
 const FEET := 1.1
 var _failed := false
 var _game
@@ -138,7 +138,7 @@ func _one(a: String, how: String) -> void:
 	while t < lead + 3.2:
 		await physics_frame
 		t += 1.0 / 60.0
-		var on: bool = t > lead - (2.0 if a == "Sinkhole" and how != "hook" else 0.5)
+		var on: bool = t > lead - 0.5
 		var f := Engine.get_physics_frames()
 		match how:
 			"run":
@@ -154,8 +154,8 @@ func _one(a: String, how: String) -> void:
 				_hold("sprint", on and f % 24 < 3)
 				_hold("jump", on and f % 24 in [8, 9, 10])
 			"hook":
-				if not _p.on_rope() and _p._hook_state == "":
-					_aim(_at + Vector3.UP * (2.0 if a == "Sinkhole" else 2.6))      # the big pillar
+				if _p._hook_state == "":
+					_aim(_at + Vector3.UP * 2.6)      # the big pillar
 				_hold("block", on)
 				_hold("right", on and t < lead + 0.2)
 				_hold("forward", on and _p.swinging())
@@ -167,7 +167,7 @@ func _one(a: String, how: String) -> void:
 				landed = t
 		if OS.has_environment("QA_LOG") and f % 12 == 0:
 			var o: Vector3 = _p.global_position - _at
-			print("   %.2f  %.1f %.2f %.1f  r %.1f  v %.1f  pulled %.1f  %s  hp %.0f" % [t, o.x, o.y - FEET, o.z, Vector2(o.x, o.z).length(), _p.velocity.length(), _p.undertow.length(), _p._hook_state, h])
+			print("   %.2f  %.1f %.2f %.1f  r %.1f  v %.1f  %s  hp %.0f" % [t, o.x, o.y - FEET, o.z, Vector2(o.x, o.z).length(), _p.velocity.length(), _p._hook_state, h])
 	var lost: float = 1000.0 - _p.health_component.health
 	if how == "hook":
 		_check("%s: the hook gets you clear" % a, lost <= 0.0, "lost %.0f in %d hits" % [lost, hits])
@@ -198,7 +198,7 @@ func _rules() -> void:
 		fair.begin()
 		_check("%s never right after another" % a, not ab.usable(6.0, true))
 		await _clear()
-	# a fight with all three, left to themselves
+	# a fight with both, left to themselves
 	fair._last = -99.0
 	await _ready_up()
 	var foes := []
@@ -224,7 +224,7 @@ func _rules() -> void:
 	var close := 99.0
 	for k in range(1, began.size()):
 		close = minf(close, began[k][0] - began[k - 1][0])
-	_check("in 45 s of fighting all three they come now and then, never close together", began.size() >= 1 and close >= 13.9, "%s, among %d other attacks" % [began, all])
+	_check("in 45 s of fighting both they come now and then, never close together", began.size() >= 1 and close >= 13.9, "%s, among %d other attacks" % [began, all])
 	await _clear()
 
 
@@ -245,11 +245,8 @@ func _pictures(only: String) -> void:
 			if a == "Quake":                          # over the rings, as from a swing
 				_p.global_position.y = _at.y + FEET + 1.0
 			var look: Vector3 = e.floor_point() + Vector3.UP * (0.6 if a != "Flood" else 0.9)
-			if a == "Sinkhole" and t < lead:
-				look = _p.global_position + _way.cross(Vector3.UP) * 2.2 + Vector3.DOWN * 1.0
 			_aim(look)
-			if a != "Sinkhole":
-				_p.velocity = Vector3.ZERO
+			_p.velocity = Vector3.ZERO
 			RenderingServer.render_loop_enabled = times.any(func(k: float) -> bool: return t > k - 0.1 and t < k + 0.02)
 			for k: float in times:
 				if absf(t - k) < 0.5 / 60.0:

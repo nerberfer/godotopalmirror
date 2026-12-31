@@ -12,7 +12,7 @@ var _retreat := 0.0
 
 func enter():
 	enemy.play_anim("walk", 1.0)
-	if _last_attack != "" and not _last_attack in ["Burrow", "Sinkhole"] and not _follow_up:
+	if _last_attack != "" and _last_attack != "Burrow" and not _follow_up:
 		_retreat = RETREAT_TIME
 
 func process(delta: float):
@@ -36,12 +36,11 @@ func process(delta: float):
 		_follow_up = false
 		_retreat = RETREAT_TIME
 		return
-	var allowed: Array[String] = ["Burrow", "SandWave", "Sinkhole"]
+	var allowed: Array[String] = ["Burrow", "SandWave"]
 	if dist <= CLOSE:
-		allowed.assign(["Bite", "SandWave", "Sinkhole"])
+		allowed.assign(["Bite", "SandWave"])
 	if _follow_up:
 		allowed.erase(_last_attack)
-		allowed.erase("Sinkhole")
 		if not _can_follow(allowed[0], dist):
 			_follow_up = false
 			_retreat = RETREAT_TIME
@@ -49,7 +48,7 @@ func process(delta: float):
 	var attack := enemy.pick_ability(allowed)
 	if attack.is_empty():
 		return
-	_follow_up = not _follow_up and not attack in ["Burrow", "Sinkhole"] and dist <= CLOSE and randf() < 0.5
+	_follow_up = not _follow_up and attack != "Burrow" and dist <= CLOSE and randf() < 0.5
 	_last_attack = attack
 	emit_signal("Transitioned", self, attack)
 

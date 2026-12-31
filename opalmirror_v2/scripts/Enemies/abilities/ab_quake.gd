@@ -24,7 +24,7 @@ func lands_in() -> float:
 
 
 func usable(dist: float, sees: bool) -> bool:
-	return super.usable(dist, sees) and HookOnly.fair(enemy, lands_in(), true)
+	return super.usable(dist, sees) and HookOnly.fair(enemy, lands_in())
 
 
 func enter():

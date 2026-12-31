@@ -20,7 +20,7 @@ func _init() -> void:
 
 
 func usable(dist: float, sees: bool) -> bool:
-	return super.usable(dist, sees) and HookOnly.fair(enemy, windup, true)
+	return super.usable(dist, sees) and HookOnly.fair(enemy, windup)
 
 
 func enter():

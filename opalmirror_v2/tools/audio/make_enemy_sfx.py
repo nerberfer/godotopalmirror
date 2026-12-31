@@ -1302,19 +1302,6 @@ ELDER = ("elder_scythe_high", "elder_scythe_low", "elder_swing", "elder_hauled",
 
 
 # ---------------------------------------------------------------- the attacks only the hook gets you out of (Dec 31 2026)
-def sinkhole(length: float = 3.8) -> np.ndarray:
-    """Sand running down a hole: it starts at 1 s, circles faster and faster round you over a low moan, cut at the eruption."""
-    t = np.arange(int(SR * length)) / SR
-    u = t / length
-    rng = np.random.default_rng(131)
-    turn = 0.55 + 0.45 * np.sin(2 * np.pi * np.cumsum(1.2 + 5.5 * u ** 2) / SR)
-    sand = _band(rng.standard_normal(t.size), 0.12 + 0.25 * u, 0.02) * 2.2 * turn
-    grit = (rng.random(t.size) < 0.002 + 0.012 * u) * rng.standard_normal(t.size) * 0.7
-    moan = _hum(62 - 22 * u + 2 * np.sin(2 * np.pi * 3 * t), t, ((1, 1.0), (2, 0.6), (3, 0.35), (4, 0.2))) * 0.45
-    env = (0.15 + 0.85 * smooth(t, 0.7, 2.6)) * _edges(t, length, 0.05, 0.03)
-    return _soft((sand + grit + moan * smooth(t, 0.8, 1.8)) * env, 5000)
-
-
 def spore_flood(length: float = 2.4) -> np.ndarray:
     """One huge breath in: a creaking swell of skin rising, wet bubbles coming quicker, and a hiss that opens up to the surge."""
     t = np.arange(int(SR * length)) / SR
@@ -1363,7 +1350,7 @@ def quake_roll(length: float = 3.2) -> np.ndarray:
     return _soft(x * _edges(t, length, 0.002, 0.6), 3600)
 
 
-HOOK_ONLY = ("sinkhole", "spore_flood", "quake_charge", "quake_roll")
+HOOK_ONLY = ("spore_flood", "quake_charge", "quake_roll")
 
 
 if __name__ == "__main__":
