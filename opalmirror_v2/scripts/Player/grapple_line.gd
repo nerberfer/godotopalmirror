@@ -20,6 +20,7 @@ const TWANG := 0.07            # the snap when the hook bites (m), dies over ~0.
 const RECALL := 0.16           # the hook reeling back into the launcher after a miss or a release (s)
 
 var source: Node               # the Viewmodel: hook_model()
+var bends: Array = []          # corners it lies round, from the hook on (Player._bends)
 var _rope: MeshInstance3D
 var _im: ImmediateMesh
 var _mat: StandardMaterial3D
@@ -89,7 +90,7 @@ func draw(from: Vector3, to: Vector3, hook_type: String, state := "zip", k := 1.
 	if ch != null:
 		chain_type = ch.type
 	_mat.albedo_color = CHAIN_COLORS.get(chain_type, CHAIN_COLORS.rope)
-	var d := to - from
+	var d: Vector3 = to - (bends[0][0] if not bends.is_empty() else from)
 	var len := maxf(d.length(), 0.01)
 	var dir := d / len
 	var up := Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT
@@ -147,7 +148,8 @@ func _ensure_hook(hook_type: String) -> void:
 
 
 ## The rope as a tube along a bent line: slack and a ripple while flying, a decaying twang once it bites.
-func _build_rope(a: Vector3, b: Vector3, state: String, k: float) -> void:
+func _build_rope(a: Vector3, end: Vector3, state: String, k: float) -> void:
+	var b: Vector3 = bends[-1][0] if not bends.is_empty() else end
 	var d := b - a
 	var len := maxf(d.length(), 0.01)
 	var dir := d / len
@@ -171,14 +173,19 @@ func _build_rope(a: Vector3, b: Vector3, state: String, k: float) -> void:
 			var tw := TWANG * exp(-8.0 * _since) * sin(_since * 48.0)
 			off += (down * 0.7 + side * 0.5) * tw * bell
 		pts.append(a + d * t + off)
+	for i in range(bends.size() - 2, -1, -1):
+		pts.append(bends[i][0])
+	if not bends.is_empty():
+		pts.append(end)
+	var last := pts.size() - 1
 	_im.clear_surfaces()
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings: Array = []
 	var along := 0.0
 	for i in pts.size():
 		var p: Vector3 = pts[i]
-		var tang: Vector3 = (pts[mini(i + 1, SEGS)] - pts[maxi(i - 1, 0)]).normalized()
-		var n1 := tang.cross(side).normalized()
+		var tang: Vector3 = (pts[mini(i + 1, last)] - pts[maxi(i - 1, 0)]).normalized()
+		var n1 := tang.cross(side if absf(tang.dot(side)) < 0.95 else Vector3.UP).normalized()
 		var n2 := tang.cross(n1).normalized()
 		if i > 0:
 			along += pts[i].distance_to(pts[i - 1])
@@ -188,7 +195,7 @@ func _build_rope(a: Vector3, b: Vector3, state: String, k: float) -> void:
 			var nrm := n1 * cos(ang) + n2 * sin(ang)
 			ring.append([p + nrm * RADIUS, nrm, Vector2(float(j) / SIDES, along / TWIST_LEN)])
 		rings.append(ring)
-	for i in SEGS:
+	for i in last:
 		for j in SIDES:
 			var q := [rings[i][j], rings[i][j + 1], rings[i + 1][j + 1], rings[i + 1][j]]
 			for idx in [0, 1, 2, 0, 2, 3]:

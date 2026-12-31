@@ -1,0 +1,187 @@
+extends SceneTree
+## Swinging round walls and pillars with real input (hold the grapple on stone about your own height), on an open floor: a square and
+## a round pillar, a long wall, a tight room, a drop. QA_LOG=1 prints the flight.
+## godot --headless --path . --fixed-fps 60 -s tools/qa/grapple_whirl_test.gd
+const AT := Vector3(0, 100, 0)
+var _f := 0
+var _t := -1
+var _case := 0
+var _p = null
+var _game = null
+var _stones: Array = []
+var _failed := false
+var _turn := 0.0
+var _was := Vector3.ZERO
+var _top := 0.0
+var _least := 99.0
+var _high := 0.0
+var _on := 0
+var _bent := 0
+var _far := 0.0
+var _y0 := 0.0
+var _last := 0.0
+
+
+func _check(label: String, ok: bool) -> void:
+	print("WHIRL ", "PASS " if ok else "FAIL ", label)
+	_failed = _failed or not ok
+
+
+func _hold(action: String, on: bool) -> void:
+	if on:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
+
+
+func _put(at: Vector3, shape: Shape3D) -> void:
+	var b := StaticBody3D.new()
+	var c := CollisionShape3D.new()
+	c.shape = shape
+	b.add_child(c)
+	root.add_child(b)
+	b.global_position = at
+	_stones.append(b)
+
+
+func _box(at: Vector3, size: Vector3) -> void:
+	var s := BoxShape3D.new()
+	s.size = size
+	_put(at, s)
+
+
+func _build() -> void:
+	for b in _stones:
+		b.queue_free()
+	_stones.clear()
+	if _case != 6:
+		_box(AT + Vector3.DOWN * 1.5, Vector3(80, 1, 80))
+	match _case:
+		0, 1, 2, 7: _box(AT + Vector3(0, 3, -8), Vector3(1.6, 8, 1.6))
+		3, 6:
+			var s := CylinderShape3D.new()
+			s.radius = 1.1
+			s.height = 20.0
+			_put(AT + Vector3(0, 3, -8), s)
+		4, 8: _box(AT + Vector3(0, 3, -8), Vector3(40, 8, 1))
+		5:
+			for x: float in [-4.5, 4.5]:
+				_box(AT + Vector3(x, 3, -2), Vector3(1, 8, 14))
+			_box(AT + Vector3(0, 3, -8), Vector3(10, 8, 1))
+
+
+func _next() -> void:
+	for a in ["block", "left", "right", "forward", "jump"]:
+		_hold(a, false)
+	_case += 1
+	_t = -1
+
+
+func _physics_process(_d: float) -> bool:
+	_f += 1
+	_game = root.get_node_or_null("Game")
+	if _f == 3:
+		_game.player_class = "grappler"
+		_game.start_sandbox()
+	elif _f == 50:
+		_p = get_first_node_in_group("Player")
+		_game.god = true
+		for e in get_nodes_in_group("Enemy"):
+			e.queue_free()
+	if _f < 60:
+		return false
+	if _t < 0:
+		_build()
+		_p.release_grapple_for_strike()
+		_p.global_position = AT
+		_p.velocity = Vector3.ZERO
+		_p._cling_t = 0.0
+		_p.head.rotation = Vector3.ZERO
+		_p.camera.rotation = Vector3.ZERO
+		_game.stats.hook_range = 20.0
+		_game.stats.glove = "cling" if _case == 8 else ""
+		_p.hook_charges = 1
+		_turn = 0.0
+		_top = 0.0
+		_least = 99.0
+		_high = 0.0
+		_on = 0
+		_bent = 0
+		_t = 0
+		return false
+	_t += 1
+	if _t < 3:
+		_p.velocity = Vector3.ZERO
+		_p.global_position = AT
+		return false
+	var swings: bool = _p._hook_state == "swing"
+	var out: Vector3 = _p.global_position - (AT + Vector3(0, 0, -8))
+	out.y = 0.0
+	if swings:
+		if _on > 0:
+			_turn += _was.signed_angle_to(out, Vector3.UP)
+		_on += 1
+		_top = maxf(_top, _p.velocity.length())
+		if _on > 20:
+			_least = minf(_least, maxf(Vector2(_p.velocity.x, _p.velocity.z).length(), _last))      # (not the one frame it meets a wall)
+			_last = Vector2(_p.velocity.x, _p.velocity.z).length()
+		_high = maxf(_high, _p.global_position.y - AT.y)
+		_bent = maxi(_bent, _p._bends.size())
+	_was = out
+	if OS.get_environment("QA_LOG") != "" and _t % 8 == 0:
+		print("case %d t%d '%s' at %s v %.1f len %.1f to %.1f bends %d" % [_case, _t, _p._hook_state, _p.global_position - AT, _p.velocity.length(), _p._swing_len, _p._swing_to, _p._bends.size()])
+	match _case:
+		0:
+			_hold("block", _t >= 5 and _t < 9)
+			if _t == 60:
+				_check("a tap still pulls you to the wall (%.1f m off)" % out.length(), _on == 0 and out.length() < 3.5)
+				_next()
+		1, 2:
+			_hold("block", _t >= 5)
+			_hold("right" if _case == 1 else "left", _t < 40)
+			if _t == 190:
+				_check("held, pushing %s: %.0f degrees round a square pillar, %.1f to %.1f m/s, %.1f m up, %d bends" % ["right" if _case == 1 else "left", rad_to_deg(_turn), _least, _top, _high, _bent],
+						_turn * (1.0 if _case == 1 else -1.0) > TAU * 0.75 and _least > 6.0 and _top < 20.0 and _high < 2.0 and _high > 0.3 and _bent > 0)
+				_next()
+		3:
+			_hold("block", _t >= 5)
+			if _t == 260:
+				_check("a round pillar, no key: %.0f degrees, then it sets you down ('%s')" % [rad_to_deg(_turn), _p._hook_state], absf(_turn) > TAU and _p._hook_state == "")
+				_next()
+		4:
+			_hold("block", _t >= 5)
+			_hold("right", _t < 40)
+			if _t == 90:
+				_check("a flat wall: on along it, %.1f m/s at the least, %.1f m to the right" % [_least, _p.global_position.x], _least > 6.0 and _p.global_position.x > 6.0)
+				_next()
+		5:
+			_hold("block", _t >= 5)
+			_hold("right", _t < 40)
+			if _t == 130:
+				_check("a tight room: %d frames on the rope, round its corners at %.1f m/s at the least" % [_on, _least], _on > 100 and _least > 5.0)
+				_next()
+		6:
+			_hold("block", _t >= 5)
+			_p.camera.rotation.x = 0.0
+			if _t == 60:
+				_check("over a drop it carries you: %.1f m down after %.1f s" % [AT.y - _p.global_position.y, _on / 60.0], swings and _p.global_position.y > AT.y - 4.0)
+				_next()
+		7:
+			_hold("block", _t >= 5 and _t < 70)
+			if _t == 69:
+				_y0 = _p.velocity.length()
+			if _t == 74:
+				_check("let go, you fly on at %.1f of %.1f m/s, a strike from it is a grapple strike, the hook is back" % [_p.velocity.length(), _y0],
+						_p.velocity.length() > _y0 * 0.85 and _p.grapple_strike_ready() and _p.hook_charges > 0)
+				_next()
+		8:
+			_hold("block", _t >= 5)
+			_hold("right", _t < 40)
+			_far = maxf(_far if _t > 5 else 0.0, _p._cling_t)
+			if _t == 100:
+				_check("Climber's Grip: swings, then hangs on the wall it touches", _on > 5 and _far > 1.0)
+				_next()
+		9:
+			quit(1 if _failed else 0)
+			return true
+	return false

@@ -26,7 +26,7 @@ const LIST := [
 	{"id": "hook", "name": "Grapple Strike", "goal": "Strike twice out of a grapple", "n": 2, "pic": "armed",
 		"how": "Tap {block} at the dummy to fly to it, then {attack}: that gives the hook back. Hold it to pull an enemy to you, best while brackets show round the crosshair", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "swing", "name": "Swing Strike", "goal": "Strike once out of a swing", "n": 1, "pic": "armed",
-		"how": "Look up until a bow shows over the crosshair. Hold {block} to swing, let go toward the dummy, then {attack}. Faster hits harder", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
+		"how": "Hold {block} on the roof (a bow over the crosshair) to swing under it, on a wall or pillar to swing round it. Let go toward the dummy, then {attack}. Faster hits harder", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",
 		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",

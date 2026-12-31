@@ -247,7 +247,8 @@ var _hook_node: Node3D = null   # the ring caught (vault rings can move)
 var _cling_t := 0.0
 var _grapple_vis: GrappleLine
 # --- swinging (Drayton, Dec 31 2026: "real rope swinging", "speed is damage"): hold on stone well above you ---
-const SWING_ABOVE := 3.0         # m over your eye the hook must sit; lower than that and holding zips you there as a tap does
+const SWING_ABOVE := 3.0         # m over your eye the hook must sit to swing under it; lower, or far off and flat, and you whirl round it
+const SWING_STEEP := 0.34        # ...and how steep the rope to a wall must be (sine)
 const SWING_CLEAR := 1.4         # m your feet pass over the floor at the bottom of the arc: a long rope is reeled in to that...
 const SWING_REEL := 11.0         # ...at this many m/s
 const SWING_MIN := 6.0           # shortest rope it is reeled in to (on less, you spin)
@@ -258,11 +259,37 @@ const SWING_KICK := 6.0          # m/s along your look the catch gives you at th
 const SWING_MAX := 23.0          # m/s on the rope
 const SWING_HOP := 3.0           # m/s up as you let go on the way up, more with a jump
 const SWING_BACK := 0.35         # s on the rope before letting go gives the hook back: swing to swing
-const SWING_BLOCKED := 0.25      # s with stone between you and the hook, and the rope slips off
+const SWING_BLOCKED := 0.25      # s with stone the rope can't bend round between you and the hook, and it slips off
+const SWING_BENDS := 24          # corners it bends round at most
+# whirling round a hook in a wall or pillar about your own height (Drayton, Dec 31 2026: hold to "swing around it")
+const WHIRL_NEAR := 2.5          # m: closer than this, holding pulls you in as a tap does
+const WHIRL_BELOW := 2.5         # m under your eye the hook may sit
+const WHIRL_MIN := 4.5           # shortest rope (on less you go round too fast to aim)...
+const WHIRL_TIGHT := 3.2         # ...but in a tight room
+const WHIRL_LONG := 8.0          # longest it is reeled in to
+const WHIRL_REEL := 7.0          # m/s
+const WHIRL_KICK := 9.0          # m/s the catch gives you
+const WHIRL_GAIN := 2.0          # m/s2 you pick up by yourself...
+const WHIRL_PUMP := 5.0          # ...and more by pushing the way you go
+const WHIRL_MAX := 17.0
+const WHIRL_LIFT := 0.9          # m off the floor it carries you...
+const WHIRL_TIME := 3.0          # ...sinking to it in this many s, which ends the swing
+const WHIRL_BRUSH := 0.15        # s the rope still pays out after a wall
+const WHIRL_STUCK := 0.12        # s wedged in a nook, and it lets go
+const WHIRL_ROOM := 9.0          # m to either side it looks for walls: a tight room shortens the rope
 var _swing_len := 0.0            # m of rope let out now...
 var _swing_to := 0.0             # ...and what it's reeled in to
 var _swing_t := 0.0
 var _swing_cut := 0.0
+var _whirl := false              # going round the hook, not hanging from it
+var _whirl_min := WHIRL_MIN
+var _whirl_y := 0.0              # where you started
+var _bends: Array = []           # corners the rope lies round, from the hook on: [point, which way it turns round it]
+var _swing_from := Vector3.ZERO  # last place the rope ran free from
+var _brush_n := Vector3.ZERO     # the wall you run along in a whirl, its way out
+var _brush_t := 0.0
+var _whirl_stuck := 0.0
+var _swing_v := Vector3.ZERO     # speed before the last move: a wall you brush doesn't take it
 var swing_aim := false           # you're aiming at stone you could swing from
 var swing_strike := false        # the last grapple strike came out of a swing
 var _swing_free := false         # let go of a swing and not landed yet: still a grapple strike
@@ -1066,7 +1093,7 @@ func _finish_move(delta: float, on_floor: bool, run_speed: float) -> void:
 			_slide_dust_t = 0.05
 			FX.puffs(get_parent(), global_position + Vector3.DOWN * 0.9, Color(0.8, 0.78, 0.72), 3, 1.4)
 	elif _hook_state == "swing" and Game.settings.screen_shake:      # leaning with the rope
-		roll = -SLIDE_ROLL * clampf((_hook_point - _rope_at()).normalized().dot(head.global_transform.basis.x) * 1.5, -1.0, 1.0)
+		roll = -SLIDE_ROLL * clampf((_swing_pivot() - _rope_at()).normalized().dot(head.global_transform.basis.x) * 1.5, -1.0, 1.0)
 	if alive:
 		var swing_roll := deg_to_rad(-_swing_cam.x * SWING_CAM_ROLL)   # the head tips the way the blade travels
 		swing_roll += deg_to_rad(MANTLE_LEAN) * haul                  # ... or onto the hand on the ledge
@@ -2352,6 +2379,7 @@ func _update_grapple(delta: float) -> void:
 	if eye != null:
 		hand = camera.project_position(eye * camera.get_viewport().get_visible_rect().size, ROPE_DEPTH)
 	_grapple_vis.source = viewmodel
+	_grapple_vis.bends = _bends if _hook_state == "swing" else []
 	if _hook_state != "":
 		var end := _hook_target()
 		var k := 1.0
@@ -2510,7 +2538,7 @@ func _hook_land() -> void:
 ## its size used to decide). Heavy ones only lurch a few steps your way; what can't move at all pulls you in instead.
 func _hook_choose() -> void:
 	var e := _hook_enemy
-	if e == null and _hook_n != Vector3.ZERO:          # in the stone overhead
+	if e == null and _hook_n != Vector3.ZERO:          # in stone
 		if not _hook_held:
 			_start_zip(false)
 		elif _hook_press >= HOOK_HOLD:
@@ -2629,11 +2657,20 @@ func release_grapple_for_strike() -> void:
 	_swing_free = false
 
 
-## The hook is in stone far enough overhead to hang from. (With Climber's Grip a held hook hangs you on the wall itself, so
-## there only ceilings swing.)
+## Holding on to this stone swings you: under it when it is overhead, round it when it is a wall or a pillar.
 func _can_swing() -> bool:
-	return _hook_n != Vector3.ZERO and _hook_point.y - camera.global_position.y >= SWING_ABOVE \
-			and not (Game.stats.glove == "cling" and _hook_n.y > -0.4)
+	if _hook_n == Vector3.ZERO:
+		return false
+	if _overhead(_hook_point, _hook_n):
+		return true
+	var to: Vector3 = _hook_point - camera.global_position
+	return absf(_hook_n.y) < 0.6 and to.y > -WHIRL_BELOW and Vector2(to.x, to.z).length() >= WHIRL_NEAR
+
+
+## High enough over you, and steep enough unless it's a ceiling, to swing under.
+func _overhead(at: Vector3, normal: Vector3) -> bool:
+	var to: Vector3 = at - camera.global_position
+	return to.y >= SWING_ABOVE and (normal.y < -0.4 or to.normalized().y >= SWING_STEEP)
 
 
 ## You're aiming at an enemy a pull would tear out of its attack right now (the brackets round the crosshair).
@@ -2655,7 +2692,7 @@ func swinging() -> bool:
 	return _hook_state == "swing"
 
 
-## You're aiming at stone you could swing from right now (the bow over the crosshair).
+## You're aiming at stone overhead you could swing under right now (the bow over the crosshair; any wall in reach can be whirled round).
 func _aims_swing() -> bool:
 	if hook_charges < 1 or _hook_state != "" or camera.global_rotation.x < 0.12:
 		return false
@@ -2663,7 +2700,7 @@ func _aims_swing() -> bool:
 	var q := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * float(Game.stats.hook_range), 1 | 4 | 32)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or hit.position.y - from.y < SWING_ABOVE or Game.stats.glove == "cling" and hit.normal.y > -0.4:
+	if hit.is_empty() or not _overhead(hit.position, hit.normal):
 		return false
 	var c := hit.collider as Node
 	return not (c.is_in_group("NoHook") or c.is_in_group("HookRing") or c is Enemy or c.get_parent() is Enemy)
@@ -2679,6 +2716,17 @@ func _start_swing() -> void:
 	_dash_t = 0.0
 	_mantle_want = 0.0
 	_fov_kick = 5.0
+	_bends.clear()
+	_brush_n = Vector3.ZERO
+	_brush_t = 0.0
+	_whirl_stuck = 0.0
+	_swing_from = _rope_at()
+	_whirl = not _overhead(_hook_point, _hook_n)
+	if _whirl:
+		_start_whirl()
+		_swing_v = velocity
+		_prime_grapple_move()
+		return
 	var rope := _hook_point - _rope_at()
 	_swing_len = rope.length()
 	_swing_to = _swing_len * 0.92
@@ -2695,7 +2743,163 @@ func _start_swing() -> void:
 	var way: Vector3 = along if along.length() > 1.0 else (-camera.global_transform.basis.z).slide(n)
 	if way.length() > 0.01:
 		velocity = way.normalized() * clampf(lerpf(along.length(), velocity.length(), 0.7), SWING_KICK, SWING_MAX)
+	_swing_v = velocity
 	_prime_grapple_move()
+
+
+## Off round the hook, level: to the side you push, else the way you already move, else the side its stone leaves open.
+func _start_whirl() -> void:
+	var in_to := (_hook_point - _rope_at()).slide(Vector3.UP)
+	var n := in_to.normalized()
+	var side := n.cross(Vector3.UP)                    # your right as you face it
+	var free := {}
+	for sd: float in [-1.0, 1.0]:
+		var at := _hook_point + _hook_n * 0.8
+		at.y = global_position.y
+		var hit := _stone(at, at + side * sd * WHIRL_ROOM)
+		free[sd] = WHIRL_ROOM if hit.is_empty() else at.distance_to(hit.position)
+	var push := Input.get_axis("left", "right")
+	var pushed: Vector3 = head.global_transform.basis.x * push
+	var going := velocity.dot(side)
+	var way := signf(pushed.dot(side))
+	if absf(push) < 0.2 or way == 0.0:
+		way = signf(going)
+		if absf(going) < 1.5:
+			way = 1.0 if free[1.0] > free[-1.0] else -1.0
+			if absf(free[1.0] - free[-1.0]) < 1.0:
+				way = 1.0 if _hook_n.dot(side) >= 0.0 else -1.0
+	_swing_len = in_to.length()
+	_whirl_min = clampf(float(free[way]) - 0.8, WHIRL_TIGHT, WHIRL_MIN)
+	_swing_to = clampf(minf(_swing_len * 0.7, float(free[way]) - 0.8), _whirl_min, WHIRL_LONG)
+	_whirl_y = global_position.y
+	velocity = side * way * clampf(Vector2(velocity.x, velocity.z).length(), WHIRL_KICK, SWING_MAX)
+
+
+## What the rope turns about: the hook, or the last corner it lies round.
+func _swing_pivot() -> Vector3:
+	return _bends[-1][0] if not _bends.is_empty() else _hook_point + _hook_n * 0.1
+
+
+func _stone(from: Vector3, to: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## Stone between you and what the rope turns about: it bends round the corner, and straightens again when you swing back.
+## False while it finds no way round.
+func _bend_rope(from: Vector3) -> bool:
+	if not _bends.is_empty():
+		var last: Vector3 = _bends[-1][0]
+		var before: Vector3 = _bends[-2][0] if _bends.size() > 1 else _hook_point + _hook_n * 0.1
+		if (last - before).cross(from - last).dot(_bends[-1][1]) < 0.0 and _stone(from, before.move_toward(from, 0.15)).is_empty():
+			_bends.pop_back()
+			_swing_len += last.distance_to(before)
+			_swing_to = minf(_swing_to + last.distance_to(before), WHIRL_LONG if _whirl else 99.0)
+	var pivot := _swing_pivot()
+	var hit := _stone(from, pivot.move_toward(from, 0.15))
+	if hit.is_empty():
+		_swing_from = from
+		return true
+	# the edge it caught on lies between here and the last place it ran free from
+	var a := _swing_from
+	var b := from
+	for i in 6:
+		var m := (a + b) * 0.5
+		var h := _stone(m, pivot.move_toward(m, 0.15))
+		if h.is_empty():
+			a = m
+		else:
+			b = m
+			hit = h
+	var at: Vector3 = hit.position + hit.normal * 0.12
+	if _bends.size() >= SWING_BENDS or not _stone(from, at).is_empty() or (not _whirl and at.y < from.y + 1.0):
+		return false
+	var turn := (at - pivot).cross(velocity)
+	_bends.append([at, turn.normalized()])
+	var leg := at.distance_to(pivot)
+	var least := _whirl_min if _whirl else 2.0
+	var gap := at - from
+	_swing_len = maxf(_swing_len - leg, (gap.slide(Vector3.UP) if _whirl else gap).length())
+	_swing_to = maxf(_swing_to - leg, least)
+	_swing_from = from
+	return true
+
+
+## A wall you swing into: you run on along it at the speed you had, away from the hook if you met it head-on, and the rope pays
+## out. Returns true if you hang on to it instead (Climber's Grip).
+func _swing_brush() -> bool:
+	if not is_on_wall():
+		return false
+	var was := _swing_v if not _whirl else _swing_v.slide(Vector3.UP)
+	var n := Vector3.ZERO                              # the wall most in your way
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var body := c.get_collider() as Node
+		if absf(c.get_normal().y) > 0.75 or body is Enemy or body != null and body.get_parent() is Enemy:
+			continue
+		if n == Vector3.ZERO or c.get_normal().dot(was) < n.dot(was):
+			n = c.get_normal()
+	if n == Vector3.ZERO:
+		return false
+	if _whirl:
+		n = n.slide(Vector3.UP).normalized()
+	if _whirl and Game.stats.glove == "cling" and _swing_t > 0.25:
+		_hook_state = ""
+		_hook_n = Vector3.ZERO
+		_bends.clear()
+		_cling_t = CLING_TIME
+		_walljumps = 0
+		_air_dashes = _max_air_dashes(Game.stats)
+		velocity = Vector3.ZERO
+		hook_back()
+		return true
+	if was.dot(n) > 0.0 or was.length() < 1.0:
+		return false
+	var along := was.slide(n)
+	var share := along.length() / was.length()
+	if share < 0.35:
+		if not _whirl:
+			return false
+		along = _brush_n.slide(n) if _brush_n != Vector3.ZERO and _brush_n.dot(n) < 0.7 else (_rope_at() - _swing_pivot()).slide(n)      # (a corner of the room: on along the next wall)
+	if _whirl:
+		along.y = 0.0
+	if along.length() < 0.01:
+		return false
+	velocity = along.normalized() * was.length() * lerpf(0.85, 1.0, share)
+	_brush_n = n if _whirl else Vector3.ZERO
+	_brush_t = WHIRL_BRUSH
+	return false
+
+
+## Round and round: level, a little off the floor and sinking back to it, a bit faster all the time.
+func _whirl_step(delta: float, rope: Vector3) -> void:
+	var n := rope.slide(Vector3.UP).normalized()
+	var flat := velocity.slide(Vector3.UP)
+	var on := flat.slide(n).normalized()
+	# any way you push speeds you up but back, which slows you: a side key held all the way round would push against you on the far side
+	var input_dir := Input.get_vector("left", "right", "forward", "back")
+	if input_dir.y > 0.5:
+		flat -= on * minf(SWING_BRAKE * delta, maxf(flat.length() - 4.0, 0.0))
+	elif flat.length() < WHIRL_MAX:
+		flat += on * (WHIRL_GAIN + WHIRL_PUMP * input_dir.length()) * delta
+	_swing_len = move_toward(_swing_len, _swing_to, WHIRL_REEL * delta)
+	var over := rope.slide(Vector3.UP).length() - _swing_len
+	if _brush_t > 0.0 or _brush_n != Vector3.ZERO and not _stone(global_position, global_position - _brush_n * 1.2).is_empty():
+		_brush_t -= delta
+		_swing_len = maxf(_swing_len, _swing_len + over)            # the wall goes on beside you: so do you
+		_swing_to = _swing_len
+	elif over > -0.05:
+		_brush_n = Vector3.ZERO
+		if flat.dot(n) < 0.0:                                       # taut: the speed goes round, none of it is lost
+			flat = flat.slide(n).normalized() * flat.length()
+		flat += n * (-flat.dot(n) + clampf(over / delta * 0.25, 0.0, WHIRL_REEL * 1.2))
+	flat = flat.limit_length(SWING_MAX)
+	var y := _whirl_y - 1.2 * _swing_t * _swing_t      # over a drop you sink faster and faster
+	var ground := _stone(global_position, global_position + Vector3.DOWN * 5.0)
+	if not ground.is_empty():
+		y = maxf(y, ground.position.y + FEET + WHIRL_LIFT * (1.0 - _swing_t / WHIRL_TIME))
+	velocity = flat + Vector3.UP * clampf((y - global_position.y) * 6.0, -9.0, 4.5)
 
 
 ## Where on you the rope pulls.
@@ -2708,14 +2912,21 @@ func _swing_step(delta: float) -> void:
 	_swing_t += delta
 	var jumped := Input.is_action_just_pressed("jump")
 	var from := _rope_at()
-	var rope := _hook_point - from
-	var q := PhysicsRayQueryParameters3D.create(from, _hook_point - rope.normalized() * 0.6, 1)
-	q.exclude = [get_rid()]
-	_swing_cut = _swing_cut + delta if not get_world_3d().direct_space_state.intersect_ray(q).is_empty() else 0.0
-	if jumped or not _hook_held or _swing_cut > SWING_BLOCKED:
+	_whirl_stuck = _whirl_stuck + delta if _whirl and _swing_t > 0.2 and velocity.slide(Vector3.UP).length() < 2.5 else 0.0
+	if _swing_brush():
+		return
+	_swing_cut = 0.0 if _bend_rope(from) else _swing_cut + delta
+	var rope := _swing_pivot() - from
+	var sunk := _whirl and is_on_floor() and _swing_t > 0.6
+	if jumped or not _hook_held or _swing_cut > SWING_BLOCKED or sunk or _whirl_stuck > WHIRL_STUCK or rope.length() > float(Game.stats.hook_range) * 1.3:
 		_end_swing(jumped)
 		return
 	_fall_speed = 0.0
+	if _whirl:
+		_whirl_step(delta, rope)
+		_swing_v = velocity
+		melee.keep_primed()
+		return
 	var n := rope.normalized()
 	if velocity.y < 0.0:
 		velocity.y -= gravity * (SWING_FALL - 1.0) * delta
@@ -2736,14 +2947,18 @@ func _swing_step(delta: float) -> void:
 		var out := -velocity.dot(n)
 		velocity += n * (out + clampf(over / delta * 0.25, 0.0, SWING_REEL * 1.2))
 	velocity = velocity.limit_length(SWING_MAX)
+	_swing_v = velocity
 	melee.keep_primed()
 
 
 func _end_swing(jumped: bool) -> void:
 	_hook_state = ""
 	_hook_n = Vector3.ZERO
+	_bends.clear()
 	_swing_free = true
-	if velocity.y > 0.0 or jumped:
+	if _whirl and not is_on_floor():
+		velocity.y = maxf(velocity.y, SWING_HOP)        # a low hop on along your way
+	elif velocity.y > 0.0 or jumped:
 		velocity.y += SWING_HOP + (2.0 if jumped else 0.0)
 	if jumped:
 		velocity.y = maxf(velocity.y, JUMP_VELOCITY)

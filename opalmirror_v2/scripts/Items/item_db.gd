@@ -184,7 +184,7 @@ const REEL_PER_RARITY := 0.08     # reel speed +8% per rarity step of the chain 
 const GLOVES := {
 	"leather": {"name": "Leather Glove", "cooldown": 1.2, "charges": 1, "desc": "Quick to reload."},
 	"twin": {"name": "Twin-Reel Gauntlet", "cooldown": 1.9, "charges": 2, "desc": "2 hooks, each recharging on its own."},
-	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Hold the grapple to hang on a wall for up to 1.5 s. Refreshes wall jumps and air dash."},
+	"cling": {"name": "Climber's Grip", "cooldown": 1.4, "charges": 1, "special": "cling", "desc": "Hold the grapple into a wall to hang there for up to 1.5 s. Refreshes wall jumps and air dash."},
 	"slam": {"name": "Brawler's Fist", "cooldown": 1.4, "charges": 1, "special": "slam", "desc": "Zips end in a shockwave (40% weapon damage, knockback)."},
 }
 const NO_GLOVE := {"cooldown": 2.4, "charges": 1}   # every glove (even Rusted) beats this
@@ -285,7 +285,7 @@ const CLASSES := {
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
-		"desc": "Tap to fly to an enemy or wall. Hold to pull the enemy to you, or to swing from stone overhead. The faster you strike, the harder.",
+		"desc": "Tap to fly to an enemy or wall. Hold to pull the enemy to you, or to swing under a roof and round walls and pillars. The faster you strike, the harder.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: kills restore a spell charge. Always knows Arcane Bolt",

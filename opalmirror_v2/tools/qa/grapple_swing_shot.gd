@@ -1,6 +1,7 @@
 extends SceneTree
 ## Not a pass/fail test: a swing in a real room, a frame every 0.25 s with the HUD.
-## QA_FLOOR (default 1), QA_SEED (default 7), QA_KIND (room kind, default nave), QA_OUT (folder, default /tmp/swing), QA_PITCH (deg up, default 50)
+## QA_FLOOR (default 1), QA_SEED (default 7), QA_KIND (room kind, default nave), QA_OUT (folder, default /tmp/swing), QA_PITCH (deg up, default 50; about 5 whirls you round a pillar),
+## QA_YAW (deg left of the room's middle)
 ## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 960x540 --fixed-fps 60 -s tools/qa/grapple_swing_shot.gd
 var _f := 0
 var _t := -1
@@ -32,7 +33,7 @@ func _physics_process(_d: float) -> bool:
 				var door: Dictionary = s.doors[0]
 				pl.global_position = Vector3(door.pos) - Vector3(door.normal) * 3.0 + Vector3.UP * 1.1
 				var to: Vector3 = Vector3(s.center) - pl.global_position
-				pl.head.global_rotation.y = atan2(-to.x, -to.z)
+				pl.head.global_rotation.y = atan2(-to.x, -to.z) + deg_to_rad(float(_env("QA_YAW", "0")))
 				break
 		for e in get_nodes_in_group("Enemy"):
 			e.process_mode = Node.PROCESS_MODE_DISABLED
