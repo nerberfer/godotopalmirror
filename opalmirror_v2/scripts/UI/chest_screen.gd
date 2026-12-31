@@ -272,7 +272,7 @@ func _item_card(b: Button, item: Dictionary) -> void:
 	var head := _fit_headline(_headline(item, after), wide - 6.0) if wide >= NARROW else ""
 	var sum := _line(b, _summary(item, into), 8, C_DIM, Vector2(3, 68), wide - 6.0)
 	sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if item.has("part") and not two:                     # (what it does, whole: two lines)
+	if (item.has("part") or not ItemDB.ability_line(item).is_empty()) and not two:                     # (what it does, whole: two lines)
 		sum.position.y = 60
 		sum.size.y = 21
 		sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -323,6 +323,9 @@ func _summary(item: Dictionary, slot: String) -> String:
 		return c[0]
 	for a in item.get("affixes", []):
 		return ItemDB.affix_text(a)
+	var does := ItemDB.ability_line(item)
+	if not does.is_empty():
+		return String(does[1]).trim_suffix(".")
 	return ItemDB.KIND_NAMES[item.kind]
 
 
@@ -451,7 +454,7 @@ func _show_item(item: Dictionary) -> void:
 ## The inventory's tooltip without its first line (the name is beside the icon already), a legendary
 ## property first: it is the reason to take one, and the box is small.
 func _card_text(item: Dictionary) -> String:
-	var lines := ItemDB.tooltip_bb(item, {}, {}, false, false).split("\n").slice(1)
+	var lines := ItemDB.tooltip_bb(item, Game.equipped, {}, false, false).split("\n").slice(1)
 	var at := lines.find(ItemDB.cat_head_bb("curse" if item.has("curse") else "legend"))
 	if at > 0:
 		lines = lines.slice(at) + lines.slice(0, at)
