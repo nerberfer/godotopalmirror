@@ -265,6 +265,9 @@ func _left_pool() -> void:
 ## What there is to say as you arrive: what opened, levels gained, new sections of the tree. (The title screen calls it once you are in
 ## its hall: no save was open when that was built.)
 func welcome() -> void:
+	if Game.loading.up:                              # (its screens pause the game, and the loading screen lets it go on)
+		Game.loading.finished.connect(welcome, CONNECT_ONE_SHOT)
+		return
 	var news := Game.take_news()
 	if not news.is_empty():
 		_say_news.call_deferred(news)
@@ -604,6 +607,9 @@ func flash_damage(_amount: float = 0.0) -> void:
 	tw.tween_property(_vignette, "color:a", 0.0, 0.4)
 
 func show_message(text: String) -> void:
+	if Game.loading.up:                              # (once you can see it)
+		Game.loading.finished.connect(show_message.bind(text), CONNECT_ONE_SHOT)
+		return
 	_message.text = text
 	_message.modulate.a = 1.0
 	var tw := create_tween()

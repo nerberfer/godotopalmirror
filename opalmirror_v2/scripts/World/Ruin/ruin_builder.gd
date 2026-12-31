@@ -204,6 +204,7 @@ func build() -> void:
 		RuinRigging.room(self, s)
 		hung.clear()
 		_poly = PackedVector2Array()
+		await Game.loading.breathe(0.08 + 0.27 * si / g.spaces.size())
 	for li in g.links.size():
 		var l: Dictionary = g.links[li]
 		_group = "l%d" % li

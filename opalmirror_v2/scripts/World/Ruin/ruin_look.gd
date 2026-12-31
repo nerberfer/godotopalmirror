@@ -118,6 +118,7 @@ static func dress(d: Node3D, b: RuinBuilder, g: RuinGraph, we: WorldEnvironment,
 		view.material = m
 	var space := d.get_world_3d().direct_space_state
 	for i in g.spaces.size():
+		await Game.loading.breathe(0.55 + 0.2 * i / g.spaces.size())
 		if g.spaces[i].poly.size() < 3:
 			continue
 		if biome == "sandstone":
@@ -459,6 +460,7 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 	hs.resize(nx * nz)
 	hs.fill(-1.0)
 	var outer := {}                                  # corners behind the walls -> where the wall is
+	var dry := {}                                    # corners inside with no sand of their own
 	for i in nx:
 		for j in nz:
 			var p := lo + Vector2(i, j) * DRIFT_CELL
@@ -479,10 +481,17 @@ static func _drifts(b: RuinBuilder, s: Dictionary, grp: String, space: PhysicsDi
 				h = minf(h, 0.3 + maxf(p.distance_to(q) - 0.5, 0.0) * 0.5)
 			for q in clear:
 				h *= smoothstep(float(q[1]), float(q[2]), p.distance_to(q[0]))
-			if inside and is_nan(_ground(space, p, y)):
-				hs[i * nz + j] = -2.0                    # (over a drop: no sand reaches out over it)
-			elif h > 0.0:
-				hs[i * nz + j] = h
+			if h > 0.0:
+				hs[i * nz + j] = -2.0 if inside and is_nan(_ground(space, p, y)) else h      # (over a drop: no sand reaches out over it)
+			elif inside:
+				dry[Vector2i(i, j)] = p
+	for c: Vector2i in dry:                          # (they only matter as a drop's edge with sand near enough to thin out)
+		var near := false
+		for i in range(maxi(c.x - 3, 0), mini(c.x + 4, nx)):
+			for j in range(maxi(c.y - 3, 0), mini(c.y + 4, nz)):
+				near = near or hs[i * nz + j] > 0.0
+		if near and is_nan(_ground(space, dry[c], y)):
+			hs[c.x * nz + c.y] = -2.0
 	for i in nx:                                     # (sand runs down to nothing before a drop's edge, so no lip hangs over it)
 		for j in nz:
 			if hs[i * nz + j] != -2.0:

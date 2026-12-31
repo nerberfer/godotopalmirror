@@ -103,23 +103,35 @@ var _room_of: Dictionary = {}      # cell -> room index
 var _ambush_left: Dictionary = {}  # great room -> ambushers still alive (-1 = not triggered yet)
 
 
+## The place is built and everything in it stands (the title screen waits for it behind its menu).
+signal stood
+var standing := false
+
 func _ready() -> void:
+	await _build_place()
+	standing = true
+	stood.emit()
+	Game.loading.uncover()
+
+
+func _build_place() -> void:
 	add_to_group("Dungeon")
 	hud = get_tree().get_first_node_in_group("HUD")
 	if hud == null:   # running dungeon.tscn directly (F6): make our own HUD
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
+	await Game.loading.breathe(0.03)
 	if Game.hub:
-		_ready_hub()
+		await _ready_hub()
 		return
 	if not Game.practice.is_empty() and not Game.island:
-		_ready_practice()
+		await _ready_practice()
 		return
 	if (Game.sandbox and Game.sandbox_ruin) or (not Game.sandbox and Game.ruin_floors):
 		if Game.island:
-			_ready_island()
+			await _ready_island()
 		else:
-			_ready_ruin()
+			await _ready_ruin()
 		return
 	if Game.sandbox and Game.sandbox_great != "":
 		gen.make_sandbox_great(Game.sandbox_great == "vertical_shaft")
@@ -2223,7 +2235,9 @@ func _ready_ruin() -> void:
 		b.daylight = depth.x
 		b.shut = depth.y
 	b.ruin_base = int(Game.get_meta("ruin_level_test", ruin_level_for_floor(Game.floor_num, ruin.rng.seed)))
-	b.build()
+	await Game.loading.breathe(0.08)
+	await b.build()
+	await Game.loading.breathe(0.45)
 	_pit_sealed = _boss != ""
 	for pg in b.pit_gates:                         # (before the navigation is baked: no enemy plans a way through)
 		var gate := PitGate.new()
@@ -2254,6 +2268,7 @@ func _ready_ruin() -> void:
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
 	b.place_rubble(get_world_3d().direct_space_state)
+	await Game.loading.breathe(0.5)
 	if not b.heights and not Game.get_meta("fog_off", false):       # ground fog in every room (torchlit, pushed aside by movers)
 		var fog := RuinFog.new()
 		add_child(fog)
@@ -2266,12 +2281,14 @@ func _ready_ruin() -> void:
 		ruin_props.place(b, ruin, get_world_3d().direct_space_state)
 		ruin_props.verify(get_world_3d().direct_space_state)
 		ruin_props.build()
+	await Game.loading.breathe(0.55)
 	if String(theme.get("id", "")) == "grotto":
 		RuinGrowth.hang(b, ruin, get_world_3d().direct_space_state)
 	elif String(theme.get("id", "")) == "amethyst":
 		RuinCrystals.grow(b, ruin, get_world_3d().direct_space_state)
 	if b.heights:
-		RuinLook.dress(self, b, ruin, we, Game.floor_num)
+		await RuinLook.dress(self, b, ruin, we, Game.floor_num)
+	await Game.loading.breathe(0.75)
 	_place_ruin_player(st)
 	_ruin_lod_tick()
 	var lod := Timer.new()                        # rooms far from the player drop to their shell
@@ -2301,14 +2318,15 @@ func _ready_ruin() -> void:
 	# (_walks_out asks the map below, so async iterations are off, in project.godot: with them on the forced update came back with an
 	# empty map. Turning them off here instead left the map empty for good in one start of six, and no enemy could find its way)
 	NavigationServer3D.map_force_update(nav_region.get_navigation_map())
+	await Game.loading.breathe(0.8)
 	var wind := GuideWind.new()
 	wind.dungeon = self
 	add_child(wind)
 	_void_catch(lo.y - 25.0, lo, hi)
 	player.safe_min_y = lo.y - 1.5      # (rooms sit well below the old floors' 0)
 	if not Game.sandbox:
-		_ruin_floor_content()
-		FightWarm.run(self)
+		await _ruin_floor_content()
+		await FightWarm.run(self)
 		return
 	hud.setup_ruin_minimap(ruin, null, true)
 	for i in ruin.spaces.size():
@@ -2325,7 +2343,7 @@ func _ready_ruin() -> void:
 			entities.add_child(e)
 			e.global_position = spot + Vector3.UP * 0.1
 			register_enemy(e, false)
-	FightWarm.run(self)
+	await FightWarm.run(self)
 	_test_go()
 	if Game.has_meta("sandbox_pit_boss"):                # asked for from the old hub, which has no pit
 		var want := String(Game.get_meta("sandbox_pit_boss"))
@@ -2367,7 +2385,9 @@ func _ready_hub() -> void:
 	b.props = entities
 	b.theme = theme
 	b.ruin_base = 1
-	b.build()
+	await Game.loading.breathe(0.1)
+	await b.build()
+	await Game.loading.breathe(0.4)
 	player.global_position = Hub.ARRIVE
 	player.get_node("Head").rotation.y = atan2(Hub.ARRIVE.x, Hub.ARRIVE.z)          # (toward the pool in the middle)
 	player.safe_min_y = -0.5
@@ -2378,6 +2398,9 @@ func _ready_hub() -> void:
 	place.entities = entities
 	place.builder = b
 	add_child(place)
+	while place.figures.size() < Hub.FIGURES.size():      # (built one a frame: Hub._figures)
+		await get_tree().process_frame
+		await Game.loading.breathe(0.4 + 0.45 * place.figures.size() / Hub.FIGURES.size())
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	b.place_torches(get_world_3d().direct_space_state)
@@ -2413,7 +2436,9 @@ func _ready_practice() -> void:
 	b.props = entities
 	b.theme = theme
 	b.ruin_base = 1
-	b.build()
+	await Game.loading.breathe(0.1)
+	await b.build()
+	await Game.loading.breathe(0.4)
 	var fight: bool = Game.practice.foe != ""
 	player.global_position = RuinArena.START if fight else RuinArena.ARRIVE
 	player.safe_min_y = -0.5
@@ -2872,7 +2897,7 @@ func _ruin_floor_content() -> void:
 	_ruin_package()
 	_ruin_reflection()
 	_ruin_workbench()
-	_ruin_enemies()
+	await _ruin_enemies()
 	_ruin_loot()
 	_ruin_merchant()
 	_check_pit()                                   # (nothing outside the pit: open at once)
@@ -2896,8 +2921,7 @@ func sandbox_boss_pit(kind: String = "") -> void:
 		Game.island = out_there
 		Game.sandbox_great = ""
 		Game.set_meta("sandbox_pit_boss", kind)
-		get_tree().paused = false
-		get_tree().change_scene_to_file(Game.GAME_SCENE)
+		Game.to_game_scene()
 		return
 	var sp: Dictionary = ruin.spaces[ruin.exit]
 	var c: Vector3 = sp.center
@@ -3011,7 +3035,7 @@ func only_hidden_left() -> bool:
 ## more than QUIET_MOST rooms empty: a scarab pack counts as three, so floor 1's went round only 4 of its 6 rooms.
 func _ruin_enemies() -> void:
 	if FightDeck.has(ruin.biome, Game.floor_num):
-		_deal_fights()
+		await _deal_fights()
 		return
 	# the old floors' count, but never fewer than one more than the floor has rooms
 	var count: int = maxi(mini(3 + Game.floor_num * 2, 22), ruin.spaces.size() + 1)
@@ -3079,6 +3103,7 @@ func _ruin_enemies() -> void:
 	_par_enemies = used
 	var placed := 0
 	for ri in rooms:
+		await Game.loading.breathe()
 		for g: Array in groups[ri]:
 			for _j in int(g[1]):
 				var e: Enemy = ENEMY_SCENES[g[0]].instantiate()
@@ -3136,6 +3161,7 @@ func _deal_fights() -> void:
 	var used := 0
 	for i in rooms.size():
 		used += _set_fight(rooms[i], cards[i], depth, elites)
+		await Game.loading.breathe(0.82 + 0.08 * i / rooms.size())
 	loot_share = minf(float(DEALT_LOOT[Game.floor_num]) / maxf(used, 1.0), 1.0)
 	var tighten := maxf(1.0 - PAR_FLOOR_TIGHTEN * (Game.floor_num - 1), PAR_FLOOR_MIN)
 	_par = roundf((PAR_BASE + used * PAR_PER_ENEMY + ruin.spaces.size() * PAR_PER_ROOM) * tighten)

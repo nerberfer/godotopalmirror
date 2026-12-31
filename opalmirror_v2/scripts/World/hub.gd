@@ -51,7 +51,7 @@ signal _all_measured
 func _ready() -> void:
 	add_to_group("Hub")
 	_mirrors()
-	_figures()
+	_figures(Game.loading.up or Game.loading.behind)
 	for deg: float in [150.0, 165.0, 185.0]:         # over the pedestals
 		_lamp(self, RuinHub.round_at(deg, 10.6) + Vector3.UP * 3.0, WARM, 1.7, 7.0)
 	_book()

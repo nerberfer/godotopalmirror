@@ -150,6 +150,8 @@ var pad: Gamepad                        # controller: look, menu cursor, button 
 signal keybinds_changed
 
 # ---- persistent ----
+const LoadingScreen := preload("res://scripts/UI/loading_screen.gd")
+var loading: LoadingScreen
 const SaveSlots := preload("res://scripts/Important/save_slots.gd")
 const Unlocks := preload("res://scripts/Important/unlocks.gd")
 var slot := 0                   # the open save file, 1 to SaveSlots.COUNT; 0 before one is picked: nothing is kept
@@ -210,6 +212,9 @@ func _ready() -> void:
 	pad = Gamepad.new()
 	pad.name = "Gamepad"
 	add_child(pad)
+	loading = LoadingScreen.new()
+	loading.name = "Loading"
+	add_child(loading)
 	_apply_settings()
 	new_run()
 
@@ -1477,8 +1482,7 @@ func go_hub() -> void:
 	god = false
 	dev_run = false
 	enter_hub()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 
 ## You as you stand in the hub: your class's kit, nothing else. (The title screen's hall is already there when a save is picked.)
@@ -1533,8 +1537,7 @@ func start_run() -> void:
 		_dev_setup(dev_floor)
 	dev_floor = 1
 	_begun()
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 func start_sandbox() -> void:
 	_need_slot()
@@ -1544,8 +1547,7 @@ func start_sandbox() -> void:
 	potions = max_potions()
 	coins = 500
 	shop_here = true
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 ## The hub's developer run on "test": a test floor from the start (Drayton, Dec 31 2026: "we remove the sandbox in favor of a developer
 ## run. anything that i can do in the sandbox now should be doable in the dev run"). In the code a test floor is still `sandbox`.
@@ -1569,8 +1571,7 @@ func test_floor(go: Dictionary = {}, with: Dictionary = {}) -> void:
 	island = false
 	shop_here = true
 	set_meta("test_go", go)
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 
 ## Off the test floor: the developer run goes on, on a new floor of the number it was on.
@@ -1580,8 +1581,7 @@ func leave_test() -> void:
 	island = false
 	floor_hurt = false
 	run_live = true
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 
 ## Start this floor again as `cls`: with gear for it (_dev_setup), or `bare` in a new run's.
@@ -1598,8 +1598,7 @@ func dev_restart(cls: String, bare: bool = false) -> void:
 		potions = max_potions()
 		coins = maxi(coins, 500)
 		shop_here = true
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 
 ## F1's boss fight as a run would have it: the gear, levels and skills of an average run by then (RunBuild), the boss as strong as on
@@ -1627,8 +1626,7 @@ func fight_boss(boss: String, roll: int = -1) -> void:
 	coins = 500
 	island = boss in LevelTheme.ISLAND_BOSSES
 	set_meta("sandbox_pit_boss", boss)
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 # ---------------- combat practice ----------------
 
@@ -1678,8 +1676,7 @@ func practice_fight(foe: String, many: int = 1, typical: bool = false, cls: Stri
 	health = stats.max_health
 	potions = max_potions()
 	island = foe in LevelTheme.ISLAND_BOSSES
-	get_tree().paused = false
-	get_tree().change_scene_to_file(GAME_SCENE)
+	to_game_scene()
 
 
 ## A lesson or test there (Challenge), in starting gear: as its own class if it has one.
@@ -1716,6 +1713,20 @@ func enemy_killed(kind: String) -> void:
 		return
 	progress.get_or_add("killed", []).append(kind)
 	_save_progress()
+
+
+## Every way into a floor, the hub or the arena: under the loading screen, which the Dungeon takes off again once the place stands.
+func to_game_scene(again := false) -> void:
+	if loading.sliced():
+		if loading.up:
+			return
+		await loading.cover()
+	else:
+		get_tree().paused = false
+	if again:
+		get_tree().reload_current_scene()
+	else:
+		get_tree().change_scene_to_file(GAME_SCENE)
 
 
 func to_menu() -> void:
@@ -1778,15 +1789,13 @@ func next_floor() -> void:
 		if not sandbox:
 			roll_shop_floor()
 	_record_best()
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	to_game_scene(true)
 
 ## Dev (Claude console): rebuild the current floor with the same layout and theme,
 ## keeping the run (gear, health, level). Used after a live fix that needs a fresh floor.
 func replay_floor() -> void:
 	replay_seed = floor_seed
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	to_game_scene(true)
 
 func restart_run() -> void:
 	if practice.get("challenge", "") != "":
@@ -1816,8 +1825,7 @@ func restart_run() -> void:
 		potions = max_potions()
 		coins = 500
 		shop_here = true
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	to_game_scene(true)
 
 ## From the killing blow on, the end screen's delay included.
 func player_dead() -> bool:

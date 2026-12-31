@@ -24,6 +24,7 @@ var _trail := 1.0                # the lost health shown fading behind the bar
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	visible = false                  # (until _process: a floor loading held its first frame, an empty bar in the top left corner)
 
 
 func _ready() -> void:

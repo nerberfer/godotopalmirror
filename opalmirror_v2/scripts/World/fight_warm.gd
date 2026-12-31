@@ -9,7 +9,7 @@ const WareModel := preload("res://scripts/World/ware_model.gd")
 const CoinModel := preload("res://scripts/World/coin_model.gd")
 const FRAMES := 8
 
-static var _wares := {}            # item kinds whose models are read
+static var _wares := {}            # items whose models are read
 
 var _left := FRAMES
 var _copies: Array = []
@@ -17,23 +17,36 @@ var _copies: Array = []
 
 ## Call once the floor's enemies stand.
 static func run(floor_: Node3D) -> void:
+	await Game.loading.breathe(0.92)
+	await stock()                                    # (first: the node below goes again after FRAMES, however long this takes)
 	var w := new()
 	w.visible = false
+	w.process_mode = PROCESS_MODE_ALWAYS             # (under the loading screen the tree is paused)
 	floor_.add_child(w)
 	w._fill()
 
 
-func _fill() -> void:
-	GeodeRing.meshes_of(GeodeRing.PIECES)
+## The models of what can drop; `just_one`: the next of them, false once all are read (the title screen does some while it waits, so a
+## first run's floor is up the sooner).
+static func stock(just_one := false) -> bool:
 	var kinds := ItemDB.drop_kinds().keys()
 	kinds.append("potion")
 	for kind: String in kinds:
-		if _wares.has(kind):
-			continue
-		_wares[kind] = true
 		for type: String in (ItemDB.table_for(kind).keys() if kind != "potion" else [""]):
 			for rarity: int in ([0, 1, 3] if kind in ItemDB.LOOKED else [0]):     # (one of each look)
+				var which := "%s %s %d" % [kind, type, rarity]
+				if _wares.has(which):
+					continue
+				_wares[which] = true
 				WareModel.loose(kind, type, rarity).free()   # (its scene and outline stay: Weapon3D.stocked)
+				if just_one:
+					return true
+				await Game.loading.breathe()
+	return false
+
+
+func _fill() -> void:
+	GeodeRing.meshes_of(GeodeRing.PIECES)
 	for style in [FX.STREAK, FX.PUFF, FX.GRAIN]:
 		var p := CPUParticles3D.new()
 		FX.shape(p, style, 0.1)
