@@ -168,9 +168,9 @@ const SHIELD_GEMS := {
 ## walls) + optional CHAIN (range, reel speed) + GLOVE (cooldown / charges and a
 ## special) + gem (an on-hook effect).
 const HOOKS := {
-	"claw": {"name": "Claw Hook", "enemy": "yank", "desc": "Yanks enemies to you, staggering them. Pulls you to heavy ones instead."},
-	"harpoon": {"name": "Harpoon", "enemy": "strike", "desc": "Zips you to the enemy for a strike (110% weapon damage, can crit)."},
-	"snare": {"name": "Snare Hook", "enemy": "root", "desc": "Pins the enemy for 2 s, taking +20% damage."},
+	"claw": {"name": "Claw Hook", "enemy": "yank", "desc": "Enemies you pull are staggered twice as long."},
+	"harpoon": {"name": "Harpoon", "enemy": "strike", "desc": "Flying to an enemy ends in a strike (110% weapon damage, can crit)."},
+	"snare": {"name": "Snare Hook", "enemy": "root", "desc": "Hooked enemies are slowed 80% and take +20% damage for 2 s."},
 	"grapnel": {"name": "Grapnel", "enemy": "zip", "desc": "Reels 25% faster and refunds your air dash and wall jumps."},
 }
 const CHAINS := {
@@ -285,7 +285,7 @@ const CLASSES := {
 		"kit": {"head": "pick", "haft": "wood", "face": "oak", "armor": "leather"}},
 	"grappler": {"name": "Grappler", "offhand": "Grapple", "kinds": ["hook", "chain", "glove"],
 		"passive": "Light-footed: +30% stamina regen in combat, +6% move speed",
-		"desc": "Hook enemies in, or hook walls to fly to them.",
+		"desc": "Tap to fly to an enemy or wall, hold to pull the enemy to you.",
 		"kit": {"head": "sickle", "haft": "bone", "hook": "claw", "chain": "rope"}},
 	"arcanist": {"name": "Arcanist", "offhand": "Staff", "kinds": ["staff", "scroll"],
 		"passive": "Siphon: kills restore a spell charge. Always knows Arcane Bolt",

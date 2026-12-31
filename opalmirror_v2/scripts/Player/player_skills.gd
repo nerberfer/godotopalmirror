@@ -519,7 +519,7 @@ func step_mult(m: MeleeCombo) -> float:
 	if Game.perk("sky_dancer") and not p.is_on_floor():
 		k *= 1.0 + AIR_STEP * mini(_air_hits, AIR_STEPS)
 	if Game.perk("variety_show"):
-		k *= 1.0 + VARIETY * (int(m._specials.has("dash")) + int(m._specials.has("air") or m._specials.has("down")) + int(m._specials.has("slide")))
+		k *= 1.0 + VARIETY * (int(m._specials.has("dash")) + int(m._specials.has("air") or m._specials.has("down")) + int(m._specials.has("slide")) + int(m._specials.has("grapple")))
 	return k
 
 

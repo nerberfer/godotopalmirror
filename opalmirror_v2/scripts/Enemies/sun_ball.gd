@@ -311,7 +311,7 @@ func stagger(_time: float, _interrupt: bool = false) -> void:
 	pass
 func launch(_speed: float) -> void:
 	pass
-func yank(_by: Node3D, _time: float) -> void:
+func yank(_by: Node3D, _time: float, _speed: float = 0.0) -> void:
 	pass
 func hitstop(_time: float) -> void:
 	pass

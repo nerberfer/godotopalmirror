@@ -24,7 +24,7 @@ const LIST := [
 	{"id": "slide", "name": "Slide Strike", "goal": "Strike twice out of a slide", "n": 2, "pic": "armed",
 		"how": "Run at the dummy and slide ({slide}). Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "hook", "name": "Grapple Strike", "goal": "Strike twice out of a grapple", "n": 2, "pic": "armed",
-		"how": "Aim at the dummy and {block}. It pulls you in: {attack}", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
+		"how": "Tap {block} at the dummy to fly to it, then {attack}: that gives the hook back. Hold it to pull lighter enemies to you", "foes": ["dummy"], "lesson": true, "cls": "grappler"},
 	{"id": "mix", "name": "Strikes in a Combo", "goal": "Land a dash, jump and slide strike in a combo", "n": 3, "pic": "move",
 		"how": "Hit it. As the ring closes, dash, jump or slide. Then {attack}", "foes": ["dummy"], "lesson": true},
 	{"id": "cast", "name": "Spells in a Combo", "goal": "Cast 3 spells between swings", "n": 3, "pic": "spell",
@@ -231,7 +231,7 @@ func _coach() -> Array:
 		if def.id == "chain" and m.running() and not _hit.is_empty():
 			return ["Dash ({dash}), jump ({jump}) or slide ({slide}) to the next dummy", true]
 		if def.id == "hook":
-			return ["Aim at the dummy, then {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
+			return ["Aim at the dummy, then tap {block}" if _apart() > 4.0 else "Step back, then {block} to grapple", false]
 		return ["{attack} to swing" if _apart() < FAR else "Walk up to the dummy", false]
 	if m._is_last() and not m._can_chain():
 		return ["Wait for the swing to end, then start again", false]

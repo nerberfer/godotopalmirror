@@ -391,6 +391,52 @@ SWINGS = {
         (0.74, ("dir", -8, -20), (0.06, -0.3, -1.15), 300, (0.0, -0.9, 0.45)),
         (1.0, ("dir", -5, -40), (0.1, -0.4, -1.05), 100, (0.0, -0.6, 0.8)),        # hooked down and pulled in
     ]},
+    # ---- Grapple strikes: struck off the hook's reel, each unlike the weapon's other five moves.
+    # Sickle, rip: from low on the right, hooked up through them and out over the left shoulder, inner edge leading.
+    "rip": {"from_rest": True, "head": "sickle", "hold": 1500, "cock": 0.28, "strike": 0.74, "hit": 0.45, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 48, -14), (0.42, -0.42, -1.2), 60, (-0.6, 0.35, -0.7)),      # dropped low and wide on the right
+        (0.46, ("dir", 26, 0), (0.32, -0.34, -1.3), 200, (-0.8, 0.5, -0.3)),
+        (0.6, ("dir", -8, 20), (0.15, -0.18, -1.3), 300, (-0.8, 0.6, 0.0)),         # up through the crosshair
+        (0.74, ("dir", -38, 40), (0.04, -0.04, -1.24), 300, (-0.7, 0.6, 0.4)),
+        (1.0, ("dir", -58, 54), (-0.04, 0.02, -1.16), 100, (-0.5, 0.6, 0.6)),       # out high on the left
+    ]},
+    # Hatchet, boarding chop: hauled back over the left shoulder on the way in, chopped down across to the low right.
+    "boarding": {"from_rest": True, "whip": True, "head": "hatchet", "turn": [(0.0, 0.0), (0.3, 60.0)], "elbow": 0.45, "wrist": 160.0, "hold": 1500,
+                 "cock": 0.3, "strike": 0.74, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -110, 48), (-0.14, 0.04, -1.08), 250, (0.4, 0.1, -0.9)),      # back over the left shoulder
+        (0.48, ("dir", -62, 40), (0.02, 0.02, -1.28), 250, (0.6, -0.3, -0.7)),
+        (0.61, ("dir", -12, 16), (0.18, -0.1, -1.36), 300, (0.75, -0.6, -0.3)),     # the bit down through the crosshair
+        (0.74, ("dir", 18, -8), (0.38, -0.25, -1.3), 300, (0.75, -0.65, 0.1)),
+        (1.0, ("dir", 32, -24), (0.5, -0.4, -1.2), 100, (0.7, -0.7, 0.2)),          # on down to the low right
+    ]},
+    # Spear, joust: couched. The point stays on them the whole way in and the shaft is driven through at full reach.
+    "joust": {"from_rest": True, "head": "spear", "palm": (-0.95, 0.0, 0.3), "cock": 0.3, "strike": 0.7, "hit": 0.5, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.3, ("dir", -14, 8), (0.36, -0.36, -0.92), 8),      # tucked in level at the side, the point already on them
+        (0.55, ("dir", -10, 7), (0.24, -0.25, -1.24), 8),
+        (0.7, ("dir", -6, 6), (0.12, -0.14, -1.56), 8),       # driven on through
+        (1.0, ("dir", -6, 6), (0.12, -0.14, -1.54), 8),
+    ]},
+    # War pick, flank spike: swung in level from the right, the front spike buried in their side.
+    "flank": {"from_rest": True, "head": "pick", "elbow": 0.6, "elbow_up": -0.7, "hold": 1500, "cock": 0.28, "strike": 0.72, "fill": 0.05, "keys": [
+        (0.0, (-10, -5), (0.3, -0.2, -1.2)),
+        (0.28, ("dir", 60, 14), (0.54, -0.1, -1.02), 200, (-0.5, 0.0, -0.87)),
+        (0.46, ("dir", 42, 12), (0.4, -0.1, -1.24), 300, (-0.8, 0.0, -0.6)),
+        (0.6, ("dir", 2, 10), (0.2, -0.11, -1.34), 300, (-1.0, 0.0, 0.0)),          # the spike level into them
+        (0.72, ("dir", -30, 8), (0.05, -0.14, -1.28), 300, (-0.9, 0.0, 0.4)),
+        (1.0, ("dir", -52, 2), (-0.04, -0.22, -1.18), 150, (-0.7, -0.2, 0.7)),
+    ]},
+    # Mace, wrecking swing: a backhand hauled flat from far out on the left right across the front.
+    "wreck": {"from_rest": True, "whip": True, "head": "maul", "elbow": 0.6, "cock": 0.3, "strike": 0.74, "fill": 0.05, "hold": 1500, "keys": [
+        (0.0, (-10, -5), (0.28, -0.16, -1.3), 8),
+        (0.3, ("dir", -100, 26), (-0.2, -0.18, -1.08), 8),    # wound right round to the left
+        (0.46, ("dir", -62, 26), (-0.04, -0.2, -1.26), 8),
+        (0.6, ("dir", -8, 24), (0.18, -0.2, -1.38), 8),       # flat through the crosshair
+        (0.74, ("dir", 36, 20), (0.44, -0.2, -1.28), 8),
+        (1.0, ("dir", 48, 17), (0.52, -0.21, -1.22), 8),       # carried on round to the right
+    ]},
 }
 
 
