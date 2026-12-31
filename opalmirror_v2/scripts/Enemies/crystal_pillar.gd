@@ -3,7 +3,7 @@ class_name CrystalPillar
 ## A pillar of amethyst the Opalbuster's thrown crystal grows into where it lands (Dec 20 2026, with the Wrecker
 ## charge). It looks like the glowing wall amethysts of the old cave floors (Drayton, Dec 21 2026): faceted violet
 ## prisms (PropMesh.spike, PropMesh.crystal_mat 0) with a violet light. It is cover: a solid part of the level (layer 1), so it stops shots (the Crystal Wisp's included) and
-## bodies, and the Wrecker charge that runs into it shatters it and is left stunned and Exposed (AbCharge). Stand a
+## bodies, and the Wrecker charge that runs into it shatters it and is left stunned, a boss Exposed too (AbCharge). Stand a
 ## pillar between you and the Opalbuster and bait the charge into it. It lasts LIFE s, then crumbles; each
 ## Opalbuster keeps at most MAX_EACH up (the oldest goes).
 

@@ -7,14 +7,14 @@ extends SceneTree
 ##   lance sweeps:    it opens to one side of you, so just after it fires you're not hit yet and strike_in counts to you
 ##   lance hit:       standing, the sweep reaches you and hits
 ##   lance dash:      dashing as the sweep reaches you: no damage, a dash counter
-##   shard copy:      a shard still flying as the cage opens (Exposed) isn't lit red with it
+##   shard copy:      a shard still flying as it is Exposed isn't lit red with it
 ##   ring thrown:     at the end of the wind-up the outer ring leaves the model and flies (committed)
 ##   ring jump:       jumping as it passes: no damage, a jump counter
 ##   ring return:     standing for its way back: it comes back through you and hits
 ##   ring docks:      it comes home and the model's ring shows again
 ##   volley shots:    three shards leave, one at a time, each gone from the ring
 ##   volley hit:      standing, the shards hit you
-##   volley open:     then the cage opens: Exposed, and the shards grow back
+##   volley open:     then the cage opens, not Exposed, and the shards grow back
 ##   volley crouch:   crouched, all three pass over you
 ##   grounded:        a hit from the air knocks it to the floor (not flying, on the floor), and it rises after
 ##   grounded ring:   knocked down while its ring is out: the ring comes home harmless
@@ -236,6 +236,8 @@ func _physics_process(delta: float) -> bool:
 				_flag2 = true
 				_check("volley shots (all)", ab._shot == 3, "shot %d" % ab._shot)
 			if _t > 2.42 and _t - delta <= 2.42:
+				_check("volley leaves it unexposed", not _e.exposed() and _e._anim == "open", "exposed=%s anim=%s" % [_e.exposed(), _e._anim])
+				_e.expose(1.0, true)                   # as an item or the hook would
 				var bad := 0
 				var copies := 0
 				for b in get_nodes_in_group("EnemyShot"):
@@ -246,7 +248,7 @@ func _physics_process(delta: float) -> bool:
 				_check("shard copy", _e.exposed() and copies > 0 and bad == 0, "exposed=%s meshes=%d lit red=%d" % [_e.exposed(), copies, bad])
 			if _t > 2.7 and _t - delta <= 2.7:
 				_check("volley hit", _hp0 - _p.health_component.health > 0.5, "took %.1f" % (_hp0 - _p.health_component.health))
-				_check("volley open", _e.exposed() and _e._anim == "open", "exposed=%s anim=%s" % [_e.exposed(), _e._anim])
+				_check("volley open", _e._anim == "open", "exposed=%s anim=%s" % [_e.exposed(), _e._anim])
 			if _t > 5.5:
 				var full := true
 				for nm in ["Shard0", "Shard1", "Shard2"]:

@@ -1060,7 +1060,8 @@ func expose(time: float, natural: bool = false) -> bool:
 		status.on_exposed()
 	return true
 
-## Kept for the enemy abilities' openings.
+## An opening of its own: a boss's, or an enemy torn out of its attack by the hook. A regular enemy's attacks no longer
+## leave it Exposed (Drayton, Dec 31 2026: balance for the hook's catches and wraps).
 func expose_weak(time: float) -> void:
 	expose(time, true)
 

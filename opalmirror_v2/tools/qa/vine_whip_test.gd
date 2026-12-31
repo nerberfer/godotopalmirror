@@ -11,7 +11,7 @@ extends SceneTree
 ##   order:     high first works the same way round (slide, then jump)
 ##   windows:   a jump up to 0.8 s early (still in the air) or just off the ground counts; a slide up to 0.6 s early
 ##   timing:    strike_in falls to the moment the edge reaches you
-##   bite:      then it bites the floor: Exposed, stuck (longer while held), then rips free
+##   bite:      then it bites the floor: stuck, not Exposed (longer while held), then rips free
 ## Prints one PASS/FAIL line per check.
 var _f := 0
 var _game = null
@@ -173,9 +173,9 @@ func _cases() -> void:
 	_check("sliding under the high sweep: a counter", _p.health_component.health == hp0 and _m._counter_kind == "slide",
 			"damage %.1f counter '%s'" % [hp0 - _p.health_component.health, _m._counter_kind])
 	_p._set_low(false)
-	# the bite: stuck and Exposed, longer while held, then it rips free
+	# the bite: stuck, not Exposed, longer while held, then it rips free
 	_run(_w._t_bite + 0.05)
-	_check("then it bites the floor: stuck and Exposed", _state() == "Whip" and _w._phase == _w.Phase.STUCK and _e.exposed(),
+	_check("then it bites the floor: stuck, not Exposed", _state() == "Whip" and _w._phase == _w.Phase.STUCK and not _e.exposed(),
 			"state %s phase %d exposed %s" % [_state(), _w._phase, _e.exposed()])
 	var bite_t: float = _w._t
 	_e._hold_t = 1.0

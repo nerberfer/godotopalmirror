@@ -74,7 +74,6 @@ func process(delta: float):
 	_cue.stop()
 	_cue.stream = IMPACT
 	_cue.play()
-	enemy.expose_weak(vent_time)
 	enemy.play_anim("stunned", 1.0, true)
 	enemy.calm(0.2)
 

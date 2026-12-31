@@ -15,7 +15,7 @@ const TUNNEL := 2.6               # s at most: 10 m takes 1.25 s if you stand, l
 const TUNNEL_SPEED := 8.0         # m/s it gains on you, on top of how fast you run from it
 const TUNNEL_MAX := 18.0
 const RUMBLE := 0.75              # as long as its cue (elder_rumble): dash as you hear it (AbHunt.SWELL)
-const EXPOSE := 2.2
+const STAY := 2.2                 # s it stays half out of the sand, open to you
 const EXPOSED_HEIGHT := 1.65
 const THROW := 4.0                # m/s sideways a hit from right under you throws you
 const APART := 1.1                # m between them where their bodies no longer touch
@@ -104,7 +104,7 @@ func process(delta: float):
 				enemy.player.add_shake(0.01 + 0.03 * k)
 			if _t <= 0.0:
 				_phase = Phase.EXPOSED
-				_t = EXPOSE
+				_t = STAY
 				_erupt()
 		Phase.EXPOSED:
 			if _t <= 0.0:
@@ -192,7 +192,6 @@ func _erupt() -> void:
 	_body.position.y = EXPOSED_HEIGHT * 0.5
 	enemy.body_height = EXPOSED_HEIGHT
 	(enemy.sprite.mesh as QuadMesh).center_offset.y = -1.15
-	enemy.expose_weak(EXPOSE)
 	_pass_through()
 	enemy.calm()
 	if is_instance_valid(_trail):

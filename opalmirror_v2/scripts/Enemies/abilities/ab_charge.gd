@@ -16,7 +16,7 @@ class_name AbCharge
 ##          the room and avoid crashing into a wall"): it looks LOOK m ahead, turns to the nearest clear way (_avoid),
 ##          slower the sharper the turn, and with a wall before it and you not in between it digs in and skids (BRAKE).
 ##   CRASH: only a CrystalPillar stuns it (Drayton, the same day; its own thrown crystals grow them; the pillar shatters):
-##          stunned and Exposed for STUN s (a hold stops that clock, up to STUN_MAX): bait it into one.
+##          stunned for STUN s, and a boss Exposed (a hold stops that clock, up to STUN_MAX): bait it into one.
 ##   SKID:  missing, or pulling up short of a wall, it skids to a halt and turns round, no opening. If it hasn't hit you it
 ##          wheels about, drives its fists into the floor and comes again (Drayton, Dec 24 2026): RUNS in all, WHEEL s of
 ##          wind-up on top of the skid.
@@ -431,7 +431,8 @@ func _crash() -> void:
 	enemy.calm(0.15)
 	_tint(0.0)
 	enemy.play_anim("stunned", 1.0, true)
-	enemy.expose_weak(STUN)
+	if enemy.boss:                               # only bosses are Exposed by their own attacks
+		enemy.expose_weak(STUN)
 	var at := enemy.center() + _dir * enemy.body_radius
 	FX.debris(enemy.get_parent(), at, STONE, 18, 4.0)
 	FX.debris(enemy.get_parent(), at + Vector3.UP * 0.5, CRYSTAL, 10, 3.5, 0.12)

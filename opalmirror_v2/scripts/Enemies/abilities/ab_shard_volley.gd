@@ -4,7 +4,7 @@ class_name AbShardVolley
 ## its rings are its ammo, and you can count them. Its rings half rise and whirl (clip `volley`), then it fires the
 ## shards one after another (SHOTS after the wind-up), each leaving its place on the ring, flying level at head height
 ## (HEAD above your feet) and leading your walk. Dash through one (a counter), or slide or crouch under them (a slide
-## just before one passes counters it too). Then its cage opens to grow them back (clip `open`): REGROW s Exposed, its
+## just before one passes counters it too). Then its cage opens to grow them back (clip `open`): REGROW s, its
 ## opening. Drayton, Dec 20 2026: it doesn't read as a slide attack, and that's fine: keep it as it is, a general
 ## dodge-the-shots attack, not the wisp's "slide" lesson.
 
@@ -119,7 +119,6 @@ func _fire(i: int) -> void:
 func _open_cage() -> void:
 	_open = true
 	enemy.play_anim("open", 1.0, true)
-	enemy.expose_weak(REGROW)
 	enemy.calm()
 	play_cue(REGROW_CUE, -9.0)
 

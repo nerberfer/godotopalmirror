@@ -203,14 +203,14 @@ func _physics_process(_delta: float) -> bool:
 		_e._hold_cd = 0.0
 		return false
 	if _f == 100:
-		# without the hop: the throat opens
+		# without the hop: the attack is over, and it isn't Exposed
 		_e.state_machine.transition_to("EnemyChase")
 		_e.close_weak()
 		_e.state_machine.transition_to("Tongue")
 		var tongue = _e.state_machine.get_node("Tongue")
 		tongue.chain_chance = 0.0
 		tongue.finish()
-		_check("without the hop, its throat opens", _e.exposed() and _state() != "Hop", "open %s state %s" % [_e.exposed(), _state()])
+		_check("without the hop it is over, not Exposed", not _e.exposed() and _state() != "Hop", "exposed %s state %s" % [_e.exposed(), _state()])
 		_e.close_weak()
 		_swipe_cases()
 		_reset()

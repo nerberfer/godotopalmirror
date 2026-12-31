@@ -105,7 +105,7 @@ func _test_burrow() -> void:
 		var hit: bool = mode in ["hit", "jump", "slide"]           # only a dash answers it
 		var counter: String = "dash" if mode in ["dash", "inside"] else ""
 		check("eruption " + mode, (p.health_component.health < hp) == hit and (p.velocity.y >= 6.0) == hit and m._counter_kind == counter)
-		check("exposed " + mode, e.exposed() and e.beat_hold(1.0, 1.0))
+		check("open, not Exposed " + mode, not e.exposed() and e.beat_hold(1.0, 1.0))
 		burrow.process(2.15)
 		check("held low " + mode, e.state_machine.current_state == burrow and body.shape.height < 1.7)
 		burrow.process(0.06)

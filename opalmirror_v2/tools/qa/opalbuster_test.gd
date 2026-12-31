@@ -13,7 +13,7 @@ extends SceneTree
 ##              take no damage
 ##   alone:     while it does it no other enemy starts an attack, and it waits for one under way
 ##   wrecker:   standing in its lane you're hit and your string ends; a late dash out of the lane is a counter;
-##              a pillar in its path shatters and leaves it stunned and Exposed; its crystals burn red during
+##              a pillar in its path shatters and leaves it stunned, not Exposed; its crystals burn red during
 ##              the wind-up (nothing on the floor)
 ##   way round: on a navmesh, with a wall between you, it runs round the wall and reaches you instead of crashing
 ##   pillar:    a thrown crystal that lands grows a pillar (solid, layer 1); at most two per Opalbuster
@@ -461,7 +461,7 @@ func _wrecker() -> void:
 	_p.global_position -= _side() * 2.4
 	_quiet()
 	await _frames(150)
-	# a pillar in its path: it shatters, the Opalbuster is stunned and Exposed
+	# a pillar in its path: it shatters, the Opalbuster is stunned, not Exposed
 	_e.state_machine.transition_to("EnemyChase")
 	hp0 = _charge_from(8.0)
 	var pil = _pillar_script().plant(_e.get_parent(), _p.global_position + _fwd() * 3.0 + Vector3.DOWN * 1.0, null)
@@ -472,7 +472,7 @@ func _wrecker() -> void:
 			stunned = true
 			break
 	await _frames(2)
-	_check("Wrecker: runs into a pillar, which shatters; stunned and Exposed", stunned and not is_instance_valid(pil) and _e.exposed()
+	_check("Wrecker: runs into a pillar, which shatters; stunned, not Exposed", stunned and not is_instance_valid(pil) and not _e.exposed()
 			and _p.health_component.health == hp0, "stunned %s pillar gone %s exposed %s damage %.1f" % [stunned,
 			not is_instance_valid(pil), _e.exposed(), hp0 - _p.health_component.health])
 	_quiet()

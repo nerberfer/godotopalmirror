@@ -16,10 +16,9 @@ class_name AbTongue
 ## Committed: a combo hold or a stagger can't cut it. About half the time (chain_chance) it goes
 ## straight into a committed Hop (AbHop.chained), so you slide and then jump: the second dodge
 ## chains onto the first counter (MeleeCombo chained dodges). Without holds only when it is alone with you: in a group two in a row eat
-## the breather (Enemy._my_turn). Without the hop, its throat opens now.
+## the breather (Enemy._my_turn).
 const HEIGHT := 2.05               # m over your floor: your eyes are at 2.15, the top of your head at 2.3, a slide's at 1.3
 const STEP := 1.0                  # m your floor may be over or under its own for the tongue to keep to yours
-const THROAT_OPEN := 1.5           # s the throat sac stays open (weak spot) after the sequence
 const PAST := 3.0                  # m the tongue reaches beyond its max range: backing off won't clear it
 const AIM_W := 0.07                # aim line radius (not shown: show_aim)
 @export var chain_chance := 0.5
@@ -241,7 +240,7 @@ func _contact(p: Player) -> void:
 	FX.burst(enemy.get_parent(), p.global_position, vine_col, 12, 2.5)
 
 
-## The tongue is back in: maybe hop straight at you (the two-beat sequence), else the throat opens.
+## The tongue is back in: maybe hop straight at you (the two-beat sequence).
 func finish() -> void:
 	var hop := enemy.state_machine.get_node_or_null("Hop")
 	if hop is AbHop and randf() < chain_chance and (Game.enemy_holds or not enemy._company()) and enemy.player_alive() and (hop as AbHop).chain_ok() \
@@ -251,4 +250,3 @@ func finish() -> void:
 		emit_signal("Transitioned", self, "Hop")
 		return
 	super()
-	enemy.expose_weak(THROAT_OPEN)

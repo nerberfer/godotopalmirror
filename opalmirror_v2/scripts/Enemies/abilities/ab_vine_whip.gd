@@ -10,7 +10,7 @@ class_name AbVineWhip
 ##               high - it rears up tall, head shaking, while the plant stretches up (`vine_whip_high`: the creak
 ##                      bending up); the sweep snaps across at head height (HIGH_Y, out to HIGH_REACH): slide under.
 ##   2. SECOND - the other vine winds up at the other height on the far side (WIND_QUICK) and sweeps back.
-##   3. BITE   - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck, Exposed, for
+##   3. BITE   - both vine heads bite into the floor in front (`vine_chomp`). The plant is stuck for
 ##               STUCK s (longer while you hold it), then rips them free.
 ## A dash or slide out of the swept area also counts (an exit counter, like the Toad's swipe). Running back out of
 ## reach early in the wind-up avoids it but gives nothing; the Latch covers the range past it. The Toad teaches each
@@ -30,7 +30,7 @@ const JUMP_WINDOW := 0.8         # a jump up to this long before the sweep reach
 const SLIDE_WINDOW := 0.6        # a slide up to this long before the high sweep counts while it keeps you under it
                                  # (a slide lasts Player.SLIDE_MAX_TIME 0.5 s)
 const HIGH_Y := 1.6              # the high sweep's line above the Lasher's feet (the Toad's tongue height)
-const STUCK := 2.0               # stuck in the floor, Exposed
+const STUCK := 2.0               # stuck in the floor
 const STUCK_MAX := 4.0           # a hold keeps it there, up to this long in all
 const RIP := 0.45                # tearing the jaws back out
 const KNOCK_LOW := 5.0
@@ -341,7 +341,6 @@ func _bite() -> void:
 		FX.dust_ring(enemy.get_parent(), at, 0.7)
 		FX.debris(enemy.get_parent(), at + Vector3.UP * 0.2, SOIL, 10, 3.5, 0.14, -10.0, 0.5)
 	Sfx.play_at("vine_chomp", _bite_point(), 3.0, 1.0)
-	enemy.expose_weak(STUCK)
 	if enemy.player_alive() and enemy.distance_to_player() < 8.0:
 		enemy.player.add_shake(0.25)
 

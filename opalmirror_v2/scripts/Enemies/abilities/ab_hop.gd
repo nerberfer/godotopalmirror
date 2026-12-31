@@ -14,8 +14,7 @@ class_name AbHop
 ##      damage). An early dodge is followed, like the Sand Wave.
 ## The rhythm is the tell: land, crouch, spring. No marker on the ground.
 ## Chained (AbTongue sends it straight after the tongue) it's committed, so a hold can't stop it,
-## its range limits don't apply, it skips the first hop (wind-up, then the pounce), and its throat
-## opens when it lands (AbTongue.THROAT_OPEN).
+## its range limits don't apply, it skips the first hop (wind-up, then the pounce).
 
 @export var lead: float = 0.7
 var chained := false
@@ -229,8 +228,6 @@ func _land() -> void:
 		enemy.strike_in = POUNCE_GAP + _pounce_time()
 		enemy.play_attack_anim("charge_windup", POUNCE_GAP, 2)
 		return
-	if chained:
-		enemy.expose_weak(AbTongue.THROAT_OPEN)    # the sequence is over: its throat sac opens
 
 ## The pounce comes down: the ground round it still hurts if its body never reached you and you didn't dodge.
 func _touch_down(v: Vector3) -> void:
