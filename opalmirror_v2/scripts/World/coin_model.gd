@@ -1,14 +1,15 @@
 extends RefCounted
-## The coin lying about to be picked up: a thick, hand-struck gold piece with the Opal Mirror on both faces. Mesh, pixel art and glint
+## The coin lying about to be picked up: a small, thin piece of old worn gold with an eye struck on both faces, its rim beaten
+## uneven. Mesh, pixel art and glint
 ## are made here once and shared by every coin (like flask_model.gd), so there is no asset to import.
 ## No class_name on purpose: its users preload it.
 
-const R := 0.15                       # m
-const HALF := 0.021                   # half its thickness at the rim
-const SEGS := 26
-const PX := 40                        # pixels across a face
+const R := 0.085                      # m
+const HALF := 0.006                   # half its thickness at the rim
+const SEGS := 24
+const PX := 28                        # pixels across a face
 const EDGE_PX := 4                    # rows under the face for the milled edge
-const GOLD := ["3d1f0a", "80500f", "bf8a26", "e6b43c", "fad768", "fff3b8"]     # dark to light
+const GOLD := ["2e1a0a", "5f3d12", "93691f", "bd8c30", "d9b050", "f2dc94"]     # dark to light
 const SHADER := """
 shader_type spatial;
 render_mode specular_schlick_ggx;
@@ -86,7 +87,7 @@ static func _make() -> void:
 
 ## [place, uv] at angle `a`; struck by hand, so the rim isn't quite round.
 static func _at(a: float, r: float, z: float, side: float) -> Array:
-	var wob := 1.0 + (0.018 * sin(a * 3.0 + 0.7) + 0.012 * sin(a * 5.0 + 2.1)) * r
+	var wob := 1.0 + (0.047 * sin(a * 3.0 + 0.7) + 0.031 * sin(a * 5.0 + 2.1)) * r
 	var p := Vector2(sin(a), cos(a)) * r * wob
 	var uv := Vector2(0.5 + p.x * side * 0.48, (0.5 - p.y * 0.48) * PX / float(PX + EDGE_PX))
 	return [Vector3(p.x * R, p.y * R, z * side), uv]
@@ -105,21 +106,15 @@ static func _tri(st: SurfaceTool, c: Array, side: float) -> void:
 		st.add_vertex(v[0])
 
 
-## How high the relief stands at (x, y), each -1..1 with y up: the oval hand mirror.
+## How high the relief stands at (x, y), each -1..1 with y up: an eye, two lids round a pupil.
 static func _height(x: float, y: float) -> float:
 	var r := Vector2(x, y).length()
-	if r > 0.76:
+	if r < 0.17:
+		return 1.0
+	if r > 0.76 or absf(x) > 0.7:
 		return 0.0
-	var m := Vector2(x / 0.33, (y - 0.17) / 0.42).length()
-	if m < 0.72:
-		return 0.35 + 0.35 * (x + y - 0.17)                 # the glass, tilted to the light
-	if m < 1.12:
-		return 1.0                                          # its frame
-	if absf(x) < 0.09 and y < -0.2 and y > -0.68:
-		return 0.95                                         # the handle
-	if Vector2(x, y + 0.66).length() < 0.15:
-		return 1.0                                          # and its knob
-	return 0.0
+	var lid := 0.36 * (1.0 - pow(absf(x) / 0.68, 1.7))
+	return 0.95 if absf(absf(y) - lid) < 0.09 else 0.0
 
 
 ## The face, lit from its upper left and cut down to a few golds, with the edge's strip below it.
@@ -132,20 +127,12 @@ static func _art() -> Image:
 			var y := 1.0 - (j + 0.5) * e
 			var h := _height(x, y)
 			var lit := _height(x + e * 0.7, y - e * 0.7) - _height(x - e * 0.7, y + e * 0.7)      # rising away from the light: bright
-			var tone := 1.75 + h * 1.15 + lit * 1.9
-			if h > 0.0 and h < 0.9 and Vector2(x / 0.33, (y - 0.17) / 0.42).length() < 0.72 and absf(x - y + 0.17) < 0.09:
-				tone += 1.6                                     # a streak on the glass
+			var tone := 2.1 + h * 1.4 + lit * 1.9
 			var r := Vector2(x, y).length()
 			if r > 0.85:
 				tone = 3.6                                      # the rim
 			elif r > 0.78:
 				tone = 1.0                                      # its shadow on the field
-			else:
-				for k in 11:                                    # light coming off the mirror: a ring of struck dots
-					var a := TAU * (k - 5) / 13.0
-					var d := (Vector2(x, y) - Vector2(sin(a), cos(a)) * 0.64).length()
-					if d < 0.055:
-						tone = 4.2
 			im.set_pixel(i, j, Color(GOLD[clampi(roundi(tone), 0, GOLD.size() - 1)]))
 	for j in EDGE_PX:
 		for i in PX:
